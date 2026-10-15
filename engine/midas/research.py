@@ -1,0 +1,32 @@
+"""Point-in-time research starter. Does not invent discovered online strategies."""
+from datetime import date
+from .core import Strategy, split_backtest, bootstrap_stress
+
+STRATEGY_IDEAS = [
+    ('trend','Slow/fast moving average crossover',[(10,60),(20,80),(40,120)]),
+    ('reversion','Mean reversion following pullbacks',[(3,25),(5,30),(8,40)]),
+    ('breakout','Price breakout with trend filter',[(10,60),(20,90),(40,120)]),
+]
+
+def daily_idea(on_date:date):
+    """Deterministic offline starter idea rotation, not AI or online research."""
+    family, title, params = STRATEGY_IDEAS[on_date.toordinal() % len(STRATEGY_IDEAS)]
+    return {'family':family, 'title':title, 'candidates':[
+         Strategy(f'{family} · {fast}/{slow}',family,fast,slow) for fast,slow in params]}
+
+def evaluate_daily_idea(prices, day=None, n_simulations=10_000):
+    """Choose by train performance, then score untouched holdout once."""
+    idea = daily_idea(day or date.today())
+    shortlist=[]
+    for s in idea['candidates']:
+        result = split_backtest(s,prices)
+        score = result['train']['sharpe'] - max(0,-result['train']['max_drawdown']-.10)*5
+        shortlist.append((score,s,result))
+    _, winner, result = max(shortlist,key=lambda x:x[0])
+    # Holdout evaluated once after selection. One filtered point estimate can still be noisy.
+    stress = bootstrap_stress(result['test_returns'],n=n_simulations)
+    return {'date':str(day or date.today()), 'name':winner.name,
+            'family':winner.family,'origin':'seeded research template',
+            'status':'RESEARCH_ONLY', 'train':result['train'],
+            'out_of_sample':result['test'],'robustness':stress,
+            'notes':'Not authorized for paper/live promotion. Needs multiple walk-forward windows, market regimes and shadow observation.'}

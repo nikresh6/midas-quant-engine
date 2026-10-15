@@ -1,0 +1,93 @@
+"""Broker and market-data adapter. Paper trading only by design."""
+import os
+import time
+import requests
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+PAPER_URL = 'https://paper-api.alpaca.markets'
+DATA_URL = 'https://data.alpaca.markets'
+
+class AlpacaError(RuntimeError):
+    pass
+
+class Alpaca:
+    def __init__(self, key=None, secret=None, paper_url=PAPER_URL):
+        self.key = key or os.getenv('APCA_API_KEY_ID')
+        self.secret = secret or os.getenv('APCA_API_SECRET_KEY')
+        if not self.key or not self.secret:
+            raise AlpacaError('Alpaca paper credentials are missing')
+        if paper_url.rstrip('/') != PAPER_URL:
+            raise AlpacaError('Live brokerage is intentionally disabled in v0.1')
+        self.session = requests.Session()
+        self.session.headers.update({'APCA-API-KEY-ID':self.key,
+                    'APCA-API-SECRET-KEY': self.secret})
+
+    def get(self, path, data=False, params=None):
+        url = (DATA_URL if data else PAPER_URL) + path
+        for attempt in range(4):
+            try:
+                r = self.session.get(url, params=params, timeout=15)
+            except requests.RequestException as exc:
+                if attempt == 3: raise AlpacaError(str(exc)) from exc
+                time.sleep(2 ** attempt)
+                continue
+            if r.status_code in (429, 500, 502, 503) and attempt < 3:
+                retry_after = r.headers.get('Retry-After')
+                delay = min(30.0, max(1.0, float(retry_after))) if retry_after and retry_after.replace('.','',1).isdigit() else 2**attempt
+                time.sleep(delay)
+                continue
+            if not r.ok:
+                raise AlpacaError(f'Alpaca HTTP {r.status_code}: {r.text[:200]}')
+            return r.json()
+        raise AlpacaError('Alpaca is unavailable')
+
+    def account(self): return self.get('/v2/account')
+    def positions(self): return self.get('/v2/positions')
+    def clock(self): return self.get('/v2/clock')
+    def orders(self): return self.get('/v2/orders',params={'status':'all','limit':20})
+
+    def daily_bars(self, symbols, days=1000):
+        end = datetime.now(timezone.utc) - timedelta(minutes=20)  # avoid incomplete bars
+        start = end - timedelta(days=int(days*1.55)+14)
+        symbols = list(dict.fromkeys(symbols))
+        if not symbols or len(symbols) > 30: raise ValueError('Pass 1–30 tickers per request')
+        results = {s: [] for s in symbols}
+        token = None
+        for _ in range(30):
+            params = {'symbols':','.join(symbols), 'timeframe':'1Day',
+                 'start':start.isoformat(), 'end':end.isoformat(),
+                 'adjustment':'all', 'feed':'iex','limit':10000}
+            if token:params['page_token']=token
+            response = self.get('/v2/stocks/bars',data=True,params=params)
+            for symbol, bars in response.get('bars',{}).items():
+                if symbol in results: results[symbol].extend(bars)
+            token = response.get('next_page_token')
+            if not token: break
+        # Daily bars can be present while the trading session is still open.
+        # Backtests and research use completed trading sessions only.
+        eastern = datetime.now(ZoneInfo('America/New_York'))
+        todays_session_complete = (eastern.hour, eastern.minute) >= (16, 30)
+        for ticker in results:
+            results[ticker] = [b for b in results[ticker] if (
+                datetime.fromisoformat(b['t'].replace('Z', '+00:00'))
+                .astimezone(ZoneInfo('America/New_York')).date() < eastern.date()
+                or (todays_session_complete and
+                    datetime.fromisoformat(b['t'].replace('Z', '+00:00'))
+                    .astimezone(ZoneInfo('America/New_York')).date() == eastern.date())
+            )]
+        return results
+
+    def paper_order(self,symbol,side,qty,client_order_id):
+        # Requires deliberate env-level activation, not a user-facing dashboard toggle.
+        if os.getenv('MIDAS_PAPER_ORDERS_ENABLED','false').lower() != 'true':
+            raise AlpacaError('Paper order placement is disabled')
+        if side not in ('buy','sell') or qty <= 0:
+            raise ValueError('Invalid order')
+        if not client_order_id.startswith('midas-'):
+            raise ValueError('Client order must have an idempotency key')
+        r = self.session.post(PAPER_URL+'/v2/orders',json={
+            'symbol':symbol,'side':side,'type':'market','time_in_force':'day',
+            'qty':str(round(qty,6)),'client_order_id':client_order_id},timeout=15)
+        if not r.ok: raise AlpacaError(f'Paper order HTTP {r.status_code}: {r.text[:200]}')
+        return r.json()

@@ -1,0 +1,19 @@
+[Unit]
+Description=Midas Quant Engine private API
+After=network-online.target
+
+[Service]
+Type=simple
+User=midas
+WorkingDirectory=/opt/midas/engine
+EnvironmentFile=/etc/midas/engine.env
+ExecStart=/opt/midas/venv/bin/uvicorn midas.api:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,147 @@
+"""Midas strategy and risk primitives, deliberately pure and testable.
+
+No backtest result is a live return or permission to trade. Prices and timestamps
+must come from a real feed, and all strategies use only previously closed bars.
+"""
+from __future__ import annotations
+from dataclasses import dataclass, asdict
+from datetime import datetime, timezone
+from math import sqrt
+import numpy as np
+
+TRADING_DAYS = 252
+
+@dataclass(frozen=True)
+class Strategy:
+    name: str
+    family: str
+    fast: int
+    slow: int
+    max_weight: float = 0.20
+
+    def validate(self):
+        if not 1 <= self.fast < self.slow <= 260:
+            raise ValueError('Expected 1 <= fast < slow <= 260')
+        if not 0 < self.max_weight <= 0.25:
+            raise ValueError('Invalid max weight')
+
+DEFAULT_STRATEGIES = [
+    Strategy('Trend · 20/80', 'trend', 20, 80),
+    Strategy('Mean reversion · 5/30', 'reversion', 5, 30),
+    Strategy('Breakout · 20/90', 'breakout', 20, 90),
+]
+
+def to_returns(prices):
+    a = np.asarray(prices, dtype=float)
+    if a.ndim != 1 or len(a) < 3 or np.any(~np.isfinite(a)) or np.any(a <= 0):
+        raise ValueError('Prices must be a finite, positive series with >= 3 bars')
+    return a[1:] / a[:-1] - 1
+
+
+def signal(strategy: Strategy, prices):
+    """Long-only signal, with current-close information traded at the next bar.
+
+    Produces one position per observed close. Positions are then shifted once
+    inside `backtest` to prevent same-bar lookahead.
+    """
+    strategy.validate()
+    p = np.asarray(prices, dtype=float)
+    if np.any(~np.isfinite(p)) or np.any(p <= 0):
+        raise ValueError('Invalid prices')
+    pos = np.zeros(len(p), dtype=float)
+    for t in range(strategy.slow - 1, len(p)):
+        fast_mean = float(np.mean(p[t - strategy.fast + 1 : t + 1]))
+        slow_mean = float(np.mean(p[t - strategy.slow + 1 : t + 1]))
+        if strategy.family == 'trend':
+            pos[t] = float(fast_mean > slow_mean)
+        elif strategy.family == 'reversion':
+            pos[t] = float(p[t] < fast_mean and p[t] > slow_mean * 0.94)
+        elif strategy.family == 'breakout':
+            old_high = np.max(p[t - strategy.fast : t]) if t >= strategy.fast else float('inf')
+            pos[t] = float(p[t] > old_high and p[t] > slow_mean)
+        else:
+            raise ValueError('Unknown strategy family')
+    return pos
+
+
+def backtest(strategy: Strategy, prices, cost_bps=8.0):
+    p = np.asarray(prices, dtype=float)
+    if len(p) < strategy.slow + 80:
+        raise ValueError('Insufficient historical data for meaningful test')
+    positions = signal(strategy, p)
+    daily = to_returns(p)
+    held = positions[:-1]
+    costs = np.abs(np.diff(np.r_[0.0, held])) * cost_bps / 10000
+    net = held * daily - costs
+    return net
+
+
+def metrics(returns):
+    r = np.asarray(returns, dtype=float)
+    if r.ndim != 1 or len(r) < 30 or np.any(~np.isfinite(r)) or np.any(r <= -1):
+        raise ValueError('Need >= 30 valid non-bankrupt returns')
+    equity = np.cumprod(1 + r)
+    peaks = np.maximum.accumulate(np.r_[1.0, equity])[1:]
+    drawdown = equity / peaks - 1
+    annual = float(equity[-1] ** (TRADING_DAYS / len(r)) - 1)
+    vol = float(np.std(r, ddof=1) * sqrt(TRADING_DAYS))
+    sharpe = float(np.mean(r) / np.std(r, ddof=1) * sqrt(TRADING_DAYS)) if vol > 0 else 0.0
+    return {'cagr': annual, 'sharpe': sharpe, 'max_drawdown': float(np.min(drawdown)),
+            'volatility': vol, 'total_return': float(equity[-1] - 1),
+            'observations': len(r)}
+
+
+def split_backtest(strategy: Strategy, prices, train_share=.70, cost_bps=8):
+    """Walk-forward research starter: train parameters on first period, holdout unseen.
+
+    Train result is used for shortlisting only. Never optimize parameters on
+    OOS return sequence. Buffer warmup is retained, but OOS returns start
+    strictly after the train cutoff.
+    """
+    arr = np.asarray(prices, dtype=float)
+    boundary = int(len(arr) * train_share)
+    if boundary < strategy.slow + 80 or len(arr) - boundary < 90:
+        raise ValueError('Insufficient train or holdout history')
+    r = backtest(strategy, arr, cost_bps)
+    train = r[:boundary - 1]
+    test = r[boundary - 1:]
+    return {'train': metrics(train), 'test': metrics(test), 'test_returns': test}
+
+
+def bootstrap_stress(returns, n=10_000, block=10, seed=2026):
+    """Moving-block bootstrap for uncertainty, not 10,000 independent backtests.
+
+    Outputs only aggregate quantiles; avoids storing simulated price paths.
+    """
+    r = np.asarray(returns, dtype=float)
+    if len(r) < 90 or n < 1 or block < 2 or block > len(r):
+        raise ValueError('Insufficient OOS returns or invalid bootstrap config')
+    rng = np.random.default_rng(seed)
+    out = np.empty((n, 3), dtype=float)
+    blocks = int(np.ceil(len(r) / block))
+    for i in range(n):
+        starts = rng.integers(0, len(r) - block + 1, size=blocks)
+        sample = np.concatenate([r[s:s+block] for s in starts])[:len(r)]
+        # Avoid pathological overfit to a single optimistic execution cost.
+        sample = sample - rng.uniform(0, 0.00012)
+        m = metrics(sample)
+        out[i] = (m['cagr'], m['sharpe'], m['max_drawdown'])
+    return {'simulations': n, 'block_size': block, 'seed': seed,
+            'cagr_mean': float(out[:,0].mean()),
+            'cagr_p05': float(np.quantile(out[:,0], .05)),
+            'sharpe_mean': float(out[:,1].mean()),
+            'sharpe_p05': float(np.quantile(out[:,1], .05)),
+            'drawdown_p05': float(np.quantile(out[:,2], .05))}
+
+
+def risk_allocation(strategies_with_scores, equity: float, drawdown: float):
+    """Conservative initial sizing, cash permitted. This is not a learned allocator."""
+    if equity <= 0 or drawdown <= -.10:
+        return {}
+    scale = .5 if drawdown <= -.08 else 1.0
+    eligible = [(s, score) for s, score in strategies_with_scores if score > 0]
+    if not eligible:
+        return {}
+    total = sum(score for _, score in eligible)
+    return {s.name: round(min(s.max_weight, score / total * .6) * scale, 4)
+            for s, score in eligible}
