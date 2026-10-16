@@ -1,0 +1,26 @@
+name: Engine regression tests
+on:
+  pull_request:
+    paths:
+      - 'engine/**'
+      - '.github/workflows/engine-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'engine/**'
+      - '.github/workflows/engine-tests.yml'
+permissions:
+  contents: read
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: engine/requirements.txt
+      - run: python -m pip install -r engine/requirements.txt pytest
+      - run: PYTHONPATH=engine python -m pytest -q engine/tests

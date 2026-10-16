@@ -117,6 +117,18 @@ class Alpaca:
                     + timedelta(hours=1) <= end and
                 (9,0) <= (datetime.fromisoformat(b['t'].replace('Z','+00:00')).astimezone(ZoneInfo('America/New_York')).hour,
                            datetime.fromisoformat(b['t'].replace('Z','+00:00')).astimezone(ZoneInfo('America/New_York')).minute) < (16,0)]
+        # A multi-symbol Alpaca response can contain a truncated/stale ticker
+        # even when its peers are current. Retry only the affected ticker
+        # independently. Never pass old bars off as fresh market observations.
+        freshness_limit = end - timedelta(days=7)
+        for symbol in symbols:
+            latest = (datetime.fromisoformat(result[symbol][-1]['t'].replace('Z','+00:00'))
+                      if result[symbol] else None)
+            if latest is None or latest < freshness_limit:
+                if len(symbols) > 1:
+                    result[symbol] = self.hourly_bars([symbol],days).get(symbol, [])
+                else:
+                    result[symbol] = []
         return result
 
     def latest_trade(self, symbol):
