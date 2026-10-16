@@ -3,7 +3,8 @@ from datetime import datetime, timezone
 import os
 import secrets
 from fastapi import FastAPI, Header, HTTPException, BackgroundTasks
-from .pipeline import tick, run_research
+from .pipeline import tick, run_research, CT
+from .research import latest_dated_idea
 from fastapi.middleware.cors import CORSMiddleware
 from .alpaca import Alpaca, AlpacaError
 from .storage import Storage
@@ -24,7 +25,12 @@ def health():
 @app.get('/v1/overview')
 def overview(x_midas_token: str | None = Header(default=None)):
     require_token(x_midas_token)
+    today = datetime.now(timezone.utc).astimezone(CT).date()
+    noon_idea = latest_dated_idea(today)
     result = {'timestamp':datetime.now(timezone.utc).isoformat(),
+              'noon_strategy':{'family':noon_idea['family'], 'title':noon_idea['title'],
+                               'parameters':[{'fast':s.fast,'slow':s.slow} for s in noon_idea['candidates']],
+                               'scheduled_central':'12:00', 'research_only':True},
               'mode':'RESEARCH_ONLY', 'broker_status':'disconnected',
               'market_status':'unknown','account':None,'positions':[],
               'research':[], 'errors':[]}
