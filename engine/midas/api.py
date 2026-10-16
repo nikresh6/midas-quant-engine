@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import os
 import secrets
 from fastapi import FastAPI, Header, HTTPException
+from .pipeline import tick
 from fastapi.middleware.cors import CORSMiddleware
 from .alpaca import Alpaca, AlpacaError
 from .storage import Storage
@@ -44,7 +45,25 @@ def overview(x_midas_token: str | None = Header(default=None)):
     except (AlpacaError, KeyError, ValueError, TypeError) as err:
         result['errors'].append(f'Broker: {err}')
     try:
-        result['research']=Storage().recent_research(12)
+        storage=Storage()
+        result['research']=storage.recent_research(20)
+        result['jobs']=storage.recent_jobs(12)
+        result['research_ready']=True
     except Exception as err:
+        result['research_ready']=False
+        result['jobs']=[]
         result['errors'].append('Research storage unavailable: '+type(err).__name__)
     return result
+
+
+@app.post('/v1/jobs/tick')
+def cron_tick(x_midas_token: str | None = Header(default=None)):
+    """Authenticated scheduler entrypoint. The research step is DB-idempotent."""
+    require_token(x_midas_token)
+    return tick()
+
+@app.get('/v1/jobs/status')
+def jobs_status(x_midas_token: str | None = Header(default=None)):
+    require_token(x_midas_token)
+    db = Storage()
+    return {"jobs": db.recent_jobs(20), "checked_at": datetime.now(timezone.utc).isoformat()}
