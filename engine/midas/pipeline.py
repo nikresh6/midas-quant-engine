@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 from .alpaca import Alpaca
 from .core import backtest, metrics, split_backtest, bootstrap_stress, signal
-from .research import daily_idea
+from .research import daily_idea, all_candidates
 from .storage import Storage
 
 SYMBOLS = ("SPY", "QQQ", "IWM", "TLT", "GLD")
@@ -51,6 +51,13 @@ def run_research(period, now=None):
     idea = daily_idea(now.astimezone(CT).date())
     data = broker.hourly_bars(SYMBOLS, 210) if period == "hourly" else broker.daily_bars(SYMBOLS, 900)
     valid, errors = [], []
+    shadow_activity = []
+    if period == "daily":
+        for symbol in SYMBOLS:
+            try:
+                shadow_activity.append({"symbol": symbol, **store.observe_shadow(symbol, data.get(symbol, []), all_candidates())})
+            except (ValueError, TypeError, KeyError, IndexError) as exc:
+                errors.append(f"Shadow {symbol}: {exc}")
     for symbol in SYMBOLS:
         try:
             valid.append(evaluate(symbol, data.get(symbol, []), idea, period,
@@ -69,6 +76,7 @@ def run_research(period, now=None):
     store.event("research_cycle", {"period": period, "idea": idea["title"],
                                   "scored": len(valid), "errors": errors})
     return {"period": period, "idea": idea["title"], "scored": len(valid),
+            "forward_observations": shadow_activity,
             "leader": valid[0]["strategy_key"], "errors": errors}
 
 def schedule(now):
