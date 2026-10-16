@@ -63,9 +63,32 @@ def test_stale_symbol_retried_individually_then_discarded_if_still_stale(monkeyp
     assert bars["QQQ"][-1]["t"]==recent
 
 
-def test_active_training_signal_is_marked_informative():
+def test_single_entry_over_hundreds_of_bars_is_not_enough():
     p=100*np.exp(np.cumsum(np.r_[0.,np.full(709,.001)]))
     s=Strategy("trend","trend",10,60)
     result=walk_forward_optimize([s],p)
+    assert result["selection_informative"] is False
+    assert result["selection_status"]=="INSUFFICIENT_VALIDATION_TRADES"
+    assert result["trials"][0]["training_entries"]==1
+
+
+def test_multiple_entry_events_across_both_train_folds_are_informative():
+    p=100*np.exp(.00035*np.arange(710)+.065*np.sin(np.arange(710)/7))
+    s=Strategy("trend","trend",10,60)
+    result=walk_forward_optimize([s],p)
     assert result["selection_informative"] is True
-    assert result["trials"][0]["active_validation_bars"]>0
+    assert result["trials"][0]["training_entries"]>=3
+    assert min(result["trials"][0]["validation_entries_by_fold"])>=1
+
+
+def test_sparse_holdout_suppresses_bootstrap_rather_than_fake_risk_quantile():
+    prices=np.full(710,100.0)
+    idea=daily_idea(date(2026,10,16))
+    bars=[{"t":(RealDateTime(2023,1,1,tzinfo=timezone.utc)+timedelta(days=i)).isoformat(),
+           "c":float(price)} for i,price in enumerate(prices)]
+    result=pipeline.evaluate("SPY",bars,idea,"midday",200)
+    assert result["robustness"]["status"]=="INSUFFICIENT_HOLDOUT_TRADES"
+    assert result["robustness"]["simulations"]==0
+    assert result["robustness"]["sharpe_p05"] is None
+    assert result["gates"]["min_holdout_trades"] is False
+    assert result["passed_research_gates"] is False
