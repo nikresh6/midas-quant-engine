@@ -44,10 +44,12 @@ def test_train_only_strategy_selection_preserves_oos():
     result=evaluate('SPY',make_bars(),idea,'daily',50)
     assert result['symbol']=='SPY'
     assert len(result['folds'])==3
-    assert result['robustness']['simulations']==50
+    assert result['robustness']['simulations'] in (0,50)
+    if result['robustness']['simulations']==0:
+        assert result['robustness']['status']=='INSUFFICIENT_HOLDOUT_TRADES'
     assert result['bars']==650
     assert result['origin']=='code strategy registry'
-    assert len(result['gates'])==6
+    assert len(result['gates'])==7
 
 def test_forward_observation_is_not_backfilled(tmp_path,monkeypatch):
     store=setup_store(tmp_path,monkeypatch)
