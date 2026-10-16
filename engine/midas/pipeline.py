@@ -25,18 +25,25 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
     folds = [metrics(x) for x in np.array_split(returns[lower:], 3)]
     oos = metrics(returns[lower:])
     stress = bootstrap_stress(returns[lower:], n=simulations)
+    held = signal(chosen, prices)[:-1]
+    holdout_active_bars = int(np.count_nonzero(held[lower:]))
     baseline = metrics(prices[1:][lower:] / prices[:-1][lower:] - 1 - .0008 / len(returns[lower:]))
     gates = {"positive_oos": oos["total_return"] > 0,
              "stress_positive": stress["sharpe_p05"] > 0,
              "two_folds_positive": sum(x["total_return"] > 0 for x in folds) >= 2,
              "drawdown_limit": oos["max_drawdown"] > -.15,
-             "beats_baseline_sharpe": oos["sharpe"] > baseline["sharpe"]}
+             "beats_baseline_sharpe": oos["sharpe"] > baseline["sharpe"],
+             "active_validation": optimization["selection_informative"] and holdout_active_bars > 0}
     return {"name": chosen.name, "date": bars[-1]["t"][:10], "asof": bars[-1]["t"],
             "strategy_key": f"{symbol}:{chosen.family}:{chosen.fast}:{chosen.slow}",
             "symbol": symbol, "family": chosen.family, "fast": chosen.fast,
             "slow": chosen.slow, "period": timeframe, "bars": len(prices),
             "source": "Alpaca IEX completed bars", "origin": "code strategy registry",
             "status": "RESEARCH_ONLY", "selection_score_train": score,
+            "selection_informative": optimization["selection_informative"],
+            "selection_status": optimization["selection_status"],
+            "holdout_active_bars": holdout_active_bars,
+            "activity_status": ("NO_TRADE" if holdout_active_bars == 0 else "ACTIVE"),
             "optimization": {key: value for key, value in optimization.items() if key != "selected"},
             "train": train, "out_of_sample": oos, "folds": folds,
             "baseline_oos": baseline, "robustness": stress, "gates": gates,
@@ -54,6 +61,13 @@ def run_research(period, now=None):
     data = broker.hourly_bars(SYMBOLS, 210) if period == "hourly" else broker.daily_bars(SYMBOLS, 900)
     valid, errors = [], []
     shadow_activity = []
+    # A missing/stale feed is not a valid zero-return strategy. Record a
+    # visible error instead of publishing a stale series as current research.
+    data_health = {}
+    for symbol in SYMBOLS:
+        bars = data.get(symbol, [])
+        data_health[symbol] = {"count":len(bars),
+                               "latest":max((b.get("t","") for b in bars), default=None)}
     if period == "daily":
         for symbol in SYMBOLS:
             try:
@@ -79,9 +93,10 @@ def run_research(period, now=None):
     if period == "daily":
         store.set_state("shadow_leaders", store.shadow_leaders(min_observations=60, limit=30))
     store.event("research_cycle", {"period": period, "idea": idea["title"],
-                                  "scored": len(valid), "errors": errors})
+                                  "scored": len(valid), "errors": errors,
+                                  "data_health": data_health})
     return {"period": period, "idea": idea["title"], "scored": len(valid),
-            "forward_observations": shadow_activity,
+            "forward_observations": shadow_activity, "data_health": data_health,
             "leader": valid[0]["strategy_key"], "errors": errors}
 
 def schedule(now):
