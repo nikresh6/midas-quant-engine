@@ -83,10 +83,11 @@ def run_research(period, now=None):
             "leader": valid[0]["strategy_key"], "errors": errors}
 
 def schedule(now):
+    """After-close daily scoring uses completed IEX bars with a delay buffer."""
     et, ct = now.astimezone(ET), now.astimezone(CT)
     trading_day = et.weekday() < 5
     return {"hourly": trading_day and (9, 35) <= (et.hour, et.minute) <= (16, 35),
-            "daily": trading_day and (ct.hour, ct.minute) >= (10, 30),
+            "daily": trading_day and (et.hour, et.minute) >= (16, 45),
             "paper": trading_day and (12, 0) <= (et.hour, et.minute) <= (15, 30)}
 
 def tick(now=None):
