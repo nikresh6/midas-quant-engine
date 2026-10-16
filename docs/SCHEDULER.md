@@ -3,7 +3,7 @@
 The website and the Alpaca paper account are already connected. Scheduled research needs a separate credential and cron trigger. Times here are America/Chicago.
 
 1. In Render service Environment add MIDAS_CRON_TOKEN with a long new random secret DIFFERENT from MIDAS_API_TOKEN and MIDAS_DASHBOARD_PASSWORD. Save; Render must redeploy. Never place it in URLs, GitHub or chats.
-2. Confirm https://midas-quant-engine.onrender.com/health returns version 0.2.0, status up. Root URL returning 404 is normal.
+2. Confirm https://midas-quant-engine.onrender.com/health returns version 0.3.0, status up. Root URL returning 404 is normal.
 3. Create a free job at https://cron-job.org. URL https://midas-quant-engine.onrender.com/v1/jobs/tick. Method POST. Custom HTTP header X-Midas-Cron-Token contains the new MIDAS_CRON_TOKEN secret.
 4. Set interval every 5 minutes, Mon–Fri, timezone America/Chicago, about 9:00 AM–3:55 PM Central. If custom cron expression is supported: */5 9-15 * * 1-5. Earlier first wake-up can take a minute because Render Free sleeps. No body is necessary.
 5. For an immediate first run, temporarily change the job URL to https://midas-quant-engine.onrender.com/v1/jobs/bootstrap and click Run now ONCE. That queues the first real daily backtest even after hours; verify a TiDB job named research:bootstrap:initial was completed. Then change the URL BACK to https://midas-quant-engine.onrender.com/v1/jobs/tick and leave the normal 5-minute weekday schedule on. A second manual bootstrap request does not repeat a completed test.
