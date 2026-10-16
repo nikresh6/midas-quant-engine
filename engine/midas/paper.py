@@ -42,7 +42,7 @@ def paper_cycle(now=None):
     if capital <= 0 or capital > equity:
         return {"status": "blocked", "reason": "Invalid paper capital"}
     holdings = {p["symbol"]:float(p["qty"]) for p in broker.positions() if float(p["qty"]) > 0}
-    leaders = store.shadow_leaders(min_observations=60,limit=30)
+    leaders = store.get_state("shadow_leaders") or []
     candidate = None
     for item in leaders:
         if not item["eligible_shadow"]:
