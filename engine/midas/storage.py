@@ -28,6 +28,27 @@ MYSQL_SCHEMA = [
     kind VARCHAR(60) NOT NULL,details JSON NOT NULL,
     INDEX idx_event_date(created_at))''']
 
+
+MYSQL_JOBS_SCHEMA = """CREATE TABLE IF NOT EXISTS research_jobs (
+ job_key VARCHAR(100) PRIMARY KEY,
+ status VARCHAR(20) NOT NULL,
+ started_at DATETIME(6) NOT NULL,
+ attempts INT NOT NULL DEFAULT 1,
+ result_json JSON NULL,
+ INDEX idx_job_started (started_at)
+)"""
+SQLITE_JOBS_SCHEMA = """CREATE TABLE IF NOT EXISTS research_jobs (
+ job_key TEXT PRIMARY KEY, status TEXT NOT NULL, started_at TEXT NOT NULL,
+ attempts INTEGER NOT NULL DEFAULT 1, result_json TEXT
+)"""
+
+def _utc_naive():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+def _decoded(value):
+    if value is None: return None
+    return json.loads(value) if isinstance(value, (str, bytes)) else value
+
 class Storage:
     def __init__(self):
         self.host = os.getenv('TIDB_HOST')
@@ -63,7 +84,10 @@ class Storage:
             cur=db.cursor()
             if self.host:
                 for statement in MYSQL_SCHEMA:cur.execute(statement)
-            else: cur.executescript(SQLITE_SCHEMA)
+                cur.execute(MYSQL_JOBS_SCHEMA)
+            else:
+                cur.executescript(SQLITE_SCHEMA)
+                cur.execute(SQLITE_JOBS_SCHEMA)
 
     def add_research(self,result):
         payload = json.dumps(result,separators=(',',':'),allow_nan=False)
@@ -92,3 +116,44 @@ class Storage:
         cutoff=(datetime.now(timezone.utc)-timedelta(days=keep_days)).replace(tzinfo=None).isoformat()
         with self.connect() as db:
             db.cursor().execute('DELETE FROM engine_events WHERE created_at < '+('%s' if self.host else '?'),(cutoff,))
+
+    def claim_job(self, key):
+        """Atomic lease: completed jobs never rerun, failures retry at most 3 times."""
+        now = _utc_naive()
+        mark = '%s' if self.host else '?'
+        with self.connect() as db:
+            cur = db.cursor()
+            if not self.host: cur.execute('BEGIN IMMEDIATE')
+            cur.execute('SELECT status, started_at, attempts FROM research_jobs WHERE job_key='+mark+
+                        (' FOR UPDATE' if self.host else ''), (key,))
+            row = cur.fetchone()
+            if row:
+                status, started, attempts = row
+                if isinstance(started, str): started = datetime.fromisoformat(started)
+                if status == 'completed' or attempts >= 3 or (now - started).total_seconds() < 1800:
+                    return False
+                cur.execute('UPDATE research_jobs SET status='+mark+', started_at='+mark+
+                            ', attempts='+mark+', result_json=NULL WHERE job_key='+mark,
+                            ('running', now.isoformat(), attempts+1, key))
+            else:
+                cur.execute('INSERT INTO research_jobs(job_key,status,started_at,attempts) VALUES ('+
+                            ','.join([mark]*4)+')', (key,'running',now.isoformat(),1))
+        return True
+
+    def complete_job(self, key, status, result):
+        if status not in ('completed', 'failed'):
+            raise ValueError('invalid job status')
+        mark = '%s' if self.host else '?'
+        payload = json.dumps(result, separators=(',', ':'), allow_nan=False)
+        with self.connect() as db:
+            db.cursor().execute('UPDATE research_jobs SET status='+mark+', result_json='+mark+
+                                ' WHERE job_key='+mark, (status, payload, key))
+
+    def recent_jobs(self, limit=8):
+        with self.connect() as db:
+            cur = db.cursor()
+            cur.execute('SELECT job_key,status,started_at,attempts,result_json FROM research_jobs '+
+                        'ORDER BY started_at DESC LIMIT '+str(min(30, max(1,int(limit)))))
+            rows = cur.fetchall()
+        return [{'key':r[0], 'status':r[1], 'started_at':str(r[2]),
+                 'attempts':r[3], 'result':_decoded(r[4])} for r in rows]
