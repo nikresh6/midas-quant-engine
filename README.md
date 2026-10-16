@@ -1,45 +1,23 @@
 # Midas Quant Engine
 
-An evidence-first, research-led quantitative trading system. **This is an early foundation, not an autonomous money-making system.** No fabricated performance, no live-money execution, no GitHub Actions.
+Real-market-data quant research with an Alpaca PAPER account. No live-money trading, invented fills, or fabricated research performance.
 
-## Modules
+## Existing free-tier deployment
+- Vercel web/: Next.js private dashboard with verified paper balance, positions, candidate history, jobs and forward-shadow validation.
+- Render Free engine/: FastAPI + real Alpaca IEX daily/hourly bars; authenticated, cron-triggered jobs.
+- TiDB Starter: job leases, chronological research summaries, genuine forward observations, and paper audit state.
+- cron-job.org: POST scheduler tick every 5 minutes on trading weekdays; each UTC hour and daily 10:30 AM Central research cycle is independently deduplicated in TiDB.
+- ChatGPT 5:30 AM Central scheduled task: research, review and when possible commit a new strategy hypothesis to GitHub. This separate task is not part of Render's execution loop and may require review or follow-up.
 
-- **`web/`**: responsive Next.js dashboard deployed to Vercel. Shows verified paper account balances/positions and research results when connected, otherwise explicit setup status.
-- **`engine/`**: Python FastAPI private API and independent Oracle worker. Strict Alpaca **paper-only** brokerage adapter.
-- **`engine/midas/core.py`**: strategy signals, one-bar position lag to prevent lookahead, turnover costs, train/holdout split, 10,000 moving-block bootstrap simulations, and conservative initial risk allocations.
-- **`engine/midas/research.py`**: one deterministic daily strategy family from offline templates. This is *not yet* online discovery or reinforcement learning.
-- **`engine/midas/storage.py`**: optional TiDB Cloud MySQL/TLS persistence; local SQLite only for development. Stores summary results, not individual simulation paths.
-- **`ops/`**: systemd research worker and API units, no GitHub Actions.
+## Implemented research and selection
+Five ETFs: SPY, QQQ, IWM, TLT, GLD. Daily idea family rotates among trend, pullback reversion, breakout, dual momentum and volatility breakout. Each family contains parameter variations. Parameters are selected on the earliest 55% training history; three later chronological segments are assessed out of sample. OOS costs, baseline and worst-stress bootstrap Sharpe are recorded. The daily finalist receives 10,000 dependent block-bootstrap scenarios, not 10,000 independent backtests. Hourly IEX bars are backtested approximately once per hour, when a real scheduler runs. New bars and actual forward outcomes, not recycled optimistic simulations, drive the incremental evidence.
 
-## Setup needed
+Daily observation jobs maintain a separate, strictly forward-only shadow ledger for every existing candidate. At least 60 genuine next-session outcomes plus historical validation gates are required before PAPER consideration. Backtests, simulated stress and shadow observation are clearly distinguished in the UI. No claims of discovered alpha or guaranteed returns.
 
-1. **GitHub:** create a private repo named `midas-quant-engine` with an initial README, then add this source. The GitHub connector currently permits editing existing repos but not creating repos.
-2. **Vercel:** connect `web/` to Vercel, set root directory `web`. Initially the app displays a truthful offline/setup state. To connect private data securely, set `MIDAS_API_URL`, `MIDAS_API_TOKEN`, `MIDAS_DASHBOARD_PASSWORD` as server environment variables. Never put credentials in `NEXT_PUBLIC_*` variables.
-3. **Alpaca:** create **paper** API credentials and enter them as `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` in the Oracle worker's private environment, not in code or chat. Stock feed uses free IEX coverage; no consolidated SIP assertion.
-4. **TiDB:** create a Starter cluster and configure `TIDB_HOST`, `TIDB_PORT`, `TIDB_USER`, `TIDB_PASSWORD`, `TIDB_DATABASE` in the worker's private environment. Production fails closed if DB config is missing.
-5. **Oracle:** provision an Always Free VM (capacity availability not guaranteed), Python virtualenv and TLS reverse proxy or other secure service-to-service channel for `/v1/overview`. Run workers via provided `ops/` units under least-privilege `midas` user. The private API listens only on loopback and must be exposed using authentication and HTTPS before connecting Vercel.
+## Paper controls
+Automatic paper trading defaults OFF and requires BOTH Render environment variables MIDAS_PAPER_ORDERS_ENABLED=true and MIDAS_AUTO_PAPER_ENABLED=true after smoke tests and user authorization. Default dedicated paper budget $1,000 within a larger $100k sample account; max new position 20% of paper budget, max gross 60%, 8% sleeve drawdown pauses new risk and 10% triggers exit review, with an emergency kill switch. Orders use paper-only Alpaca, strict pending-order controls and idempotent client IDs. This prototype needs monitored fill/reconciliation testing before paper execution should be enabled. No live-money API endpoint exists.
 
-## Local development
+## Important limitations
+There is NO guaranteed always-on 24/7 process or future alpha guarantee on Render Free; it can sleep or restart. There is no genuine reinforcement-learning network, novel daily LLM deployed in the engine, 12-fold purged walk-forward research, international exchange order routing, politician/insider filing feed, or interactive LLM chat yet. The ChatGPT 5:30 AM coding automation may create a reviewed strategy if tools allow, but cannot guarantee a successful daily GitHub edit. A connection indicator alone does not prove the research worker is executing.
 
-```bash
-cd engine
-python -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt pytest
-PYTHONPATH=. pytest -q
-PYTHONPATH=. uvicorn midas.api:app --reload
-
-cd ../web
-npm install
-npm run dev
-```
-
-The Vercel dashboard operates without the backend but clearly labels data unavailable. Nothing executes real-money trades. Paper order placement is also **disabled by default** and no production order placement worker has been wired.
-
-## Limits and honesty
-
-- **Not yet built:** continuous multi-strategy trade execution, regime classifier, agentic online research, reinforcement learning, promotable strategy registry, multi-market order routing, verifiable hourly incremental backtests, production health monitoring, broker reconciler, data quality gates, private user account auth beyond Basic Auth, formal walk-forward folds, and deep stress testing.
-- The daily worker currently uses one SPY stock feed and offline rotating seeded research templates. Results are valid *only* for data fetched and tested, and **research-only**.
-- The 10,000 bootstrap trials are dependent scenario simulations, not 10,000 independent historical backtests.
-- TiDB, Oracle, Alpaca, and Vercel quotas/outages remain external dependencies. Absolutely uninterrupted free compute cannot be guaranteed.
-- Never share API keys in chat, source control, or deployment logs.
+See docs/SCHEDULER.md to enable and verify runs, docs/DEPLOYMENT.md for credentials and local tests. No Oracle, Google Cloud, GitHub Actions or paid service is required.
