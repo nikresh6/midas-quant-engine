@@ -365,3 +365,11 @@ class Storage:
                             'VALUES (?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET '+
                             'qty=excluded.qty,strategy_key=excluded.strategy_key,'+
                             'updated_at=excluded.updated_at',vals)
+
+
+    def paper_positions(self):
+        with self.connect() as db:
+            cur = db.cursor()
+            cur.execute('SELECT symbol,qty,strategy_key FROM paper_positions WHERE qty > 0')
+            rows = cur.fetchall()
+        return [{'symbol':r[0],'qty':float(r[1]),'strategy_key':r[2]} for r in rows]
