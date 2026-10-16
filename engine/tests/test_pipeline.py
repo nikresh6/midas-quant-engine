@@ -1,0 +1,75 @@
+"""Regression tests use synthetic bars ONLY inside isolated test fixtures."""
+import os
+import sqlite3
+from datetime import datetime, timezone, timedelta
+import numpy as np
+import pytest
+from midas.core import Strategy
+from midas.research import all_candidates, daily_idea
+from midas.pipeline import evaluate, schedule
+from midas.storage import Storage
+from midas.paper import paper_cycle
+
+def make_bars(n=650):
+    rng = np.random.default_rng(118)
+    prices = 100 * np.exp(np.cumsum(rng.normal(.0005,.008,n)))
+    start = datetime(2024,1,1,tzinfo=timezone.utc)
+    return [{'t':(start+timedelta(days=i)).isoformat(),'c':float(v)} for i,v in enumerate(prices)]
+
+def setup_store(tmp_path,monkeypatch):
+    monkeypatch.delenv('MIDAS_ENV',raising=False)
+    monkeypatch.delenv('TIDB_HOST',raising=False)
+    monkeypatch.setenv('MIDAS_SQLITE_PATH',str(tmp_path/'midas.db'))
+    return Storage()
+
+def test_cron_schedule_uses_both_market_timezones():
+    morning=datetime(2026,10,16,15,30,tzinfo=timezone.utc) # 10:30 Central, 11:30 Eastern
+    assert schedule(morning)['daily']
+    assert schedule(morning)['hourly']
+    assert not schedule(datetime(2026,10,17,15,30,tzinfo=timezone.utc))['daily']
+
+def test_train_only_strategy_selection_preserves_oos():
+    idea=daily_idea(datetime(2026,10,16).date())
+    result=evaluate('SPY',make_bars(),idea,'daily',50)
+    assert result['symbol']=='SPY'
+    assert len(result['folds'])==3
+    assert result['robustness']['simulations']==50
+    assert result['bars']==650
+    assert result['origin']=='code strategy registry'
+    assert len(result['gates'])==5
+
+def test_forward_observation_is_not_backfilled(tmp_path,monkeypatch):
+    store=setup_store(tmp_path,monkeypatch)
+    bars=make_bars(500)
+    candidates=[Strategy('Trend','trend',20,80)]
+    first=store.observe_shadow('SPY',bars,candidates)
+    assert first['recorded']==1
+    assert first['resolved']==0
+    again=store.observe_shadow('SPY',bars,candidates)
+    assert again['recorded']==0
+    assert again['resolved']==0
+    expanded=bars+make_bars(501)[-1:]
+    later=store.observe_shadow('SPY',expanded,candidates)
+    assert later['resolved']==1
+    assert later['recorded']==1
+    assert store.shadow_leaders(min_observations=60)==[]
+
+def test_job_lease_and_audited_result(tmp_path,monkeypatch):
+    db=setup_store(tmp_path,monkeypatch)
+    assert db.claim_job('research:daily:20261016')
+    assert not db.claim_job('research:daily:20261016')
+    db.complete_job('research:daily:20261016','completed',{'scored':5})
+    assert not db.claim_job('research:daily:20261016')
+    entry=db.recent_jobs()[0]
+    assert entry['status']=='completed'
+    assert entry['result']['scored']==5
+
+def test_paper_order_never_executes_by_default(monkeypatch):
+    monkeypatch.delenv('MIDAS_PAPER_ORDERS_ENABLED',raising=False)
+    monkeypatch.delenv('MIDAS_AUTO_PAPER_ENABLED',raising=False)
+    assert paper_cycle()['status']=='disabled'
+
+def test_all_candidate_pool_is_unique():
+    values=all_candidates()
+    assert len(values)>=12
+    assert len({(x.family,x.fast,x.slow) for x in values})==len(values)
