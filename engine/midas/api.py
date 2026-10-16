@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 import os
 import secrets
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, BackgroundTasks
 from .pipeline import tick
 from fastapi.middleware.cors import CORSMiddleware
 from .alpaca import Alpaca, AlpacaError
@@ -60,11 +60,18 @@ def overview(x_midas_token: str | None = Header(default=None)):
     return result
 
 
-@app.post('/v1/jobs/tick')
-def cron_tick(x_midas_token: str | None = Header(default=None)):
-    """Authenticated scheduler entrypoint. The research step is DB-idempotent."""
-    require_token(x_midas_token)
-    return tick()
+@app.post('/v1/jobs/tick', status_code=202)
+def cron_tick(background_tasks: BackgroundTasks,
+              x_midas_cron_token: str | None = Header(default=None)):
+    """Separate cron credential; respond promptly while the engine runs.
+
+    The actual state of each completed/failed job is persisted in TiDB.
+    """
+    expected = os.getenv('MIDAS_CRON_TOKEN')
+    if not expected or not x_midas_cron_token or not secrets.compare_digest(x_midas_cron_token,expected):
+        raise HTTPException(401,'Unauthorized')
+    background_tasks.add_task(tick)
+    return {"accepted":True, "message":"Research tick queued, not yet completed"}
 
 @app.get('/v1/jobs/status')
 def jobs_status(x_midas_token: str | None = Header(default=None)):
