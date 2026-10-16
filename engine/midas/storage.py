@@ -42,6 +42,23 @@ SQLITE_JOBS_SCHEMA = """CREATE TABLE IF NOT EXISTS research_jobs (
  attempts INTEGER NOT NULL DEFAULT 1, result_json TEXT
 )"""
 
+
+MYSQL_SHADOW_SCHEMA = """CREATE TABLE IF NOT EXISTS strategy_shadows (
+ strategy_key VARCHAR(140) NOT NULL,
+ symbol VARCHAR(16) NOT NULL, bar_time VARCHAR(45) NOT NULL,
+ close_price DOUBLE NOT NULL, signal DOUBLE NOT NULL,
+ realized_return DOUBLE NULL, benchmark_return DOUBLE NULL,
+ created_at DATETIME(6) NOT NULL,
+ PRIMARY KEY (strategy_key, bar_time),
+ INDEX idx_shadow_symbol (symbol, realized_return)
+)"""
+SQLITE_SHADOW_SCHEMA = """CREATE TABLE IF NOT EXISTS strategy_shadows (
+ strategy_key TEXT NOT NULL, symbol TEXT NOT NULL, bar_time TEXT NOT NULL,
+ close_price REAL NOT NULL, signal REAL NOT NULL,
+ realized_return REAL, benchmark_return REAL, created_at TEXT NOT NULL,
+ PRIMARY KEY (strategy_key, bar_time)
+)"""
+
 def _utc_naive():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -85,16 +102,18 @@ class Storage:
             if self.host:
                 for statement in MYSQL_SCHEMA:cur.execute(statement)
                 cur.execute(MYSQL_JOBS_SCHEMA)
+                cur.execute(MYSQL_SHADOW_SCHEMA)
             else:
                 cur.executescript(SQLITE_SCHEMA)
                 cur.execute(SQLITE_JOBS_SCHEMA)
+                cur.execute(SQLITE_SHADOW_SCHEMA)
 
     def add_research(self,result):
         payload = json.dumps(result,separators=(',',':'),allow_nan=False)
         now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat(timespec='microseconds')
         with self.connect() as db:
             db.cursor().execute('INSERT INTO research_results(created_at,strategy_key,result_json) VALUES ('+
-                ('%s,%s,%s' if self.host else '?,?,?')+')',(now,result['name'],payload))
+                ('%s,%s,%s' if self.host else '?,?,?')+')',(now,result.get('strategy_key',result['name']),payload))
 
     def recent_research(self,limit=25):
         with self.connect() as db:
@@ -157,3 +176,97 @@ class Storage:
             rows = cur.fetchall()
         return [{'key':r[0], 'status':r[1], 'started_at':str(r[2]),
                  'attempts':r[3], 'result':_decoded(r[4])} for r in rows]
+
+    def observe_shadow(self, symbol, bars, candidates):
+        """Create actual forward-only observations, never backfill fictitious outcomes.
+
+        At each run, resolve previously saved closing signals using the first
+        completed bar AFTER the signal timestamp. A flat position has zero P&L.
+        A held position is conservatively charged 8 bps every observed session.
+        """
+        from .core import signal
+        import numpy as np
+        bars = sorted((b for b in bars if b.get('t') and b.get('c')), key=lambda x:x['t'])
+        if len(bars) < 200:
+            return {'recorded':0,'resolved':0}
+        closes = np.asarray([float(b['c']) for b in bars])
+        latest_bar, last_price = bars[-1]['t'], float(closes[-1])
+        lookup = {b['t']:i for i,b in enumerate(bars)}
+        mark = '%s' if self.host else '?'
+        inserted = resolved = 0
+        with self.connect() as db:
+            cur = db.cursor()
+            cur.execute('SELECT strategy_key,bar_time,signal,close_price FROM strategy_shadows '+
+                        'WHERE symbol='+mark+' AND realized_return IS NULL', (symbol,))
+            for strategy_key, old_bar, old_signal, old_close in cur.fetchall():
+                index = lookup.get(old_bar)
+                if index is None or index + 1 >= len(bars):
+                    continue
+                new_close = float(closes[index+1])
+                benchmark = new_close / float(old_close) - 1
+                earned = float(old_signal) * benchmark - (.0008 if old_signal else 0.0)
+                cur.execute('UPDATE strategy_shadows SET realized_return='+mark+
+                            ', benchmark_return='+mark+' WHERE strategy_key='+mark+
+                            ' AND bar_time='+mark+' AND realized_return IS NULL',
+                            (earned, benchmark, strategy_key, old_bar))
+                resolved += 1
+            for strategy in candidates:
+                if len(closes) < strategy.slow+80:
+                    continue
+                key = f'{symbol}:{strategy.family}:{strategy.fast}:{strategy.slow}'
+                next_signal = float(signal(strategy, closes)[-1])
+                vals = (key,symbol,latest_bar,last_price,next_signal,_utc_naive().isoformat())
+                if self.host:
+                    cur.execute('INSERT IGNORE INTO strategy_shadows '+
+                                '(strategy_key,symbol,bar_time,close_price,signal,created_at) '+
+                                'VALUES (%s,%s,%s,%s,%s,%s)', vals)
+                else:
+                    cur.execute('INSERT OR IGNORE INTO strategy_shadows '+
+                                '(strategy_key,symbol,bar_time,close_price,signal,created_at) '+
+                                'VALUES (?,?,?,?,?,?)',vals)
+                inserted += int(cur.rowcount == 1)
+        return {'recorded': inserted, 'resolved': resolved}
+
+    def shadow_leaders(self, min_observations=60, limit=12):
+        """Rank only actual successive forward observations, never backfilled."""
+        import numpy as np
+        from .core import metrics
+        with self.connect() as db:
+            cur = db.cursor()
+            cur.execute('SELECT strategy_key,symbol,bar_time,signal,realized_return,benchmark_return '+
+                        'FROM strategy_shadows ORDER BY bar_time DESC LIMIT 30000')
+            rows = cur.fetchall()
+        groups = {}
+        for key,symbol,date,position,ret,benchmark in rows:
+            entry = groups.setdefault(key, {'symbol':symbol,'samples':[],'benchmarks':[],
+                                            'latest_bar':date,'signal':float(position)})
+            if ret is not None and len(entry['samples']) < 90:
+                entry['samples'].append(float(ret))
+                entry['benchmarks'].append(float(benchmark))
+        results = []
+        for key,entry in groups.items():
+            if len(entry['samples']) < 30: continue
+            earned = np.asarray(entry['samples'][::-1])
+            bench = np.asarray(entry['benchmarks'][::-1])
+            values = metrics(earned)
+            excess = float(np.prod(1+earned) - np.prod(1+bench))
+            count = len(earned)
+            eligible = (count >= min_observations and values['sharpe'] > .5 and
+                        values['total_return'] > 0 and values['max_drawdown'] > -.10 and excess > 0)
+            results.append({'key':key, 'symbol':entry['symbol'], 'observations':count,
+                            'sharpe':values['sharpe'], 'return':values['total_return'],
+                            'max_drawdown':values['max_drawdown'],
+                            'excess_total_return':excess,
+                            'eligible_shadow':bool(eligible),'signal':entry['signal'],
+                            'latest_bar':entry['latest_bar']})
+        results.sort(key=lambda r:(r['eligible_shadow'], r['sharpe']),reverse=True)
+        return results[:max(1,min(100,int(limit)))]
+
+    def latest_research_for(self, key):
+        mark = '%s' if self.host else '?'
+        with self.connect() as db:
+            cur = db.cursor()
+            cur.execute('SELECT result_json FROM research_results WHERE strategy_key='+mark+
+                        ' ORDER BY id DESC LIMIT 1',(key,))
+            row = cur.fetchone()
+        return _decoded(row[0]) if row else None
