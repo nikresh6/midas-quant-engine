@@ -6,6 +6,8 @@ STRATEGY_IDEAS = [
     ('trend','Slow/fast moving average crossover',[(10,60),(20,80),(40,120)]),
     ('reversion','Mean reversion following pullbacks',[(3,25),(5,30),(8,40)]),
     ('breakout','Price breakout with trend filter',[(10,60),(20,90),(40,120)]),
+    ('momentum','Dual-horizon absolute momentum',[(20,90),(40,120),(60,200)]),
+    ('volatility','Volatility-filtered breakout',[(10,60),(20,90),(30,120)]),
 ]
 
 def daily_idea(on_date:date):
