@@ -116,3 +116,13 @@ class Alpaca:
                 datetime.fromisoformat(b['t'].replace('Z', '+00:00'))
                     + timedelta(hours=1) <= end]
         return result
+
+    def latest_trade(self, symbol):
+        if not symbol.isalpha() or len(symbol) > 6:
+            raise AlpacaError('Invalid trading symbol')
+        response = self.get(f'/v2/stocks/{symbol}/trades/latest',data=True,
+                            params={'feed':'iex'})
+        price = float(response['trade']['p'])
+        if price <= 0:
+            raise AlpacaError('Invalid market data price')
+        return price
