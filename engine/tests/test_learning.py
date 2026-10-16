@@ -69,7 +69,8 @@ def test_midday_research_scores_five_symbols_and_saves_experiments(monkeypatch):
         assert timeframe=="midday" and simulations==200
         scored.append(symbol)
         return {"symbol":symbol,"strategy_key":symbol+":variance_ratio:8:126",
-                "passed_research_gates":False,"robustness":{"sharpe_p05":-1.0}}
+                "selection_informative":False, "gates":{"min_holdout_trades":False},
+                "passed_research_gates":False,"robustness":{"sharpe_p05":None,"simulations":0}}
     monkeypatch.setattr(pipeline,"Alpaca",Broker)
     monkeypatch.setattr(pipeline,"Storage",Store)
     monkeypatch.setattr(pipeline,"evaluate",evaluated)
