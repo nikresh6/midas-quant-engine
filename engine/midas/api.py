@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import os
 import secrets
 from fastapi import FastAPI, Header, HTTPException, BackgroundTasks
-from .pipeline import tick
+from .pipeline import tick, run_research
 from fastapi.middleware.cors import CORSMiddleware
 from .alpaca import Alpaca, AlpacaError
 from .storage import Storage
@@ -72,6 +72,29 @@ def cron_tick(background_tasks: BackgroundTasks,
         raise HTTPException(401,'Unauthorized')
     background_tasks.add_task(tick)
     return {"accepted":True, "message":"Research tick queued, not yet completed"}
+
+
+def _bootstrap_research():
+    key = "research:bootstrap:initial"
+    store = Storage()
+    if not store.claim_job(key):
+        return
+    try:
+        result = run_research("daily")
+        store.complete_job(key,"completed",result)
+    except Exception as exc:
+        store.complete_job(key,"failed",{"error":f"{type(exc).__name__}: {str(exc)[:200]}"})
+        raise
+
+@app.post('/v1/jobs/bootstrap', status_code=202)
+def bootstrap_research(background_tasks: BackgroundTasks,
+                       x_midas_cron_token: str | None = Header(default=None)):
+    """One-time first real backtest, including after market close."""
+    expected = os.getenv('MIDAS_CRON_TOKEN')
+    if not expected or not x_midas_cron_token or not secrets.compare_digest(x_midas_cron_token,expected):
+        raise HTTPException(401,'Unauthorized')
+    background_tasks.add_task(_bootstrap_research)
+    return {"accepted":True,"message":"First real-data research job queued"}
 
 @app.get('/v1/jobs/status')
 def jobs_status(x_midas_token: str | None = Header(default=None)):
