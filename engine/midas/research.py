@@ -29,6 +29,16 @@ def daily_idea(on_date:date):
     return {'family':family, 'title':title, 'candidates':[
          Strategy(f'{family} · {fast}/{slow}',family,fast,slow) for fast,slow in params]}
 
+def latest_dated_idea(on_date: date):
+    """Newest dated, code-reviewed hypothesis, including past days at noon.
+
+    This ensures today's experimental strategy is not silently lost when the
+    ordinary daily idea rotates. Never import an unreviewed remote strategy.
+    """
+    eligible = [key for key in DAILY_IDEA_OVERRIDES if key <= on_date.isoformat()]
+    return daily_idea(date.fromisoformat(max(eligible))) if eligible else daily_idea(on_date)
+
+
 def evaluate_daily_idea(prices, day=None, n_simulations=10_000):
     """Choose by train performance, then score untouched holdout once."""
     idea = daily_idea(day or date.today())
