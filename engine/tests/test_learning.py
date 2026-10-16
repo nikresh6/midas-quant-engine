@@ -97,3 +97,28 @@ def test_experiments_are_idempotent_and_persist_all_parameters(tmp_path,monkeypa
     assert len(rows[0]["trials"])==2
     assert rows[0]["holdout_used_for_selection"] is False
     assert rows[0]["validation_return_boundaries"][2]==int(len(p)*TRAIN_SHARE)-1
+
+
+def test_cron_tick_deduplicates_noon_job(monkeypatch):
+    claimed=set()
+    calls=[]
+    class Store:
+        def claim_job(self,key):
+            if key in claimed:return False
+            claimed.add(key)
+            return True
+        def complete_job(self,key,status,result): pass
+    def research(period,now):
+        calls.append(period)
+        return {"period":period,"scored":5}
+    monkeypatch.setattr(pipeline,"Storage",Store)
+    monkeypatch.setattr(pipeline,"run_research",research)
+    monkeypatch.setattr(pipeline,"paper_cycle",lambda now:{"status":"disabled"})
+    noon=datetime(2026,10,16,17,0,tzinfo=timezone.utc)
+    first=pipeline.tick(noon)
+    second=pipeline.tick(noon)
+    assert any(j["job"]=="research:midday:20261016" and j["status"]=="completed"
+               for j in first["jobs"])
+    assert calls.count("midday")==1
+    assert any(j["job"]=="research:midday:20261016" and j["status"]=="already_running_or_complete"
+               for j in second["jobs"])
