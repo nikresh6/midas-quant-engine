@@ -108,6 +108,8 @@ def paper_cycle(now=None):
         asof = datetime.fromisoformat(item["latest_bar"].replace("Z","+00:00"))
         if (now - asof).total_seconds() > 4 * 86400:
             continue
+        if current.get(item["symbol"],0)>0 or store.get_paper_position(item["symbol"]):
+            continue
         champion=item
         break
     if not champion:
