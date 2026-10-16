@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .alpaca import Alpaca, AlpacaError
 from .storage import Storage
 
-app = FastAPI(title='Midas Engine API', version='0.1.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
+app = FastAPI(title='Midas Engine API', version='0.2.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
 # No wildcard CORS. Vercel proxies these requests server-to-server.
 
 def require_token(token: str | None):
@@ -19,7 +19,7 @@ def require_token(token: str | None):
 @app.get('/health')
 def health():
     # Readiness status intentionally separate from this process liveness check.
-    return {'service':'midas-engine','status':'up','checked_at':datetime.now(timezone.utc).isoformat()}
+    return {'service':'midas-engine','version':'0.2.0','status':'up','checked_at':datetime.now(timezone.utc).isoformat()}
 
 @app.get('/v1/overview')
 def overview(x_midas_token: str | None = Header(default=None)):
@@ -47,11 +47,15 @@ def overview(x_midas_token: str | None = Header(default=None)):
     try:
         storage=Storage()
         result['research']=storage.recent_research(20)
-        result['jobs']=storage.recent_jobs(12)
+        result['jobs']=storage.recent_jobs(6)
+        result['shadow_leaders']=storage.get_state('shadow_leaders') or []
+        result['paper_execution_enabled']=(os.getenv('MIDAS_PAPER_ORDERS_ENABLED','false').lower()=='true' and os.getenv('MIDAS_AUTO_PAPER_ENABLED','false').lower()=='true')
         result['research_ready']=True
     except Exception as err:
         result['research_ready']=False
         result['jobs']=[]
+        result['shadow_leaders']=[]
+        result['paper_execution_enabled']=False
         result['errors'].append('Research storage unavailable: '+type(err).__name__)
     return result
 
