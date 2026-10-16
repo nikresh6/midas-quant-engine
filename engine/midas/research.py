@@ -30,3 +30,17 @@ def evaluate_daily_idea(prices, day=None, n_simulations=10_000):
             'status':'RESEARCH_ONLY', 'train':result['train'],
             'out_of_sample':result['test'],'robustness':stress,
             'notes':'Not authorized for paper/live promotion. Needs multiple walk-forward windows, market regimes and shadow observation.'}
+
+
+def all_candidates():
+    """Stable, code-reviewed candidate pool, observed forward every session."""
+    seen = set()
+    pool = []
+    for family, title, params in STRATEGY_IDEAS:
+        for fast, slow in params:
+            s = Strategy(f'{family} · {fast}/{slow}', family, fast, slow)
+            key = (s.family,s.fast,s.slow)
+            if key not in seen:
+                seen.add(key)
+                pool.append(s)
+    return pool
