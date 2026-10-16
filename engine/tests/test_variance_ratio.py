@@ -216,7 +216,10 @@ def test_daily_finalist_still_gets_10000_simulations(monkeypatch):
     def evaluated(symbol,data,idea,timeframe,simulations):
         calls.append((symbol,simulations))
         return {'symbol':symbol,'strategy_key':symbol+':variance_ratio:2:126',
-                'passed_research_gates':False,'robustness':{'sharpe_p05':-1}}
+                'selection_informative':True,
+                'gates':{'min_holdout_trades':True},
+                'passed_research_gates':False,
+                'robustness':{'sharpe_p05':-1,'simulations':simulations}}
     monkeypatch.setattr(pipeline,'Alpaca',Broker)
     monkeypatch.setattr(pipeline,'Storage',Store)
     monkeypatch.setattr(pipeline,'evaluate',evaluated)
