@@ -207,6 +207,7 @@ def test_daily_finalist_still_gets_10000_simulations(monkeypatch):
     class Store:
         def observe_shadow(self,*args): return {'recorded':0,'resolved':0}
         def add_research(self,result): pass
+        def add_experiment(self,period,result): pass
         def shadow_leaders(self,min_observations,limit):
             assert min_observations==60
             return []
