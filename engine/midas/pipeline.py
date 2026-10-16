@@ -6,6 +6,7 @@ from .alpaca import Alpaca
 from .core import backtest, metrics, split_backtest, bootstrap_stress, signal
 from .research import daily_idea, all_candidates
 from .storage import Storage
+from .paper import paper_cycle
 
 SYMBOLS = ("SPY", "QQQ", "IWM", "TLT", "GLD")
 ET = ZoneInfo("America/New_York")
@@ -83,7 +84,8 @@ def schedule(now):
     et, ct = now.astimezone(ET), now.astimezone(CT)
     trading_day = et.weekday() < 5
     return {"hourly": trading_day and (9, 35) <= (et.hour, et.minute) <= (16, 35),
-            "daily": trading_day and (ct.hour, ct.minute) >= (10, 30)}
+            "daily": trading_day and (ct.hour, ct.minute) >= (10, 30),
+            "paper": trading_day and (12, 0) <= (et.hour, et.minute) <= (15, 30)}
 
 def tick(now=None):
     now = now or datetime.now(timezone.utc)
@@ -106,4 +108,13 @@ def tick(now=None):
         except Exception as exc:
             store.complete_job(key, "failed", {"error": str(exc)[:200]})
             outcomes.append({"job": key, "status": "failed", "error": str(exc)[:200]})
+    # Zero broker orders unless BOTH explicit environment flags are enabled.
+    # Once enabled, broker-idempotent intent keys prevent duplicate daily orders.
+    if plan["paper"]:
+        try:
+            outcome = paper_cycle(now)
+            if outcome["status"] != "disabled":
+                outcomes.append({"job":"paper", **outcome})
+        except Exception as exc:
+            outcomes.append({"job":"paper", "status":"failed", "error":str(exc)[:200]})
     return {"timestamp": now.isoformat(), "jobs": outcomes, "schedule": plan}
