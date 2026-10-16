@@ -22,11 +22,22 @@ def setup_store(tmp_path,monkeypatch):
     monkeypatch.setenv('MIDAS_SQLITE_PATH',str(tmp_path/'midas.db'))
     return Storage()
 
-def test_cron_schedule_uses_both_market_timezones():
-    morning=datetime(2026,10,16,15,30,tzinfo=timezone.utc) # 10:30 Central, 11:30 Eastern
-    assert schedule(morning)['daily']
+def test_cron_schedule_keeps_intraday_research_and_runs_daily_after_close():
+    # October is daylight-saving time: 16:45 Eastern == 15:45 Central.
+    morning = datetime(2026, 10, 16, 15, 30, tzinfo=timezone.utc)
     assert schedule(morning)['hourly']
-    assert not schedule(datetime(2026,10,17,15,30,tzinfo=timezone.utc))['daily']
+    assert not schedule(morning)['daily']
+    just_before_close_buffer = datetime(2026, 10, 16, 20, 44, tzinfo=timezone.utc)
+    assert not schedule(just_before_close_buffer)['daily']
+    end_of_day = datetime(2026, 10, 16, 20, 45, tzinfo=timezone.utc)
+    assert schedule(end_of_day)['daily']
+    assert not schedule(end_of_day)['hourly']
+    assert not schedule(datetime(2026, 10, 17, 20, 45, tzinfo=timezone.utc))['daily']
+    # The threshold is New York market time, so winter shifts automatically.
+    winter_before = datetime(2027, 1, 15, 21, 44, tzinfo=timezone.utc)
+    winter_after = datetime(2027, 1, 15, 21, 45, tzinfo=timezone.utc)
+    assert not schedule(winter_before)['daily']
+    assert schedule(winter_after)['daily']
 
 def test_train_only_strategy_selection_preserves_oos():
     idea=daily_idea(datetime(2026,10,16).date())
