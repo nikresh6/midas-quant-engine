@@ -10,9 +10,15 @@ STRATEGY_IDEAS = [
     ('volatility','Volatility-filtered breakout',[(10,60),(20,90),(30,120)]),
 ]
 
+# The 5:30 AM ChatGPT strategy-development task may add a date-keyed idea here
+# after implementation/review. Do not modify earlier dates or rewrite scored history.
+# Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
+DAILY_IDEA_OVERRIDES = {}
+
 def daily_idea(on_date:date):
     """Deterministic offline starter idea rotation, not AI or online research."""
-    family, title, params = STRATEGY_IDEAS[on_date.toordinal() % len(STRATEGY_IDEAS)]
+    family, title, params = DAILY_IDEA_OVERRIDES.get(
+        on_date.isoformat(), STRATEGY_IDEAS[on_date.toordinal() % len(STRATEGY_IDEAS)])
     return {'family':family, 'title':title, 'candidates':[
          Strategy(f'{family} · {fast}/{slow}',family,fast,slow) for fast,slow in params]}
 
@@ -38,7 +44,7 @@ def all_candidates():
     """Stable, code-reviewed candidate pool, observed forward every session."""
     seen = set()
     pool = []
-    for family, title, params in STRATEGY_IDEAS:
+    for family, title, params in list(STRATEGY_IDEAS) + list(DAILY_IDEA_OVERRIDES.values()):
         for fast, slow in params:
             s = Strategy(f'{family} · {fast}/{slow}', family, fast, slow)
             key = (s.family,s.fast,s.slow)
