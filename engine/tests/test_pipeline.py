@@ -47,7 +47,7 @@ def test_train_only_strategy_selection_preserves_oos():
     assert result['robustness']['simulations']==50
     assert result['bars']==650
     assert result['origin']=='code strategy registry'
-    assert len(result['gates'])==5
+    assert len(result['gates'])==6
 
 def test_forward_observation_is_not_backfilled(tmp_path,monkeypatch):
     store=setup_store(tmp_path,monkeypatch)
