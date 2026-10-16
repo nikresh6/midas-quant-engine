@@ -53,7 +53,7 @@ def paper_cycle(now=None):
     equity, cash = float(account.get("equity") or 0),float(account.get("cash") or 0)
     if equity <= 0 or cash < 0:
         return {"status":"blocked","reason":"Invalid broker balances"}
-    capital = min(equity,float(os.getenv("MIDAS_PAPER_CAPITAL_USD","1000")))
+    capital = min(equity,float(os.getenv("MIDAS_PAPER_CAPITAL_USD","1000")),1000.0)
     if not 0 < capital <= equity:
         return {"status":"blocked","reason":"Invalid paper capital"}
     baseline = store.get_state("paper_baseline_equity")

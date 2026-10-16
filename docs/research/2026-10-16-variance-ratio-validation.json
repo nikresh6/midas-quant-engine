@@ -1,0 +1,134 @@
+{
+  "name": "variance_ratio \u00b7 8/126",
+  "date": "2026-10-15",
+  "asof": "2026-10-15T04:00:00+00:00",
+  "strategy_key": "SPY:variance_ratio:8:126",
+  "symbol": "SPY",
+  "family": "variance_ratio",
+  "fast": 8,
+  "slow": 126,
+  "period": "daily",
+  "bars": 950,
+  "source": "Alpaca IEX completed bars",
+  "origin": "code strategy registry",
+  "status": "RESEARCH_ONLY",
+  "selection_score_train": 1.535454078123154,
+  "train": {
+    "cagr": 0.05458298269019246,
+    "sharpe": 1.535454078123154,
+    "max_drawdown": -0.019655555788634538,
+    "volatility": 0.03501301436489361,
+    "total_return": 0.11613969379269373,
+    "observations": 521
+  },
+  "out_of_sample": {
+    "cagr": 0.0,
+    "sharpe": 0.0,
+    "max_drawdown": 0.0,
+    "volatility": 0.0,
+    "total_return": 0.0,
+    "observations": 428
+  },
+  "folds": [
+    {
+      "cagr": 0.0,
+      "sharpe": 0.0,
+      "max_drawdown": 0.0,
+      "volatility": 0.0,
+      "total_return": 0.0,
+      "observations": 143
+    },
+    {
+      "cagr": 0.0,
+      "sharpe": 0.0,
+      "max_drawdown": 0.0,
+      "volatility": 0.0,
+      "total_return": 0.0,
+      "observations": 143
+    },
+    {
+      "cagr": 0.0,
+      "sharpe": 0.0,
+      "max_drawdown": 0.0,
+      "volatility": 0.0,
+      "total_return": 0.0,
+      "observations": 142
+    }
+  ],
+  "baseline_oos": {
+    "cagr": 0.15720879807127064,
+    "sharpe": 0.9721329790255019,
+    "max_drawdown": -0.18985832060678687,
+    "volatility": 0.16395513009272178,
+    "total_return": 0.2814429677621477,
+    "observations": 428
+  },
+  "robustness": {
+    "simulations": 10000,
+    "block_size": 10,
+    "seed": 2026,
+    "cagr_mean": -0.014886403540941848,
+    "cagr_p05": -0.02831383503878645,
+    "sharpe_mean": 0.0,
+    "sharpe_p05": 0.0,
+    "drawdown_p05": -0.04761174137673986
+  },
+  "gates": {
+    "positive_oos": false,
+    "stress_positive": false,
+    "two_folds_positive": false,
+    "drawdown_limit": true,
+    "beats_baseline_sharpe": false
+  },
+  "passed_research_gates": false,
+  "signal": 0.0,
+  "notes": "Selection on training data only. 3 chronological holdout folds. Bootstrap samples are not independent backtests.",
+  "validation_metadata": {
+    "source_sha256": "580bd52f80d10e7badd1e775cf9d345565b1fed5a5fd1f3236f4c84d58d9a4fa",
+    "first_bar": "2023-01-03T05:00:00+00:00",
+    "last_bar": "2026-10-15T04:00:00+00:00",
+    "training_last_close": "2025-01-31T05:00:00+00:00",
+    "first_oos_return_ends": "2025-02-03T05:00:00+00:00",
+    "training_price_count": 522,
+    "oos_exposure_bars": 0,
+    "oos_entry_count": 0,
+    "candidate_train_metrics": [
+      {
+        "fast": 2,
+        "slow": 126,
+        "metrics": {
+          "cagr": 0.008335953763793258,
+          "sharpe": 0.38667449724198244,
+          "max_drawdown": -0.023681581814825603,
+          "volatility": 0.022096540392101422,
+          "total_return": 0.017310945738319594,
+          "observations": 521
+        }
+      },
+      {
+        "fast": 4,
+        "slow": 126,
+        "metrics": {
+          "cagr": 0.03177448972430108,
+          "sharpe": 0.9793664587553236,
+          "max_drawdown": -0.019655555788634538,
+          "volatility": 0.032477622018089,
+          "total_return": 0.06680736607949544,
+          "observations": 521
+        }
+      },
+      {
+        "fast": 8,
+        "slow": 126,
+        "metrics": {
+          "cagr": 0.05458298269019246,
+          "sharpe": 1.535454078123154,
+          "max_drawdown": -0.019655555788634538,
+          "volatility": 0.03501301436489361,
+          "total_return": 0.11613969379269373,
+          "observations": 521
+        }
+      }
+    ]
+  }
+}

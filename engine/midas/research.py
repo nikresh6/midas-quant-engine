@@ -1,6 +1,7 @@
 """Point-in-time research starter. Does not invent discovered online strategies."""
 from datetime import date
-from .core import Strategy, split_backtest, bootstrap_stress
+from types import MappingProxyType
+from .core import Strategy, training_result, split_backtest, bootstrap_stress
 
 STRATEGY_IDEAS = [
     ('trend','Slow/fast moving average crossover',[(10,60),(20,80),(40,120)]),
@@ -13,7 +14,13 @@ STRATEGY_IDEAS = [
 # The 5:30 AM ChatGPT strategy-development task may add a date-keyed idea here
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
-DAILY_IDEA_OVERRIDES = {}
+DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-10-16': (
+        'variance_ratio',
+        'Positive drift with statistically detectable return persistence',
+        ((2, 126), (4, 126), (8, 126)),
+    ),
+})
 
 def daily_idea(on_date:date):
     """Deterministic offline starter idea rotation, not AI or online research."""
@@ -27,14 +34,15 @@ def evaluate_daily_idea(prices, day=None, n_simulations=10_000):
     idea = daily_idea(day or date.today())
     shortlist=[]
     for s in idea['candidates']:
-        result = split_backtest(s,prices)
-        score = result['train']['sharpe'] - max(0,-result['train']['max_drawdown']-.10)*5
-        shortlist.append((score,s,result))
-    _, winner, result = max(shortlist,key=lambda x:x[0])
+        train = training_result(s,prices)
+        score = train['sharpe'] - max(0,-train['max_drawdown']-.10)*5
+        shortlist.append((score,s))
+    _, winner = max(shortlist,key=lambda x:x[0])
+    result = split_backtest(winner,prices)
     # Holdout evaluated once after selection. One filtered point estimate can still be noisy.
     stress = bootstrap_stress(result['test_returns'],n=n_simulations)
     return {'date':str(day or date.today()), 'name':winner.name,
-            'family':winner.family,'origin':'seeded research template',
+            'family':winner.family,'origin':('dated research hypothesis' if str(day or date.today()) in DAILY_IDEA_OVERRIDES else 'seeded research template'),
             'status':'RESEARCH_ONLY', 'train':result['train'],
             'out_of_sample':result['test'],'robustness':stress,
             'notes':'Not authorized for paper/live promotion. Needs multiple walk-forward windows, market regimes and shadow observation.'}

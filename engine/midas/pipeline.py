@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import numpy as np
 from .alpaca import Alpaca
-from .core import backtest, metrics, split_backtest, bootstrap_stress, signal
+from .core import TRAIN_SHARE, backtest, metrics, training_result, bootstrap_stress, signal
 from .research import daily_idea, all_candidates
 from .storage import Storage
 from .paper import paper_cycle
@@ -19,12 +19,12 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
         raise ValueError(symbol + ": insufficient valid completed bars")
     trials = []
     for candidate in idea["candidates"]:
-        train = split_backtest(candidate, prices, train_share=.55)["train"]
+        train = training_result(candidate, prices)
         score = train["sharpe"] - 3 * max(0, -train["max_drawdown"] - .1)
         trials.append((score, candidate, train))
     score, chosen, train = max(trials, key=lambda v: v[0])
     returns = backtest(chosen, prices)
-    lower = int(len(returns) * .55)
+    lower = int(len(prices) * TRAIN_SHARE) - 1
     folds = [metrics(x) for x in np.array_split(returns[lower:], 3)]
     oos = metrics(returns[lower:])
     stress = bootstrap_stress(returns[lower:], n=simulations)

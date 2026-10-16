@@ -10,6 +10,8 @@ from math import sqrt
 import numpy as np
 
 TRADING_DAYS = 252
+TRAIN_SHARE = .55
+PERSISTENCE_Z = 1.6448536269514722  # Fixed one-sided 5% asymptotic threshold.
 
 @dataclass(frozen=True)
 class Strategy:
@@ -24,6 +26,8 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
+            raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -36,6 +40,40 @@ def to_returns(prices):
     if a.ndim != 1 or len(a) < 3 or np.any(~np.isfinite(a)) or np.any(a <= 0):
         raise ValueError('Prices must be a finite, positive series with >= 3 bars')
     return a[1:] / a[:-1] - 1
+
+
+def variance_ratio_statistic(prices, q):
+    """Debiased overlapping Lo-MacKinlay VR with heteroskedasticity-robust Z.
+
+    Returns (variance ratio, Z, mean log return). All inputs are closed bars.
+    The asymptotic Z is a regime filter, not a probability of trading profit.
+    Constant-return windows have no identifiable variance and stay neutral.
+    """
+    p = np.asarray(prices, dtype=float)
+    if p.ndim != 1 or len(p) < 4 or not np.isfinite(p).all() or (p <= 0).any():
+        raise ValueError('Variance ratio needs finite positive one-dimensional prices')
+    n = len(p) - 1
+    if not isinstance(q, (int, np.integer)) or isinstance(q, bool) or not 2 <= q < n:
+        raise ValueError('Variance ratio needs integer 2 <= q < return count')
+    x = np.log(p)
+    r = np.diff(x)
+    drift = float(r.mean())
+    residual = r - drift
+    # Scaling centered returns makes the fourth-moment calculation stable.
+    scale = float(np.max(np.abs(residual)))
+    if scale <= 1e-12:
+        return 1.0, 0.0, drift
+    squared = (residual / scale) ** 2
+    ss = float(squared.sum())
+    one_period = ss / (n - 1)
+    aggregated = (x[q:] - x[:-q] - q * drift) / scale
+    normalization = q * (n - q + 1) * (1 - q / n)
+    ratio = float(np.dot(aggregated, aggregated) / normalization / one_period)
+    variance = sum((2 * (1 - j / q)) ** 2 *
+                   float(np.dot(squared[j:], squared[:-j])) / ss ** 2
+                   for j in range(1, q))
+    z = (ratio - 1) / sqrt(variance) if variance > 0 else 0.0
+    return ratio, float(z), drift
 
 
 def signal(strategy: Strategy, prices):
@@ -69,6 +107,9 @@ def signal(strategy: Strategy, prices):
             annual_vol = float(np.std(changes) * np.sqrt(252))
             previous_high = float(np.max(p[t-strategy.fast:t]))
             pos[t] = float(p[t] > previous_high and .06 < annual_vol < .35)
+        elif strategy.family == 'variance_ratio':
+            _, z, drift = variance_ratio_statistic(p[t-strategy.slow+1:t+1], strategy.fast)
+            pos[t] = float(drift > 0 and z > PERSISTENCE_Z)
         else:
             raise ValueError('Unknown strategy family')
     return pos
@@ -94,14 +135,30 @@ def metrics(returns):
     peaks = np.maximum.accumulate(np.r_[1.0, equity])[1:]
     drawdown = equity / peaks - 1
     annual = float(equity[-1] ** (TRADING_DAYS / len(r)) - 1)
-    vol = float(np.std(r, ddof=1) * sqrt(TRADING_DAYS))
-    sharpe = float(np.mean(r) / np.std(r, ddof=1) * sqrt(TRADING_DAYS)) if vol > 0 else 0.0
+    std = float(np.std(r, ddof=1))
+    # Constant bootstrap paths can retain rounding-sized variance. An undefined
+    # Sharpe uses the existing neutral 0 convention, never a huge finite score.
+    if std <= np.finfo(float).eps * max(1.0, float(np.max(np.abs(r)))):
+        std = 0.0
+    vol = std * sqrt(TRADING_DAYS)
+    sharpe = float(np.mean(r) / std * sqrt(TRADING_DAYS)) if std > 0 else 0.0
     return {'cagr': annual, 'sharpe': sharpe, 'max_drawdown': float(np.min(drawdown)),
             'volatility': vol, 'total_return': float(equity[-1] - 1),
             'observations': len(r)}
 
 
-def split_backtest(strategy: Strategy, prices, train_share=.70, cost_bps=8):
+def training_result(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bps=8):
+    """Score a candidate using only the initial training prefix."""
+    arr = np.asarray(prices, dtype=float)
+    boundary = int(len(arr) * train_share)
+    if not 0 < train_share <= TRAIN_SHARE:
+        raise ValueError('Training may use at most the first 55% of prices')
+    if boundary < strategy.slow + 80 or len(arr) - boundary < 90:
+        raise ValueError('Insufficient train or holdout history')
+    return metrics(backtest(strategy, arr[:boundary], cost_bps))
+
+
+def split_backtest(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bps=8):
     """Walk-forward research starter: train parameters on first period, holdout unseen.
 
     Train result is used for shortlisting only. Never optimize parameters on
@@ -110,6 +167,8 @@ def split_backtest(strategy: Strategy, prices, train_share=.70, cost_bps=8):
     """
     arr = np.asarray(prices, dtype=float)
     boundary = int(len(arr) * train_share)
+    if not 0 < train_share <= TRAIN_SHARE:
+        raise ValueError('Training may use at most the first 55% of prices')
     if boundary < strategy.slow + 80 or len(arr) - boundary < 90:
         raise ValueError('Insufficient train or holdout history')
     r = backtest(strategy, arr, cost_bps)
