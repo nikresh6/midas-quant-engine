@@ -59,6 +59,30 @@ SQLITE_SHADOW_SCHEMA = """CREATE TABLE IF NOT EXISTS strategy_shadows (
  PRIMARY KEY (strategy_key, bar_time)
 )"""
 
+
+MYSQL_PAPER_SCHEMAS = [
+"""CREATE TABLE IF NOT EXISTS engine_state (
+ state_key VARCHAR(120) PRIMARY KEY, value_json JSON NOT NULL)""",
+"""CREATE TABLE IF NOT EXISTS paper_intents (
+ client_id VARCHAR(80) PRIMARY KEY, symbol VARCHAR(16) NOT NULL,
+ side VARCHAR(8) NOT NULL, qty DOUBLE NOT NULL, status VARCHAR(30) NOT NULL,
+ broker_id VARCHAR(100) NOT NULL DEFAULT '', created_at DATETIME(6) NOT NULL)""",
+"""CREATE TABLE IF NOT EXISTS paper_positions (
+ symbol VARCHAR(16) PRIMARY KEY, qty DOUBLE NOT NULL,
+ strategy_key VARCHAR(140), updated_at DATETIME(6) NOT NULL)"""
+]
+SQLITE_PAPER_SCHEMAS = [
+"""CREATE TABLE IF NOT EXISTS engine_state (
+ state_key TEXT PRIMARY KEY, value_json TEXT NOT NULL)""",
+"""CREATE TABLE IF NOT EXISTS paper_intents (
+ client_id TEXT PRIMARY KEY, symbol TEXT NOT NULL, side TEXT NOT NULL,
+ qty REAL NOT NULL, status TEXT NOT NULL, broker_id TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL)""",
+"""CREATE TABLE IF NOT EXISTS paper_positions (
+ symbol TEXT PRIMARY KEY, qty REAL NOT NULL,
+ strategy_key TEXT, updated_at TEXT NOT NULL)"""
+]
+
 def _utc_naive():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -103,10 +127,12 @@ class Storage:
                 for statement in MYSQL_SCHEMA:cur.execute(statement)
                 cur.execute(MYSQL_JOBS_SCHEMA)
                 cur.execute(MYSQL_SHADOW_SCHEMA)
+                for statement in MYSQL_PAPER_SCHEMAS: cur.execute(statement)
             else:
                 cur.executescript(SQLITE_SCHEMA)
                 cur.execute(SQLITE_JOBS_SCHEMA)
                 cur.execute(SQLITE_SHADOW_SCHEMA)
+                for statement in SQLITE_PAPER_SCHEMAS: cur.execute(statement)
 
     def add_research(self,result):
         payload = json.dumps(result,separators=(',',':'),allow_nan=False)
@@ -270,3 +296,64 @@ class Storage:
                         ' ORDER BY id DESC LIMIT 1',(key,))
             row = cur.fetchone()
         return _decoded(row[0]) if row else None
+
+    def get_state(self, key):
+        mark = '%s' if self.host else '?'
+        with self.connect() as db:
+            cur = db.cursor()
+            cur.execute('SELECT value_json FROM engine_state WHERE state_key='+mark,(key,))
+            row = cur.fetchone()
+        return _decoded(row[0]) if row else None
+
+    def set_state(self, key, value):
+        payload = json.dumps(value, allow_nan=False)
+        with self.connect() as db:
+            cur = db.cursor()
+            if self.host:
+                cur.execute('INSERT INTO engine_state(state_key,value_json) VALUES(%s,%s) '+
+                            'ON DUPLICATE KEY UPDATE value_json=VALUES(value_json)',(key,payload))
+            else:
+                cur.execute('INSERT INTO engine_state(state_key,value_json) VALUES(?,?) '+
+                            'ON CONFLICT(state_key) DO UPDATE SET value_json=excluded.value_json',
+                            (key,payload))
+
+    def claim_paper_intent(self, client_id, symbol, side, qty):
+        """Once only, even after ambiguous broker failures."""
+        mark = '%s' if self.host else '?'
+        with self.connect() as db:
+            cur = db.cursor()
+            sql = ('INSERT IGNORE' if self.host else 'INSERT OR IGNORE') + \
+                  ' INTO paper_intents(client_id,symbol,side,qty,status,created_at) VALUES (' + \
+                  ','.join([mark]*6) + ')'
+            cur.execute(sql,(client_id,symbol,side,float(qty),'pending',_utc_naive().isoformat()))
+            return cur.rowcount == 1
+
+    def complete_paper_intent(self, client_id, broker_id, status):
+        mark = '%s' if self.host else '?'
+        with self.connect() as db:
+            db.cursor().execute('UPDATE paper_intents SET broker_id='+mark+', status='+mark+
+                                ' WHERE client_id='+mark,(broker_id,status,client_id))
+
+    def get_paper_position(self, symbol):
+        mark = '%s' if self.host else '?'
+        with self.connect() as db:
+            cur = db.cursor()
+            cur.execute('SELECT qty,strategy_key FROM paper_positions WHERE symbol='+mark,(symbol,))
+            row = cur.fetchone()
+        return {'qty':float(row[0]),'strategy_key':row[1]} if row and float(row[0])>0 else None
+
+    def save_paper_position(self, symbol, qty, key):
+        mark = '%s' if self.host else '?'
+        with self.connect() as db:
+            cur = db.cursor()
+            vals=(symbol,float(qty),key,_utc_naive().isoformat())
+            if self.host:
+                cur.execute('INSERT INTO paper_positions(symbol,qty,strategy_key,updated_at) '+
+                            'VALUES (%s,%s,%s,%s) ON DUPLICATE KEY UPDATE '+
+                            'qty=VALUES(qty),strategy_key=VALUES(strategy_key),'+
+                            'updated_at=VALUES(updated_at)',vals)
+            else:
+                cur.execute('INSERT INTO paper_positions(symbol,qty,strategy_key,updated_at) '+
+                            'VALUES (?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET '+
+                            'qty=excluded.qty,strategy_key=excluded.strategy_key,'+
+                            'updated_at=excluded.updated_at',vals)
