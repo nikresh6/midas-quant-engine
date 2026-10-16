@@ -114,7 +114,9 @@ class Alpaca:
         for symbol in result:
             result[symbol] = [b for b in result[symbol] if
                 datetime.fromisoformat(b['t'].replace('Z', '+00:00'))
-                    + timedelta(hours=1) <= end]
+                    + timedelta(hours=1) <= end and
+                (9,0) <= (datetime.fromisoformat(b['t'].replace('Z','+00:00')).astimezone(ZoneInfo('America/New_York')).hour,
+                           datetime.fromisoformat(b['t'].replace('Z','+00:00')).astimezone(ZoneInfo('America/New_York')).minute) < (16,0)]
         return result
 
     def latest_trade(self, symbol):
