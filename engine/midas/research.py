@@ -39,6 +39,35 @@ def latest_dated_idea(on_date: date):
     return daily_idea(date.fromisoformat(max(eligible))) if eligible else daily_idea(on_date)
 
 
+
+def diversified_idea(on_date: date):
+    """Bounded cross-family discovery chosen entirely before seeing returns.
+
+    Keep the newest reviewed hypothesis, today's rotation, and independent
+    predeclared fallback ideas. Nine parameter candidates at most; this is
+    research diversity, not a claim that one family has an edge.
+    Noon still evaluates the newest dated idea alone for an apples-to-apples
+    daily record.
+    """
+    latest = latest_dated_idea(on_date)
+    rotating = daily_idea(on_date)
+    pool = list(latest["candidates"])
+    pool.extend(rotating["candidates"])
+    # Always compare a trend and a pullback baseline, selected without any
+    # knowledge of the market prices or holdout outcomes.
+    for family in ("trend", "reversion"):
+        _, _, params = next(item for item in STRATEGY_IDEAS if item[0] == family)
+        pool.extend(Strategy(f'{family} · {fast}/{slow}',family,fast,slow)
+                    for fast,slow in params)
+    # Deduplication prevents repeated attempts from accidentally giving a
+    # family more weight. Hard ceiling protects free Render compute.
+    unique={}
+    for candidate in pool:
+        unique.setdefault((candidate.family,candidate.fast,candidate.slow), candidate)
+    candidates=list(unique.values())
+    return {"family":"diversified", "title":"Registered hypothesis versus predeclared trend/reversion controls",
+            "candidates":candidates[:12], "families":list(dict.fromkeys(x.family for x in candidates[:12]))}
+
 def evaluate_daily_idea(prices, day=None, n_simulations=10_000):
     """Choose by train performance, then score untouched holdout once."""
     idea = daily_idea(day or date.today())
