@@ -47,13 +47,15 @@ def overview(x_midas_token: str | None = Header(default=None)):
     try:
         storage=Storage()
         result['research']=storage.recent_research(20)
-        result['jobs']=storage.recent_jobs(6)
+        result['experiments']=storage.recent_experiments(15)
+        result['jobs']=storage.recent_jobs(10)
         result['shadow_leaders']=storage.get_state('shadow_leaders') or []
         result['paper_execution_enabled']=(os.getenv('MIDAS_PAPER_ORDERS_ENABLED','false').lower()=='true' and os.getenv('MIDAS_AUTO_PAPER_ENABLED','false').lower()=='true')
         result['research_ready']=True
     except Exception as err:
         result['research_ready']=False
         result['jobs']=[]
+        result['experiments']=[]
         result['shadow_leaders']=[]
         result['paper_execution_enabled']=False
         result['errors'].append('Research storage unavailable: '+type(err).__name__)
