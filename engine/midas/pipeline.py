@@ -74,6 +74,8 @@ def run_research(period, now=None):
     for i, result in enumerate(valid, 1):
         result["rank"] = i
         store.add_research(result)
+    if period == "daily":
+        store.set_state("shadow_leaders", store.shadow_leaders(min_observations=60, limit=30))
     store.event("research_cycle", {"period": period, "idea": idea["title"],
                                   "scored": len(valid), "errors": errors})
     return {"period": period, "idea": idea["title"], "scored": len(valid),
