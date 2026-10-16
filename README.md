@@ -14,6 +14,12 @@ Five ETFs: SPY, QQQ, IWM, TLT, GLD. Daily idea family rotates among trend, pullb
 
 Daily observation jobs maintain a separate, strictly forward-only shadow ledger for every existing candidate. At least 60 genuine next-session outcomes plus historical validation gates are required before PAPER consideration. Backtests, simulated stress and shadow observation are clearly distinguished in the UI. No claims of discovered alpha or guaranteed returns.
 
+## Activity-gated strategy discovery (v0.4)
+
+Hourly and after-close research compare up to 12 predeclared variants from the newest reviewed strategy, the daily rotating family, and independent trend/mean-reversion controls. Noon remains a dedicated test of the newest reviewed strategy. The comparison pool is chosen **before** reading returns. Every parameter is scored only within the earliest 55% training prefix using two chronological training validation folds, with no holdout selection leakage.
+
+At least **three distinct entries** in training, including **one entry in each validation fold**, and at least ten active validation bars are required to label a parameter selection informative. A holdout needs **five new entries** and **20 active bars** to enable bootstrap stress tests. Sparse/no-trade strategies receive `INSUFFICIENT_HOLDOUT_TRADES`, zero bootstrap simulations, null bootstrap quantiles, and fail the research gate. At the daily final, 10,000 scenarios run only if any candidate meets the holdout activity criteria. These are research screening criteria, not proof of an edge or permission to paper trade. Old historical records are never overwritten, and 60 genuine forward sessions are still mandatory for eventual paper consideration.
+
 ## Paper controls
 Automatic paper trading defaults OFF and requires BOTH Render environment variables MIDAS_PAPER_ORDERS_ENABLED=true and MIDAS_AUTO_PAPER_ENABLED=true after smoke tests and user authorization. Default dedicated paper budget $1,000 within a larger $100k sample account; max new position 20% of paper budget, max gross 60%, 8% sleeve drawdown pauses new risk and 10% triggers exit review, with an emergency kill switch. Orders use paper-only Alpaca, strict pending-order controls and idempotent client IDs. This prototype needs monitored fill/reconciliation testing before paper execution should be enabled. No live-money API endpoint exists.
 

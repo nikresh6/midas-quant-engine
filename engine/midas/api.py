@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .alpaca import Alpaca, AlpacaError
 from .storage import Storage
 
-app = FastAPI(title='Midas Engine API', version='0.3.1', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
+app = FastAPI(title='Midas Engine API', version='0.4.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
 # No wildcard CORS. Vercel proxies these requests server-to-server.
 
 def require_token(token: str | None):
@@ -20,7 +20,7 @@ def require_token(token: str | None):
 @app.get('/health')
 def health():
     # Readiness status intentionally separate from this process liveness check.
-    return {'service':'midas-engine','version':'0.3.1','status':'up','checked_at':datetime.now(timezone.utc).isoformat()}
+    return {'service':'midas-engine','version':'0.4.0','status':'up','checked_at':datetime.now(timezone.utc).isoformat()}
 
 @app.get('/v1/overview')
 def overview(x_midas_token: str | None = Header(default=None)):

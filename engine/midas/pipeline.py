@@ -4,8 +4,9 @@ from zoneinfo import ZoneInfo
 import numpy as np
 from .alpaca import Alpaca
 from .core import TRAIN_SHARE, backtest, metrics, training_result, bootstrap_stress, signal
-from .research import daily_idea, latest_dated_idea, all_candidates
-from .learning import walk_forward_optimize
+from .research import daily_idea, latest_dated_idea, diversified_idea, all_candidates
+from .learning import (walk_forward_optimize, entry_indices, MIN_HOLDOUT_ENTRIES,
+                       MIN_HOLDOUT_ACTIVE_BARS)
 from .storage import Storage
 from .paper import paper_cycle
 
@@ -24,16 +25,24 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
     lower = int(len(prices) * TRAIN_SHARE) - 1
     folds = [metrics(x) for x in np.array_split(returns[lower:], 3)]
     oos = metrics(returns[lower:])
-    stress = bootstrap_stress(returns[lower:], n=simulations)
     held = signal(chosen, prices)[:-1]
     holdout_active_bars = int(np.count_nonzero(held[lower:]))
+    holdout_entries = int(np.count_nonzero(entry_indices(held) >= lower))
+    sufficient_oos = (holdout_entries >= MIN_HOLDOUT_ENTRIES and
+                      holdout_active_bars >= MIN_HOLDOUT_ACTIVE_BARS)
+    # Sparse activity makes resampled Sharpe quantiles unstable. Mark as
+    # untestable instead of reporting e.g. a meaningless -24 Sharpe.
+    stress = (bootstrap_stress(returns[lower:], n=simulations) if sufficient_oos else
+              {"simulations":0, "status":"INSUFFICIENT_HOLDOUT_TRADES",
+               "sharpe_p05":None, "cagr_p05":None, "drawdown_p05":None})
     baseline = metrics(prices[1:][lower:] / prices[:-1][lower:] - 1 - .0008 / len(returns[lower:]))
     gates = {"positive_oos": oos["total_return"] > 0,
-             "stress_positive": stress["sharpe_p05"] > 0,
+             "stress_positive": stress["sharpe_p05"] is not None and stress["sharpe_p05"] > 0,
              "two_folds_positive": sum(x["total_return"] > 0 for x in folds) >= 2,
              "drawdown_limit": oos["max_drawdown"] > -.15,
              "beats_baseline_sharpe": oos["sharpe"] > baseline["sharpe"],
-             "active_validation": optimization["selection_informative"] and holdout_active_bars > 0}
+             "active_validation": optimization["selection_informative"],
+             "min_holdout_trades": sufficient_oos}
     return {"name": chosen.name, "date": bars[-1]["t"][:10], "asof": bars[-1]["t"],
             "strategy_key": f"{symbol}:{chosen.family}:{chosen.fast}:{chosen.slow}",
             "symbol": symbol, "family": chosen.family, "fast": chosen.fast,
@@ -43,13 +52,16 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
             "selection_informative": optimization["selection_informative"],
             "selection_status": optimization["selection_status"],
             "holdout_active_bars": holdout_active_bars,
-            "activity_status": ("NO_TRADE" if holdout_active_bars == 0 else "ACTIVE"),
+            "holdout_entries": holdout_entries,
+            "min_holdout_entries": MIN_HOLDOUT_ENTRIES,
+            "activity_status": ("NO_TRADE" if holdout_active_bars == 0 else
+                                "TOO_FEW_TRADES" if not sufficient_oos else "ACTIVE"),
             "optimization": {key: value for key, value in optimization.items() if key != "selected"},
             "train": train, "out_of_sample": oos, "folds": folds,
             "baseline_oos": baseline, "robustness": stress, "gates": gates,
             "passed_research_gates": all(gates.values()),
             "signal": float(signal(chosen, prices)[-1]),
-            "notes": "Selection on training data only. 3 chronological holdout folds. Bootstrap samples are not independent backtests."}
+            "notes": "Selection on training data only. Three chronological holdout folds. Sparse-trade tests skip bootstrap and cannot qualify. Simulations are not independent backtests."}
 
 def run_research(period, now=None):
     now = now or datetime.now(timezone.utc)
@@ -57,7 +69,7 @@ def run_research(period, now=None):
     if period not in ("hourly", "midday", "daily"):
         raise ValueError("Invalid research period")
     research_date = now.astimezone(CT).date()
-    idea = latest_dated_idea(research_date) if period == "midday" else daily_idea(research_date)
+    idea = latest_dated_idea(research_date) if period == "midday" else diversified_idea(research_date)
     data = broker.hourly_bars(SYMBOLS, 210) if period == "hourly" else broker.daily_bars(SYMBOLS, 900)
     valid, errors = [], []
     shadow_activity = []
@@ -82,8 +94,16 @@ def run_research(period, now=None):
             errors.append(str(exc)[:150])
     if not valid:
         raise RuntimeError("No assets scored; " + "; ".join(errors))
-    valid.sort(key=lambda r: (r["passed_research_gates"], r["robustness"]["sharpe_p05"]), reverse=True)
-    if period == "daily":
+    # A null stress quantile means insufficient evidence, not a top-ranked
+    # safe investment. A candidate with real trade evidence comes first.
+    def rank_key(result):
+        p05 = result["robustness"].get("sharpe_p05")
+        return (bool(result["selection_informative"] and
+                     result["gates"].get("min_holdout_trades")),
+                bool(result["passed_research_gates"]),
+                p05 if p05 is not None else float("-inf"))
+    valid.sort(key=rank_key, reverse=True)
+    if period == "daily" and valid[0]["gates"]["min_holdout_trades"]:
         symbol = valid[0]["symbol"]
         valid[0] = evaluate(symbol, data[symbol], idea, period, 10_000)
     for i, result in enumerate(valid, 1):
@@ -97,7 +117,10 @@ def run_research(period, now=None):
                                   "data_health": data_health})
     return {"period": period, "idea": idea["title"], "scored": len(valid),
             "forward_observations": shadow_activity, "data_health": data_health,
-            "leader": valid[0]["strategy_key"], "errors": errors}
+            "leader": valid[0]["strategy_key"],
+            "research_qualified":sum(bool(item["passed_research_gates"]) for item in valid),
+            "final_stress_simulations":max(item["robustness"]["simulations"] for item in valid),
+            "errors": errors}
 
 def schedule(now):
     """After-close daily scoring uses completed IEX bars with a delay buffer."""
