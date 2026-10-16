@@ -80,7 +80,8 @@ def paper_cycle(now=None):
             continue
         candidate = by_key.get(position["strategy_key"])
         disqualified = (not candidate or not candidate["eligible_shadow"] or
-                        candidate["signal"] <= 0)
+                        candidate["signal"] <= 0 or
+                        (now - datetime.fromisoformat(candidate["latest_bar"].replace("Z","+00:00"))).total_seconds() > 4*86400)
         if kill or drawdown <= -.10 or disqualified:
             return submit_once(store,broker,symbol,"sell",
                                round(min(position["qty"],held),6),
@@ -98,7 +99,9 @@ def paper_cycle(now=None):
         if not item["eligible_shadow"] or item["signal"] <= 0:
             continue
         research = store.latest_research_for(item["key"])
-        if not research or not research.get("passed_research_gates"):
+        if (not research or not research.get("passed_research_gates") or
+                research.get("period") != "daily" or
+                research.get("robustness",{}).get("simulations") != 10000):
             continue
         if research.get("symbol") != item["symbol"]:
             continue
