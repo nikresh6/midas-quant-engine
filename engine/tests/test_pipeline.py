@@ -52,7 +52,10 @@ def test_forward_observation_is_not_backfilled(tmp_path,monkeypatch):
     later=store.observe_shadow('SPY',expanded,candidates)
     assert later['resolved']==1
     assert later['recorded']==1
-    assert store.shadow_leaders(min_observations=60)==[]
+    leaderboard = store.shadow_leaders(min_observations=60)
+    assert len(leaderboard)==1
+    assert leaderboard[0]['observations']==1
+    assert leaderboard[0]['eligible_shadow'] is False
 
 def test_job_lease_and_audited_result(tmp_path,monkeypatch):
     db=setup_store(tmp_path,monkeypatch)
