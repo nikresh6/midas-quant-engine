@@ -4,7 +4,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 from .alpaca import Alpaca
 from .core import TRAIN_SHARE, backtest, metrics, training_result, bootstrap_stress, signal
-from .research import daily_idea, all_candidates
+from .research import daily_idea, latest_dated_idea, all_candidates
+from .learning import walk_forward_optimize
 from .storage import Storage
 from .paper import paper_cycle
 
@@ -17,12 +18,8 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
     prices = np.asarray([float(b["c"]) for b in bars])
     if len(prices) < 400 or not np.isfinite(prices).all() or (prices <= 0).any():
         raise ValueError(symbol + ": insufficient valid completed bars")
-    trials = []
-    for candidate in idea["candidates"]:
-        train = training_result(candidate, prices)
-        score = train["sharpe"] - 3 * max(0, -train["max_drawdown"] - .1)
-        trials.append((score, candidate, train))
-    score, chosen, train = max(trials, key=lambda v: v[0])
+    optimization = walk_forward_optimize(idea["candidates"], prices)
+    chosen, score, train = optimization["selected"], optimization["score"], optimization["train"]
     returns = backtest(chosen, prices)
     lower = int(len(prices) * TRAIN_SHARE) - 1
     folds = [metrics(x) for x in np.array_split(returns[lower:], 3)]
@@ -40,6 +37,7 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
             "slow": chosen.slow, "period": timeframe, "bars": len(prices),
             "source": "Alpaca IEX completed bars", "origin": "code strategy registry",
             "status": "RESEARCH_ONLY", "selection_score_train": score,
+            "optimization": {key: value for key, value in optimization.items() if key != "selected"},
             "train": train, "out_of_sample": oos, "folds": folds,
             "baseline_oos": baseline, "robustness": stress, "gates": gates,
             "passed_research_gates": all(gates.values()),
@@ -49,7 +47,10 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
 def run_research(period, now=None):
     now = now or datetime.now(timezone.utc)
     broker, store = Alpaca(), Storage()
-    idea = daily_idea(now.astimezone(CT).date())
+    if period not in ("hourly", "midday", "daily"):
+        raise ValueError("Invalid research period")
+    research_date = now.astimezone(CT).date()
+    idea = latest_dated_idea(research_date) if period == "midday" else daily_idea(research_date)
     data = broker.hourly_bars(SYMBOLS, 210) if period == "hourly" else broker.daily_bars(SYMBOLS, 900)
     valid, errors = [], []
     shadow_activity = []
@@ -74,6 +75,7 @@ def run_research(period, now=None):
     for i, result in enumerate(valid, 1):
         result["rank"] = i
         store.add_research(result)
+        store.add_experiment(period, result)
     if period == "daily":
         store.set_state("shadow_leaders", store.shadow_leaders(min_observations=60, limit=30))
     store.event("research_cycle", {"period": period, "idea": idea["title"],
@@ -87,6 +89,7 @@ def schedule(now):
     et, ct = now.astimezone(ET), now.astimezone(CT)
     trading_day = et.weekday() < 5
     return {"hourly": trading_day and (9, 35) <= (et.hour, et.minute) <= (16, 35),
+            "midday": trading_day and (12, 0) <= (ct.hour, ct.minute) <= (15, 55),
             "daily": trading_day and (et.hour, et.minute) >= (16, 45),
             "paper": trading_day and (12, 0) <= (et.hour, et.minute) <= (15, 30)}
 
@@ -96,6 +99,8 @@ def tick(now=None):
     jobs = []
     if plan["hourly"]:
         jobs.append(("hourly", now.strftime("%Y%m%d%H")))
+    if plan["midday"]:
+        jobs.append(("midday", now.astimezone(CT).strftime("%Y%m%d")))
     if plan["daily"]:
         jobs.append(("daily", now.astimezone(CT).strftime("%Y%m%d")))
     outcomes = []

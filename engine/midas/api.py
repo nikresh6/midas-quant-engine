@@ -3,12 +3,13 @@ from datetime import datetime, timezone
 import os
 import secrets
 from fastapi import FastAPI, Header, HTTPException, BackgroundTasks
-from .pipeline import tick, run_research
+from .pipeline import tick, run_research, CT
+from .research import latest_dated_idea
 from fastapi.middleware.cors import CORSMiddleware
 from .alpaca import Alpaca, AlpacaError
 from .storage import Storage
 
-app = FastAPI(title='Midas Engine API', version='0.2.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
+app = FastAPI(title='Midas Engine API', version='0.3.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
 # No wildcard CORS. Vercel proxies these requests server-to-server.
 
 def require_token(token: str | None):
@@ -19,12 +20,17 @@ def require_token(token: str | None):
 @app.get('/health')
 def health():
     # Readiness status intentionally separate from this process liveness check.
-    return {'service':'midas-engine','version':'0.2.0','status':'up','checked_at':datetime.now(timezone.utc).isoformat()}
+    return {'service':'midas-engine','version':'0.3.0','status':'up','checked_at':datetime.now(timezone.utc).isoformat()}
 
 @app.get('/v1/overview')
 def overview(x_midas_token: str | None = Header(default=None)):
     require_token(x_midas_token)
+    today = datetime.now(timezone.utc).astimezone(CT).date()
+    noon_idea = latest_dated_idea(today)
     result = {'timestamp':datetime.now(timezone.utc).isoformat(),
+              'noon_strategy':{'family':noon_idea['family'], 'title':noon_idea['title'],
+                               'parameters':[{'fast':s.fast,'slow':s.slow} for s in noon_idea['candidates']],
+                               'scheduled_central':'12:00', 'research_only':True},
               'mode':'RESEARCH_ONLY', 'broker_status':'disconnected',
               'market_status':'unknown','account':None,'positions':[],
               'research':[], 'errors':[]}
@@ -47,13 +53,15 @@ def overview(x_midas_token: str | None = Header(default=None)):
     try:
         storage=Storage()
         result['research']=storage.recent_research(20)
-        result['jobs']=storage.recent_jobs(6)
+        result['experiments']=storage.recent_experiments(15)
+        result['jobs']=storage.recent_jobs(10)
         result['shadow_leaders']=storage.get_state('shadow_leaders') or []
         result['paper_execution_enabled']=(os.getenv('MIDAS_PAPER_ORDERS_ENABLED','false').lower()=='true' and os.getenv('MIDAS_AUTO_PAPER_ENABLED','false').lower()=='true')
         result['research_ready']=True
     except Exception as err:
         result['research_ready']=False
         result['jobs']=[]
+        result['experiments']=[]
         result['shadow_leaders']=[]
         result['paper_execution_enabled']=False
         result['errors'].append('Research storage unavailable: '+type(err).__name__)
