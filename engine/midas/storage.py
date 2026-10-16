@@ -2,9 +2,12 @@
 
 Local sqlite is for development only, never a production fallback if TiDB fails.
 """
-import os, json, sqlite3, time, ssl
+import os, json, sqlite3, time, ssl, threading
 from datetime import datetime,timezone
 from contextlib import contextmanager
+
+_schema_ready = set()
+_schema_lock = threading.Lock()
 
 SQLITE_SCHEMA = '''CREATE TABLE IF NOT EXISTS research_results (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -106,7 +109,11 @@ class Storage:
             if os.getenv('MIDAS_ENV') == 'production':
                 raise RuntimeError('Production requires TiDB, will not silently use ephemeral SQLite')
             self.path = os.getenv('MIDAS_SQLITE_PATH','/tmp/midas-dev.sqlite3')
-        self.init()
+        schema_key = ('tidb', self.host, self.config['database']) if self.host else ('sqlite', self.path)
+        with _schema_lock:
+            if schema_key not in _schema_ready:
+                self.init()
+                _schema_ready.add(schema_key)
 
     @contextmanager
     def connect(self):
