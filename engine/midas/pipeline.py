@@ -54,12 +54,15 @@ def run_research(period, now=None):
     for symbol in SYMBOLS:
         try:
             valid.append(evaluate(symbol, data.get(symbol, []), idea, period,
-                                  250 if period == "hourly" else 10_000))
+                                  200))
         except (ValueError, TypeError, KeyError, IndexError) as exc:
             errors.append(str(exc)[:150])
     if not valid:
         raise RuntimeError("No assets scored; " + "; ".join(errors))
     valid.sort(key=lambda r: (r["passed_research_gates"], r["robustness"]["sharpe_p05"]), reverse=True)
+    if period == "daily":
+        symbol = valid[0]["symbol"]
+        valid[0] = evaluate(symbol, data[symbol], idea, period, 10_000)
     for i, result in enumerate(valid, 1):
         result["rank"] = i
         store.add_research(result)
