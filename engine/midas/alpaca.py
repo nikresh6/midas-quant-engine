@@ -91,3 +91,28 @@ class Alpaca:
             'qty':str(round(qty,6)),'client_order_id':client_order_id},timeout=15)
         if not r.ok: raise AlpacaError(f'Paper order HTTP {r.status_code}: {r.text[:200]}')
         return r.json()
+
+    def hourly_bars(self, symbols, days=210):
+        """Use real, fully elapsed hourly IEX bars; never include the forming hour."""
+        end = datetime.now(timezone.utc) - timedelta(minutes=20)
+        start = end - timedelta(days=days)
+        symbols = list(dict.fromkeys(symbols))
+        if not symbols or len(symbols) > 30:
+            raise ValueError('Pass 1-30 symbols')
+        result = {s: [] for s in symbols}
+        token = None
+        for _ in range(20):
+            params = {'symbols': ','.join(symbols), 'timeframe': '1Hour',
+                      'start': start.isoformat(), 'end': end.isoformat(),
+                      'adjustment': 'all', 'feed': 'iex', 'limit': 10000}
+            if token: params['page_token'] = token
+            response = self.get('/v2/stocks/bars', data=True, params=params)
+            for s, bars in response.get('bars', {}).items():
+                if s in result: result[s].extend(bars)
+            token = response.get('next_page_token')
+            if not token: break
+        for symbol in result:
+            result[symbol] = [b for b in result[symbol] if
+                datetime.fromisoformat(b['t'].replace('Z', '+00:00'))
+                    + timedelta(hours=1) <= end]
+        return result
