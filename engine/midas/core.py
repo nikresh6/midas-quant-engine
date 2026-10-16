@@ -59,6 +59,16 @@ def signal(strategy: Strategy, prices):
         elif strategy.family == 'breakout':
             old_high = np.max(p[t - strategy.fast : t]) if t >= strategy.fast else float('inf')
             pos[t] = float(p[t] > old_high and p[t] > slow_mean)
+        elif strategy.family == 'momentum':
+            # Absolute momentum across both horizons, no future returns used.
+            pos[t] = float(p[t] > p[t-strategy.fast] and p[t] > p[t-strategy.slow+1])
+        elif strategy.family == 'volatility':
+            # Breakout with an absolute volatility filter computed using closes.
+            window = p[t-strategy.slow+1:t+1]
+            changes = window[1:] / window[:-1] - 1
+            annual_vol = float(np.std(changes) * np.sqrt(252))
+            previous_high = float(np.max(p[t-strategy.fast:t]))
+            pos[t] = float(p[t] > previous_high and .06 < annual_vol < .35)
         else:
             raise ValueError('Unknown strategy family')
     return pos
