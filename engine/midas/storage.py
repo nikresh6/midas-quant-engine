@@ -40,6 +40,17 @@ MYSQL_JOBS_SCHEMA = """CREATE TABLE IF NOT EXISTS research_jobs (
  result_json JSON NULL,
  INDEX idx_job_started (started_at)
 )"""
+MYSQL_EXPERIMENT_SCHEMA = """CREATE TABLE IF NOT EXISTS research_experiments (
+ experiment_key VARCHAR(180) PRIMARY KEY, created_at DATETIME(6) NOT NULL,
+ period VARCHAR(12) NOT NULL, symbol VARCHAR(16) NOT NULL,
+ chosen_strategy VARCHAR(140) NOT NULL, experiment_json JSON NOT NULL,
+ INDEX idx_experiment_created(created_at)
+)"""
+SQLITE_EXPERIMENT_SCHEMA = """CREATE TABLE IF NOT EXISTS research_experiments (
+ experiment_key TEXT PRIMARY KEY, created_at TEXT NOT NULL, period TEXT NOT NULL,
+ symbol TEXT NOT NULL, chosen_strategy TEXT NOT NULL, experiment_json TEXT NOT NULL
+)"""
+
 SQLITE_JOBS_SCHEMA = """CREATE TABLE IF NOT EXISTS research_jobs (
  job_key TEXT PRIMARY KEY, status TEXT NOT NULL, started_at TEXT NOT NULL,
  attempts INTEGER NOT NULL DEFAULT 1, result_json TEXT
@@ -133,11 +144,13 @@ class Storage:
             if self.host:
                 for statement in MYSQL_SCHEMA:cur.execute(statement)
                 cur.execute(MYSQL_JOBS_SCHEMA)
+                cur.execute(MYSQL_EXPERIMENT_SCHEMA)
                 cur.execute(MYSQL_SHADOW_SCHEMA)
                 for statement in MYSQL_PAPER_SCHEMAS: cur.execute(statement)
             else:
                 cur.executescript(SQLITE_SCHEMA)
                 cur.execute(SQLITE_JOBS_SCHEMA)
+                cur.execute(SQLITE_EXPERIMENT_SCHEMA)
                 cur.execute(SQLITE_SHADOW_SCHEMA)
                 for statement in SQLITE_PAPER_SCHEMAS: cur.execute(statement)
 
@@ -154,6 +167,43 @@ class Storage:
             cur.execute('SELECT result_json FROM research_results ORDER BY id DESC LIMIT '+str(int(min(limit,50))))
             rows=cur.fetchall()
         return [json.loads(r[0]) if isinstance(r[0],str) else r[0] for r in rows]
+
+    def add_experiment(self, period, result):
+        """Idempotently persist every scored parameter set, not just the winner.
+
+        Bounded JSON summaries enable audit without saving raw IEX bars or
+        thousands of bootstrap paths. The period/asof combination is unique.
+        """
+        if period not in ("hourly", "midday", "daily"):
+            raise ValueError("Unsupported experiment period")
+        optimization = result.get("optimization") or {}
+        if not optimization.get("trials"):
+            raise ValueError("Experiment needs actual chronological trial results")
+        key = f"{period}:{result['strategy_key'].split(':')[0]}:{result['asof']}"
+        data = {"period":period, "symbol":result["symbol"], "asof":result["asof"],
+                "selected":result["strategy_key"],
+                "training_prices":optimization["training_prices"],
+                "validation_return_boundaries":optimization["validation_return_boundaries"],
+                "method":optimization["method"], "trials":optimization["trials"],
+                "holdout_used_for_selection":False}
+        payload = json.dumps(data,separators=(',',':'),allow_nan=False)
+        now = _utc_naive().isoformat(timespec='microseconds')
+        mark = "%s" if self.host else "?"
+        sql = ('INSERT IGNORE' if self.host else 'INSERT OR IGNORE') + (
+            ' INTO research_experiments(experiment_key,created_at,period,symbol,chosen_strategy,experiment_json) VALUES ('
+            + ','.join([mark]*6) + ')')
+        with self.connect() as db:
+            cur = db.cursor()
+            cur.execute(sql,(key,now,period,result["symbol"],result["strategy_key"],payload))
+            return cur.rowcount == 1
+
+    def recent_experiments(self,limit=15):
+        with self.connect() as db:
+            cur=db.cursor()
+            cur.execute("SELECT experiment_json FROM research_experiments ORDER BY created_at DESC LIMIT "
+                        +str(min(30,max(1,int(limit)))))
+            rows=cur.fetchall()
+        return [_decoded(row[0]) for row in rows]
 
     def event(self,kind,details):
         payload=json.dumps(details,separators=(',',':'),allow_nan=False)
