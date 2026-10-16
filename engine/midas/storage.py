@@ -271,21 +271,22 @@ class Storage:
                 entry['benchmarks'].append(float(benchmark))
         results = []
         for key,entry in groups.items():
-            if len(entry['samples']) < 30: continue
+            if not entry['samples']: continue
             earned = np.asarray(entry['samples'][::-1])
             bench = np.asarray(entry['benchmarks'][::-1])
-            values = metrics(earned)
+            values = metrics(earned) if len(earned) >= 30 else None
             excess = float(np.prod(1+earned) - np.prod(1+bench))
             count = len(earned)
-            eligible = (count >= min_observations and values['sharpe'] > .5 and
+            eligible = (count >= min_observations and values is not None and values['sharpe'] > .5 and
                         values['total_return'] > 0 and values['max_drawdown'] > -.10 and excess > 0)
             results.append({'key':key, 'symbol':entry['symbol'], 'observations':count,
-                            'sharpe':values['sharpe'], 'return':values['total_return'],
-                            'max_drawdown':values['max_drawdown'],
+                            'sharpe':values['sharpe'] if values else None,
+                            'return':values['total_return'] if values else float(np.prod(1+earned)-1),
+                            'max_drawdown':values['max_drawdown'] if values else float(np.min(np.cumprod(1+earned)/np.maximum.accumulate(np.r_[1.,np.cumprod(1+earned)])[1:]-1)),
                             'excess_total_return':excess,
                             'eligible_shadow':bool(eligible),'signal':entry['signal'],
                             'latest_bar':entry['latest_bar']})
-        results.sort(key=lambda r:(r['eligible_shadow'], r['sharpe']),reverse=True)
+        results.sort(key=lambda r:(r['eligible_shadow'], r['sharpe'] if r['sharpe'] is not None else -100, r['observations']),reverse=True)
         return results[:max(1,min(100,int(limit)))]
 
     def latest_research_for(self, key):
