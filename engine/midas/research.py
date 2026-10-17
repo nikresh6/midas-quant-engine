@@ -20,6 +20,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'Positive drift with statistically detectable return persistence',
         ((2, 126), (4, 126), (8, 126)),
     ),
+    '2026-10-17': (
+        'shock_reversal',
+        'Brief long exposure after a lagged-MAD downside shock, without extending overlapping events',
+        ((1, 60), (3, 60), (5, 60)),
+    ),
 })
 
 def daily_idea(on_date:date):
