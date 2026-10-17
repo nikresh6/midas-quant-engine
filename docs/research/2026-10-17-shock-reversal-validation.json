@@ -1,0 +1,1450 @@
+{
+  "hypothesis_date": "2026-10-17",
+  "status": "RESEARCH_ONLY",
+  "source": "Alpaca connector IEX daily export",
+  "source_sha256": "1330f92133a4b0b5ab53c969377e0be43a7c0db9401bcd2fe3c56eb8b3dc8ca6",
+  "request": {
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "TLT",
+      "GLD"
+    ],
+    "days": 5,
+    "hours": 0,
+    "minutes": 30,
+    "timeframe": "1Day",
+    "limit": 10000,
+    "start": "2023-01-01T00:00:00Z",
+    "end": "2026-10-17T00:00:00Z",
+    "sort": "asc",
+    "feed": "iex",
+    "currency": null,
+    "asof": null,
+    "tz": "America/New_York"
+  },
+  "note": "No asset is selected from these OOS results. No orders or fills. No adjustment guarantee from connector.",
+  "results": [
+    {
+      "symbol": "SPY",
+      "selected": {
+        "family": "shock_reversal",
+        "fast": 5,
+        "slow": 60
+      },
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-16T04:00:00+00:00",
+      "bars": 951,
+      "training_last_close": "2025-02-03T05:00:00+00:00",
+      "first_oos_return_ends": "2025-02-04T05:00:00+00:00",
+      "training_prices": 523,
+      "train": {
+        "cagr": 0.03265464662704898,
+        "sharpe": 0.6573135800651868,
+        "max_drawdown": -0.0862419566259418,
+        "volatility": 0.05085109130119133,
+        "total_return": 0.06882597650184552,
+        "observations": 522
+      },
+      "out_of_sample": {
+        "cagr": 0.016339227982069993,
+        "sharpe": 0.21034430058300851,
+        "max_drawdown": -0.07880319267548064,
+        "volatility": 0.10055820133019484,
+        "total_return": 0.027908832768719805,
+        "observations": 428
+      },
+      "baseline_oos": {
+        "cagr": 0.15436541575481177,
+        "sharpe": 0.9564363348777133,
+        "max_drawdown": -0.18985832060678698,
+        "volatility": 0.16409650868050896,
+        "total_return": 0.27609986964890454,
+        "observations": 428
+      },
+      "folds": [
+        {
+          "cagr": -0.008609294614199903,
+          "sharpe": 0.027243029012481733,
+          "max_drawdown": -0.07880319267548064,
+          "volatility": 0.16443513899493303,
+          "total_return": -0.004894566985532922,
+          "observations": 143
+        },
+        {
+          "cagr": 0.051183368487821346,
+          "sharpe": 1.050480933795612,
+          "max_drawdown": -0.03156614695386217,
+          "volatility": 0.048639722541366184,
+          "total_return": 0.02873064599358388,
+          "observations": 143
+        },
+        {
+          "cagr": 0.007315826557743321,
+          "sharpe": 0.2457642185445166,
+          "max_drawdown": -0.01847179854849934,
+          "volatility": 0.031685908525707816,
+          "total_return": 0.004115850873132487,
+          "observations": 142
+        }
+      ],
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": 0.002667255453599234,
+        "cagr_p05": -0.06925335071838713,
+        "sharpe_mean": 0.11043473052794785,
+        "sharpe_p05": -0.7149447268119365,
+        "drawdown_p05": -0.16754371657609152
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "selection_informative": true,
+      "selection_status": "OPTIMIZED",
+      "holdout_active_bars": 50,
+      "holdout_entries": 10,
+      "activity_status": "ACTIVE",
+      "signal": 0,
+      "optimization": {
+        "score": 0.7664570163441042,
+        "selection_informative": true,
+        "selection_status": "OPTIMIZED",
+        "train": {
+          "cagr": 0.03265464662704898,
+          "sharpe": 0.6573135800651868,
+          "max_drawdown": -0.0862419566259418,
+          "volatility": 0.05085109130119133,
+          "total_return": 0.06882597650184552,
+          "observations": 522
+        },
+        "training_prices": 523,
+        "validation_return_boundaries": [
+          339,
+          430,
+          522
+        ],
+        "trials": [
+          {
+            "name": "shock_reversal · 1/60",
+            "family": "shock_reversal",
+            "fast": 1,
+            "slow": 60,
+            "score": -1.2418285340612374,
+            "train": {
+              "cagr": -0.006693378175642417,
+              "sharpe": -0.32911269720520725,
+              "max_drawdown": -0.036908918101645094,
+              "volatility": 0.019808045550175003,
+              "total_return": -0.013815146986781879,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.0884175950070053,
+                "sharpe": -2.3084838789262987,
+                "max_drawdown": -0.03613782836433643,
+                "volatility": 0.03975236563917751,
+                "total_return": -0.03287665860131228,
+                "observations": 91
+              },
+              {
+                "cagr": 0.0022703196162328076,
+                "sharpe": 0.3248268108038239,
+                "max_drawdown": -0.0028820123937595143,
+                "volatility": 0.007057125353872783,
+                "total_return": 0.0008282502019558713,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 10,
+            "active_validation_bars": 8,
+            "active_validation_by_fold": [
+              5,
+              3
+            ],
+            "training_entries": 10,
+            "validation_entries": 8,
+            "validation_entries_by_fold": [
+              5,
+              3
+            ],
+            "informative": false
+          },
+          {
+            "name": "shock_reversal · 3/60",
+            "family": "shock_reversal",
+            "fast": 3,
+            "slow": 60,
+            "score": -0.22718045125040054,
+            "train": {
+              "cagr": -0.0012639069949859083,
+              "sharpe": -0.014319174888740136,
+              "max_drawdown": -0.06817561756194612,
+              "volatility": 0.03792631456592179,
+              "total_return": -0.002616320421832019,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.16477133975941316,
+                "sharpe": -2.4010189128851462,
+                "max_drawdown": -0.06300305502875658,
+                "volatility": 0.07382675474992281,
+                "total_return": -0.06294937014040658,
+                "observations": 91
+              },
+              {
+                "cagr": 0.10064882899826899,
+                "sharpe": 2.446658010384345,
+                "max_drawdown": -0.003961971807151632,
+                "volatility": 0.039516434770787194,
+                "total_return": 0.03563115920934057,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 27,
+            "active_validation_bars": 21,
+            "active_validation_by_fold": [
+              12,
+              9
+            ],
+            "training_entries": 9,
+            "validation_entries": 7,
+            "validation_entries_by_fold": [
+              4,
+              3
+            ],
+            "informative": true
+          },
+          {
+            "name": "shock_reversal · 5/60",
+            "family": "shock_reversal",
+            "fast": 5,
+            "slow": 60,
+            "score": 0.7664570163441042,
+            "train": {
+              "cagr": 0.03265464662704898,
+              "sharpe": 0.6573135800651868,
+              "max_drawdown": -0.0862419566259418,
+              "volatility": 0.05085109130119133,
+              "total_return": 0.06882597650184552,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.1607654139858865,
+                "sharpe": -1.8603377707784463,
+                "max_drawdown": -0.07681127398806653,
+                "volatility": 0.09191704113174179,
+                "total_return": -0.06132891408907781,
+                "observations": 91
+              },
+              {
+                "cagr": 0.30107143425871574,
+                "sharpe": 3.893251803466655,
+                "max_drawdown": -0.0031645034098795044,
+                "volatility": 0.06822046572467817,
+                "total_return": 0.1008521330881087,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 40,
+            "active_validation_bars": 30,
+            "active_validation_by_fold": [
+              15,
+              15
+            ],
+            "training_entries": 8,
+            "validation_entries": 6,
+            "validation_entries_by_fold": [
+              3,
+              3
+            ],
+            "informative": true
+          }
+        ],
+        "method": "two_chronological_train_only_folds"
+      },
+      "oos_cost_sensitivity": {
+        "8": {
+          "cagr": 0.016339227982069993,
+          "sharpe": 0.21034430058300851,
+          "max_drawdown": -0.07880319267548064,
+          "volatility": 0.10055820133019484,
+          "total_return": 0.027908832768719805,
+          "observations": 428
+        },
+        "16": {
+          "cagr": 0.00678480289040162,
+          "sharpe": 0.11639347561936866,
+          "max_drawdown": -0.08254036120698127,
+          "volatility": 0.1007898743172292,
+          "total_return": 0.01155067914160579,
+          "observations": 428
+        },
+        "32": {
+          "cagr": -0.012077922348426418,
+          "sharpe": -0.07007198494860345,
+          "max_drawdown": -0.08997831643002396,
+          "volatility": 0.10146476828821673,
+          "total_return": -0.020426672554138214,
+          "observations": 428
+        }
+      },
+      "oos_one_extra_bar_latency": {
+        "cagr": 0.04197799525125556,
+        "sharpe": 0.4908081414030648,
+        "max_drawdown": -0.03578255211610559,
+        "volatility": 0.09212478756252654,
+        "total_return": 0.07233673508245753,
+        "observations": 428
+      }
+    },
+    {
+      "symbol": "QQQ",
+      "selected": {
+        "family": "shock_reversal",
+        "fast": 5,
+        "slow": 60
+      },
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-16T04:00:00+00:00",
+      "bars": 951,
+      "training_last_close": "2025-02-03T05:00:00+00:00",
+      "first_oos_return_ends": "2025-02-04T05:00:00+00:00",
+      "training_prices": 523,
+      "train": {
+        "cagr": 0.030221220105668856,
+        "sharpe": 0.48035150112486813,
+        "max_drawdown": -0.08660696785216426,
+        "volatility": 0.06658863774685626,
+        "total_return": 0.0636153309975267,
+        "observations": 522
+      },
+      "out_of_sample": {
+        "cagr": 0.06125159479345954,
+        "sharpe": 0.5287792446162838,
+        "max_drawdown": -0.09140271565851554,
+        "volatility": 0.12729164879203722,
+        "total_return": 0.10624220494320014,
+        "observations": 428
+      },
+      "baseline_oos": {
+        "cagr": 0.20328096391996708,
+        "sharpe": 0.9467018608841345,
+        "max_drawdown": -0.22842652223774063,
+        "volatility": 0.22112123548237758,
+        "total_return": 0.3692930748112859,
+        "observations": 428
+      },
+      "folds": [
+        {
+          "cagr": 0.0745741472001551,
+          "sharpe": 0.46596105589410175,
+          "max_drawdown": -0.07771755553633786,
+          "volatility": 0.19237554559407122,
+          "total_return": 0.041658616257508774,
+          "observations": 143
+        },
+        {
+          "cagr": 0.01773769539477943,
+          "sharpe": 0.26310047060481556,
+          "max_drawdown": -0.09140271565851577,
+          "volatility": 0.07850134651924093,
+          "total_return": 0.010027149504772348,
+          "observations": 143
+        },
+        {
+          "cagr": 0.09313225710568473,
+          "sharpe": 1.2291103398616356,
+          "max_drawdown": -0.031212904126806773,
+          "volatility": 0.07469272101360452,
+          "total_return": 0.05145760173370162,
+          "observations": 142
+        }
+      ],
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": 0.04924109536808362,
+        "cagr_p05": -0.047824485850821975,
+        "sharpe_mean": 0.4814150926575041,
+        "sharpe_p05": -0.3793420140012423,
+        "drawdown_p05": -0.1718403832562912
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "selection_informative": true,
+      "selection_status": "OPTIMIZED",
+      "holdout_active_bars": 55,
+      "holdout_entries": 11,
+      "activity_status": "ACTIVE",
+      "signal": 1,
+      "optimization": {
+        "score": 1.1443723040802687,
+        "selection_informative": true,
+        "selection_status": "OPTIMIZED",
+        "train": {
+          "cagr": 0.030221220105668856,
+          "sharpe": 0.48035150112486813,
+          "max_drawdown": -0.08660696785216426,
+          "volatility": 0.06658863774685626,
+          "total_return": 0.0636153309975267,
+          "observations": 522
+        },
+        "training_prices": 523,
+        "validation_return_boundaries": [
+          339,
+          430,
+          522
+        ],
+        "trials": [
+          {
+            "name": "shock_reversal · 1/60",
+            "family": "shock_reversal",
+            "fast": 1,
+            "slow": 60,
+            "score": -0.45329010430200845,
+            "train": {
+              "cagr": -0.0032664187303458325,
+              "sharpe": -0.11006780733481668,
+              "max_drawdown": -0.04470424732730738,
+              "volatility": 0.0265205232423667,
+              "total_return": -0.006754314136599104,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.09982530204086337,
+                "sharpe": -2.114959255582501,
+                "max_drawdown": -0.04470424732730749,
+                "volatility": 0.04914310034952291,
+                "total_return": -0.037264690038941284,
+                "observations": 91
+              },
+              {
+                "cagr": 0.05134779301408665,
+                "sharpe": 1.7083790469784843,
+                "max_drawdown": -0.007075063765581313,
+                "volatility": 0.02956447360015333,
+                "total_return": 0.018448715094428136,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 14,
+            "active_validation_bars": 10,
+            "active_validation_by_fold": [
+              6,
+              4
+            ],
+            "training_entries": 14,
+            "validation_entries": 10,
+            "validation_entries_by_fold": [
+              6,
+              4
+            ],
+            "informative": true
+          },
+          {
+            "name": "shock_reversal · 3/60",
+            "family": "shock_reversal",
+            "fast": 3,
+            "slow": 60,
+            "score": 0.12865221040519947,
+            "train": {
+              "cagr": 0.003499629150823802,
+              "sharpe": 0.0998177174209147,
+              "max_drawdown": -0.07679205947634682,
+              "volatility": 0.04534918759128968,
+              "total_return": 0.007262823813403374,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.17640625436502422,
+                "sharpe": -2.156258555792364,
+                "max_drawdown": -0.07535395422088875,
+                "volatility": 0.08816689654896029,
+                "total_return": -0.06768420449881918,
+                "observations": 91
+              },
+              {
+                "cagr": 0.12730201697307497,
+                "sharpe": 2.913562976602763,
+                "max_drawdown": -0.006951226785704923,
+                "volatility": 0.04142662589665862,
+                "total_return": 0.04471741400124696,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 39,
+            "active_validation_bars": 27,
+            "active_validation_by_fold": [
+              15,
+              12
+            ],
+            "training_entries": 13,
+            "validation_entries": 9,
+            "validation_entries_by_fold": [
+              5,
+              4
+            ],
+            "informative": true
+          },
+          {
+            "name": "shock_reversal · 5/60",
+            "family": "shock_reversal",
+            "fast": 5,
+            "slow": 60,
+            "score": 1.1443723040802687,
+            "train": {
+              "cagr": 0.030221220105668856,
+              "sharpe": 0.48035150112486813,
+              "max_drawdown": -0.08660696785216426,
+              "volatility": 0.06658863774685626,
+              "total_return": 0.0636153309975267,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.12382556006851486,
+                "sharpe": -0.9831851182521582,
+                "max_drawdown": -0.07426226079650178,
+                "volatility": 0.12635814762831574,
+                "total_return": -0.04661388983125314,
+                "observations": 91
+              },
+              {
+                "cagr": 0.3335222887161118,
+                "sharpe": 3.7719297264126954,
+                "max_drawdown": -0.009731197185791185,
+                "volatility": 0.07712090388386232,
+                "total_return": 0.11079782952400352,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 60,
+            "active_validation_bars": 40,
+            "active_validation_by_fold": [
+              20,
+              20
+            ],
+            "training_entries": 12,
+            "validation_entries": 8,
+            "validation_entries_by_fold": [
+              4,
+              4
+            ],
+            "informative": true
+          }
+        ],
+        "method": "two_chronological_train_only_folds"
+      },
+      "oos_cost_sensitivity": {
+        "8": {
+          "cagr": 0.06125159479345954,
+          "sharpe": 0.5287792446162838,
+          "max_drawdown": -0.09140271565851554,
+          "volatility": 0.12729164879203722,
+          "total_return": 0.10624220494320014,
+          "observations": 428
+        },
+        "16": {
+          "cagr": 0.04980187923124113,
+          "sharpe": 0.44328470925946084,
+          "max_drawdown": -0.09431223630808827,
+          "volatility": 0.1274024026877627,
+          "total_return": 0.08604791013886204,
+          "observations": 428
+        },
+        "32": {
+          "cagr": 0.02724488421007787,
+          "sharpe": 0.27232939646183596,
+          "max_drawdown": -0.10011030903102092,
+          "volatility": 0.12781670934908954,
+          "total_return": 0.04671210794801328,
+          "observations": 428
+        }
+      },
+      "oos_one_extra_bar_latency": {
+        "cagr": 0.08418858128123752,
+        "sharpe": 0.7255132680391371,
+        "max_drawdown": -0.08345155689298533,
+        "volatility": 0.12113707218103843,
+        "total_return": 0.14715601669380018,
+        "observations": 428
+      }
+    },
+    {
+      "symbol": "IWM",
+      "selected": {
+        "family": "shock_reversal",
+        "fast": 5,
+        "slow": 60
+      },
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-16T04:00:00+00:00",
+      "bars": 951,
+      "training_last_close": "2025-02-03T05:00:00+00:00",
+      "first_oos_return_ends": "2025-02-04T05:00:00+00:00",
+      "training_prices": 523,
+      "train": {
+        "cagr": -0.004326182472285445,
+        "sharpe": -0.0565358326271622,
+        "max_drawdown": -0.09811784532087198,
+        "volatility": 0.05237387145786099,
+        "total_return": -0.00894061125027501,
+        "observations": 522
+      },
+      "out_of_sample": {
+        "cagr": -0.02908352519146351,
+        "sharpe": -0.23866369792029515,
+        "max_drawdown": -0.12881514399889638,
+        "volatility": 0.10217775292318017,
+        "total_return": -0.04889267614724602,
+        "observations": 428
+      },
+      "baseline_oos": {
+        "cagr": 0.11768599622477227,
+        "sharpe": 0.6337360095451956,
+        "max_drawdown": -0.2379887722781857,
+        "volatility": 0.21035038581631282,
+        "total_return": 0.20800012207320173,
+        "observations": 428
+      },
+      "folds": [
+        {
+          "cagr": -0.1610785197008383,
+          "sharpe": -1.0682292026791147,
+          "max_drawdown": -0.12881514399889638,
+          "volatility": 0.15360667377159842,
+          "total_return": -0.09486184401129538,
+          "observations": 143
+        },
+        {
+          "cagr": -0.022711825334266522,
+          "sharpe": -0.3339383064280855,
+          "max_drawdown": -0.06135257820546869,
+          "volatility": 0.06290681675150898,
+          "total_return": -0.012952060437609325,
+          "observations": 143
+        },
+        {
+          "cagr": 0.11745116539851974,
+          "sharpe": 1.8521282577233449,
+          "max_drawdown": -0.0175379459869196,
+          "volatility": 0.06095462463901285,
+          "total_return": 0.0645753518652854,
+          "observations": 142
+        }
+      ],
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.04297986436960992,
+        "cagr_p05": -0.1299174241697513,
+        "sharpe_mean": -0.42583959081080175,
+        "sharpe_p05": -1.4663264374376872,
+        "drawdown_p05": -0.23827930715075643
+      },
+      "gates": {
+        "positive_oos": false,
+        "stress_positive": false,
+        "two_folds_positive": false,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "selection_informative": true,
+      "selection_status": "OPTIMIZED",
+      "holdout_active_bars": 35,
+      "holdout_entries": 7,
+      "activity_status": "ACTIVE",
+      "signal": 0,
+      "optimization": {
+        "score": -0.18656505121596167,
+        "selection_informative": true,
+        "selection_status": "OPTIMIZED",
+        "train": {
+          "cagr": -0.004326182472285445,
+          "sharpe": -0.0565358326271622,
+          "max_drawdown": -0.09811784532087198,
+          "volatility": 0.05237387145786099,
+          "total_return": -0.00894061125027501,
+          "observations": 522
+        },
+        "training_prices": 523,
+        "validation_return_boundaries": [
+          339,
+          430,
+          522
+        ],
+        "trials": [
+          {
+            "name": "shock_reversal · 1/60",
+            "family": "shock_reversal",
+            "fast": 1,
+            "slow": 60,
+            "score": -2.081842280894402,
+            "train": {
+              "cagr": -0.007500274589261169,
+              "sharpe": -0.23173249900133952,
+              "max_drawdown": -0.037493962308611795,
+              "volatility": 0.0304641782357561,
+              "total_return": -0.015473869393577977,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.07660619404027624,
+                "sharpe": -1.2528850557916174,
+                "max_drawdown": -0.03672334098139696,
+                "volatility": 0.062049022277770156,
+                "total_return": -0.028370156620365572,
+                "observations": 91
+              },
+              {
+                "cagr": -0.015093533234582512,
+                "sharpe": -1.910799505997187,
+                "max_drawdown": -0.005536960217421005,
+                "volatility": 0.007942667261714383,
+                "total_return": -0.005536960217421005,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 5,
+            "active_validation_bars": 3,
+            "active_validation_by_fold": [
+              2,
+              1
+            ],
+            "training_entries": 5,
+            "validation_entries": 3,
+            "validation_entries_by_fold": [
+              2,
+              1
+            ],
+            "informative": false
+          },
+          {
+            "name": "shock_reversal · 3/60",
+            "family": "shock_reversal",
+            "fast": 3,
+            "slow": 60,
+            "score": -1.6825363793791897,
+            "train": {
+              "cagr": -0.007873711724406984,
+              "sharpe": -0.148737523229721,
+              "max_drawdown": -0.08007852328035081,
+              "volatility": 0.04599688027902147,
+              "total_return": -0.016241048504735067,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.1521337379609693,
+                "sharpe": -1.9804808045241062,
+                "max_drawdown": -0.0666933376741613,
+                "volatility": 0.0816033269501603,
+                "total_return": -0.05785399419576076,
+                "observations": 91
+              },
+              {
+                "cagr": -0.009562993705463763,
+                "sharpe": -0.384591954234273,
+                "max_drawdown": -0.009386664267074574,
+                "volatility": 0.02423063636779547,
+                "total_return": -0.0035019062478793828,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 12,
+            "active_validation_bars": 6,
+            "active_validation_by_fold": [
+              3,
+              3
+            ],
+            "training_entries": 4,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              1,
+              1
+            ],
+            "informative": false
+          },
+          {
+            "name": "shock_reversal · 5/60",
+            "family": "shock_reversal",
+            "fast": 5,
+            "slow": 60,
+            "score": -0.18656505121596167,
+            "train": {
+              "cagr": -0.004326182472285445,
+              "sharpe": -0.0565358326271622,
+              "max_drawdown": -0.09811784532087198,
+              "volatility": 0.05237387145786099,
+              "total_return": -0.00894061125027501,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.12463362017294388,
+                "sharpe": -1.3872442350587946,
+                "max_drawdown": -0.0680309157916531,
+                "volatility": 0.09281453848664432,
+                "total_return": -0.04693149733250157,
+                "observations": 91
+              },
+              {
+                "cagr": 0.05783323193366674,
+                "sharpe": 1.5141141326268712,
+                "max_drawdown": -0.008593539098353253,
+                "volatility": 0.0375957000713886,
+                "total_return": 0.020737847700436518,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 20,
+            "active_validation_bars": 10,
+            "active_validation_by_fold": [
+              5,
+              5
+            ],
+            "training_entries": 4,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              1,
+              1
+            ],
+            "informative": true
+          }
+        ],
+        "method": "two_chronological_train_only_folds"
+      },
+      "oos_cost_sensitivity": {
+        "8": {
+          "cagr": -0.02908352519146351,
+          "sharpe": -0.23866369792029515,
+          "max_drawdown": -0.12881514399889638,
+          "volatility": 0.10217775292318017,
+          "total_return": -0.04889267614724602,
+          "observations": 428
+        },
+        "16": {
+          "cagr": -0.035487218191266656,
+          "sharpe": -0.30259902066886973,
+          "max_drawdown": -0.1323413140351125,
+          "volatility": 0.10238140497849958,
+          "total_return": -0.059522334400966104,
+          "observations": 428
+        },
+        "32": {
+          "cagr": -0.04818336861183248,
+          "sharpe": -0.4290919390293393,
+          "max_drawdown": -0.14525176294623932,
+          "volatility": 0.10293667606024595,
+          "total_return": -0.08045151363073966,
+          "observations": 428
+        }
+      },
+      "oos_one_extra_bar_latency": {
+        "cagr": 0.02263048333642348,
+        "sharpe": 0.2711175141011426,
+        "max_drawdown": -0.09799398877346477,
+        "volatility": 0.10092625350047023,
+        "total_return": 0.03873896198784066,
+        "observations": 428
+      }
+    },
+    {
+      "symbol": "TLT",
+      "selected": {
+        "family": "shock_reversal",
+        "fast": 5,
+        "slow": 60
+      },
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-16T04:00:00+00:00",
+      "bars": 951,
+      "training_last_close": "2025-02-03T05:00:00+00:00",
+      "first_oos_return_ends": "2025-02-04T05:00:00+00:00",
+      "training_prices": 523,
+      "train": {
+        "cagr": -0.025343717601515103,
+        "sharpe": -0.4920758611138035,
+        "max_drawdown": -0.0943729486129804,
+        "volatility": 0.049655267182580703,
+        "total_return": -0.05178537255632254,
+        "observations": 522
+      },
+      "out_of_sample": {
+        "cagr": -0.04372270683978474,
+        "sharpe": -1.2212817889237586,
+        "max_drawdown": -0.0731203367946297,
+        "volatility": 0.0360677726268247,
+        "total_return": -0.0731203367946297,
+        "observations": 428
+      },
+      "baseline_oos": {
+        "cagr": -0.05572097042045043,
+        "sharpe": -0.4612494622590416,
+        "max_drawdown": -0.170283215957036,
+        "volatility": 0.11095287756215629,
+        "total_return": -0.0927852349095688,
+        "observations": 428
+      },
+      "folds": [
+        {
+          "cagr": -0.05132290380840543,
+          "sharpe": -1.1063971256097294,
+          "max_drawdown": -0.04050046900781379,
+          "volatility": 0.0466253669183344,
+          "total_return": -0.0294551513316732,
+          "observations": 143
+        },
+        {
+          "cagr": -0.013111398476640335,
+          "sharpe": -0.5401139714058842,
+          "max_drawdown": -0.02730744116606665,
+          "volatility": 0.02391074616765247,
+          "total_return": -0.007461428919767421,
+          "observations": 143
+        },
+        {
+          "cagr": -0.06611582036369279,
+          "sharpe": -1.9841630834891757,
+          "max_drawdown": -0.03781107979764431,
+          "volatility": 0.03417673634689151,
+          "total_return": -0.03781107979764431,
+          "observations": 142
+        }
+      ],
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.05826159598791798,
+        "cagr_p05": -0.10288355210286923,
+        "sharpe_mean": -1.6976090440428875,
+        "sharpe_p05": -2.6911972542713722,
+        "drawdown_p05": -0.17409968675443407
+      },
+      "gates": {
+        "positive_oos": false,
+        "stress_positive": false,
+        "two_folds_positive": false,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "selection_informative": true,
+      "selection_status": "OPTIMIZED",
+      "holdout_active_bars": 35,
+      "holdout_entries": 7,
+      "activity_status": "ACTIVE",
+      "signal": 0,
+      "optimization": {
+        "score": 0.6308863625751476,
+        "selection_informative": true,
+        "selection_status": "OPTIMIZED",
+        "train": {
+          "cagr": -0.025343717601515103,
+          "sharpe": -0.4920758611138035,
+          "max_drawdown": -0.0943729486129804,
+          "volatility": 0.049655267182580703,
+          "total_return": -0.05178537255632254,
+          "observations": 522
+        },
+        "training_prices": 523,
+        "validation_return_boundaries": [
+          339,
+          430,
+          522
+        ],
+        "trials": [
+          {
+            "name": "shock_reversal · 1/60",
+            "family": "shock_reversal",
+            "fast": 1,
+            "slow": 60,
+            "score": -0.06370593388404366,
+            "train": {
+              "cagr": 0.015277162783360776,
+              "sharpe": 0.6841985310916495,
+              "max_drawdown": -0.023575299544896122,
+              "volatility": 0.02252789657928835,
+              "total_return": 0.03190463869798732,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.026808407177569493,
+                "sharpe": -1.807094884340917,
+                "max_drawdown": -0.009764954289852246,
+                "volatility": 0.014975023634495169,
+                "total_return": -0.009764954289852246,
+                "observations": 91
+              },
+              {
+                "cagr": 0.06671244479501848,
+                "sharpe": 2.1796830165728296,
+                "max_drawdown": -0.0007999999999999119,
+                "volatility": 0.029832839917326884,
+                "total_return": 0.023857493156407727,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 9,
+            "active_validation_bars": 3,
+            "active_validation_by_fold": [
+              1,
+              2
+            ],
+            "training_entries": 9,
+            "validation_entries": 3,
+            "validation_entries_by_fold": [
+              1,
+              2
+            ],
+            "informative": false
+          },
+          {
+            "name": "shock_reversal · 3/60",
+            "family": "shock_reversal",
+            "fast": 3,
+            "slow": 60,
+            "score": -1.0225885808915245,
+            "train": {
+              "cagr": -0.03248208806947306,
+              "sharpe": -0.8089059566936264,
+              "max_drawdown": -0.07375476143613369,
+              "volatility": 0.03983389421401808,
+              "total_return": -0.06611441517103467,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.015523681951229218,
+                "sharpe": -0.6135444490416067,
+                "max_drawdown": -0.014967085723469387,
+                "volatility": 0.02499594421679656,
+                "total_return": -0.005633811003618816,
+                "observations": 91
+              },
+              {
+                "cagr": -0.02314052309863468,
+                "sharpe": -0.43163271274144227,
+                "max_drawdown": -0.02753156418554492,
+                "volatility": 0.05120072292268036,
+                "total_return": -0.008510983888079804,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 21,
+            "active_validation_bars": 6,
+            "active_validation_by_fold": [
+              3,
+              3
+            ],
+            "training_entries": 7,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              1,
+              1
+            ],
+            "informative": false
+          },
+          {
+            "name": "shock_reversal · 5/60",
+            "family": "shock_reversal",
+            "fast": 5,
+            "slow": 60,
+            "score": 0.6308863625751476,
+            "train": {
+              "cagr": -0.025343717601515103,
+              "sharpe": -0.4920758611138035,
+              "max_drawdown": -0.0943729486129804,
+              "volatility": 0.049655267182580703,
+              "total_return": -0.05178537255632254,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.01334134984118851,
+                "sharpe": 0.4841086963342341,
+                "max_drawdown": -0.014967085723469387,
+                "volatility": 0.02818778371414005,
+                "total_return": 0.004797325794120733,
+                "observations": 91
+              },
+              {
+                "cagr": 0.04504599933552278,
+                "sharpe": 0.7776640288160612,
+                "max_drawdown": -0.02675296655879189,
+                "volatility": 0.05888335160752537,
+                "total_return": 0.016215798269444193,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 35,
+            "active_validation_bars": 10,
+            "active_validation_by_fold": [
+              5,
+              5
+            ],
+            "training_entries": 7,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              1,
+              1
+            ],
+            "informative": true
+          }
+        ],
+        "method": "two_chronological_train_only_folds"
+      },
+      "oos_cost_sensitivity": {
+        "8": {
+          "cagr": -0.04372270683978474,
+          "sharpe": -1.2212817889237586,
+          "max_drawdown": -0.0731203367946297,
+          "volatility": 0.0360677726268247,
+          "total_return": -0.0731203367946297,
+          "observations": 428
+        },
+        "16": {
+          "cagr": -0.05002782492236668,
+          "sharpe": -1.3836929607364774,
+          "max_drawdown": -0.08347591134383958,
+          "volatility": 0.036600104095776555,
+          "total_return": -0.08347591134383958,
+          "observations": 428
+        },
+        "32": {
+          "cagr": -0.06252857022598823,
+          "sharpe": -1.6776880597388564,
+          "max_drawdown": -0.10386553399046206,
+          "volatility": 0.038047651990926835,
+          "total_return": -0.10386553399046206,
+          "observations": 428
+        }
+      },
+      "oos_one_extra_bar_latency": {
+        "cagr": -0.032485428934596716,
+        "sharpe": -0.9426712803530333,
+        "max_drawdown": -0.059223708617708204,
+        "volatility": 0.03440083213879565,
+        "total_return": -0.054545702501917814,
+        "observations": 428
+      }
+    },
+    {
+      "symbol": "GLD",
+      "selected": {
+        "family": "shock_reversal",
+        "fast": 3,
+        "slow": 60
+      },
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-16T04:00:00+00:00",
+      "bars": 951,
+      "training_last_close": "2025-02-03T05:00:00+00:00",
+      "first_oos_return_ends": "2025-02-04T05:00:00+00:00",
+      "training_prices": 523,
+      "train": {
+        "cagr": -0.00781575054342809,
+        "sharpe": -0.21596283720060303,
+        "max_drawdown": -0.03425231058463074,
+        "volatility": 0.033697989538723175,
+        "total_return": -0.01612199490815769,
+        "observations": 522
+      },
+      "out_of_sample": {
+        "cagr": 0.006498435409409975,
+        "sharpe": 0.11391413611763031,
+        "max_drawdown": -0.13451343026977036,
+        "volatility": 0.11760443807574089,
+        "total_return": 0.011062055156476625,
+        "observations": 428
+      },
+      "baseline_oos": {
+        "cagr": 0.25409476139671594,
+        "sharpe": 1.01743598069906,
+        "max_drawdown": -0.26411896773028243,
+        "volatility": 0.25469426889954716,
+        "total_return": 0.46894495292137983,
+        "observations": 428
+      },
+      "folds": [
+        {
+          "cagr": 0.06011785420626814,
+          "sharpe": 0.9188721327798587,
+          "max_drawdown": -0.02380657330665903,
+          "volatility": 0.0658621769142587,
+          "total_return": 0.033683236689463936,
+          "observations": 143
+        },
+        {
+          "cagr": 0.07472547676363406,
+          "sharpe": 0.4946091389459124,
+          "max_drawdown": -0.09962453967591456,
+          "volatility": 0.17735951074257636,
+          "total_return": 0.04174185683264464,
+          "observations": 143
+        },
+        {
+          "cagr": -0.10581313721315955,
+          "sharpe": -1.4367602247647595,
+          "max_drawdown": -0.08607063785755331,
+          "volatility": 0.07580068148851353,
+          "total_return": -0.061076467380361654,
+          "observations": 142
+        }
+      ],
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.0054422216924895775,
+        "cagr_p05": -0.11813063293927585,
+        "sharpe_mean": -0.03310779319526767,
+        "sharpe_p05": -1.0991271968865859,
+        "drawdown_p05": -0.24516762367370448
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "selection_informative": true,
+      "selection_status": "OPTIMIZED",
+      "holdout_active_bars": 42,
+      "holdout_entries": 14,
+      "activity_status": "ACTIVE",
+      "signal": 0,
+      "optimization": {
+        "score": -0.2782392187639934,
+        "selection_informative": true,
+        "selection_status": "OPTIMIZED",
+        "train": {
+          "cagr": -0.00781575054342809,
+          "sharpe": -0.21596283720060303,
+          "max_drawdown": -0.03425231058463074,
+          "volatility": 0.033697989538723175,
+          "total_return": -0.01612199490815769,
+          "observations": 522
+        },
+        "training_prices": 523,
+        "validation_return_boundaries": [
+          339,
+          430,
+          522
+        ],
+        "trials": [
+          {
+            "name": "shock_reversal · 1/60",
+            "family": "shock_reversal",
+            "fast": 1,
+            "slow": 60,
+            "score": -0.5551835934212762,
+            "train": {
+              "cagr": -0.0012337250055111104,
+              "sharpe": -0.037014615054191506,
+              "max_drawdown": -0.022401019077749718,
+              "volatility": 0.0249549504159479,
+              "total_return": -0.002553884235370285,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.03857309377166185,
+                "sharpe": -1.026941704892525,
+                "max_drawdown": -0.021618313728732796,
+                "volatility": 0.03761290745806638,
+                "total_return": -0.01410451891272868,
+                "observations": 91
+              },
+              {
+                "cagr": 0.01217395463477966,
+                "sharpe": 0.4165745180499724,
+                "max_drawdown": -0.01101600203184494,
+                "volatility": 0.030119264424504927,
+                "total_return": 0.004427395967079084,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 10,
+            "active_validation_bars": 5,
+            "active_validation_by_fold": [
+              2,
+              3
+            ],
+            "training_entries": 10,
+            "validation_entries": 5,
+            "validation_entries_by_fold": [
+              2,
+              3
+            ],
+            "informative": false
+          },
+          {
+            "name": "shock_reversal · 3/60",
+            "family": "shock_reversal",
+            "fast": 3,
+            "slow": 60,
+            "score": -0.2782392187639934,
+            "train": {
+              "cagr": -0.00781575054342809,
+              "sharpe": -0.21596283720060303,
+              "max_drawdown": -0.03425231058463074,
+              "volatility": 0.033697989538723175,
+              "total_return": -0.01612199490815769,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.007406578328383873,
+                "sharpe": 0.19591391263859292,
+                "max_drawdown": -0.02083498171410403,
+                "volatility": 0.04219524526708903,
+                "total_return": 0.0026682951375298636,
+                "observations": 91
+              },
+              {
+                "cagr": -0.013927902843102968,
+                "sharpe": -0.2523923501665796,
+                "max_drawdown": -0.03105332211942813,
+                "volatility": 0.0505326021046237,
+                "total_return": -0.005107444845487641,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 27,
+            "active_validation_bars": 12,
+            "active_validation_by_fold": [
+              6,
+              6
+            ],
+            "training_entries": 9,
+            "validation_entries": 4,
+            "validation_entries_by_fold": [
+              2,
+              2
+            ],
+            "informative": true
+          },
+          {
+            "name": "shock_reversal · 5/60",
+            "family": "shock_reversal",
+            "fast": 5,
+            "slow": 60,
+            "score": -1.2141041916132411,
+            "train": {
+              "cagr": -0.027847166390004174,
+              "sharpe": -0.6765478670233864,
+              "max_drawdown": -0.060890763837974426,
+              "volatility": 0.04052680128045157,
+              "total_return": -0.05682346197317123,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.0002564182409280358,
+                "sharpe": 0.020862964590978875,
+                "max_drawdown": -0.02083498171410403,
+                "volatility": 0.05193962898072753,
+                "total_return": -0.00009260306157676812,
+                "observations": 91
+              },
+              {
+                "cagr": -0.08055173889884482,
+                "sharpe": -1.4490713478174608,
+                "max_drawdown": -0.04898121670871869,
+                "volatility": 0.05683624033471326,
+                "total_return": -0.030194666304266593,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 45,
+            "active_validation_bars": 20,
+            "active_validation_by_fold": [
+              10,
+              10
+            ],
+            "training_entries": 9,
+            "validation_entries": 4,
+            "validation_entries_by_fold": [
+              2,
+              2
+            ],
+            "informative": true
+          }
+        ],
+        "method": "two_chronological_train_only_folds"
+      },
+      "oos_cost_sensitivity": {
+        "8": {
+          "cagr": 0.006498435409409975,
+          "sharpe": 0.11391413611763031,
+          "max_drawdown": -0.13451343026977036,
+          "volatility": 0.11760443807574089,
+          "total_return": 0.011062055156476625,
+          "observations": 428
+        },
+        "16": {
+          "cagr": -0.006689984534898663,
+          "sharpe": 0.0017690541492426722,
+          "max_drawdown": -0.14005684927052586,
+          "volatility": 0.11758991117228557,
+          "total_return": -0.011335792231600306,
+          "observations": 428
+        },
+        "32": {
+          "cagr": -0.03258133019144782,
+          "sharpe": -0.22212820652572376,
+          "max_drawdown": -0.15361381825975762,
+          "volatility": 0.11781280541766305,
+          "total_return": -0.05470486308447586,
+          "observations": 428
+        }
+      },
+      "oos_one_extra_bar_latency": {
+        "cagr": 0.053348543843126484,
+        "sharpe": 0.516022801986584,
+        "max_drawdown": -0.06638108898563799,
+        "volatility": 0.11310813438194085,
+        "total_return": 0.09228693731490956,
+        "observations": 428
+      }
+    }
+  ]
+}

@@ -12,6 +12,8 @@ import numpy as np
 TRADING_DAYS = 252
 TRAIN_SHARE = .55
 PERSISTENCE_Z = 1.6448536269514722  # Fixed one-sided 5% asymptotic threshold.
+SHOCK_Z = 2.5
+MAD_NORMAL_SCALE = 1.482602218505602
 
 @dataclass(frozen=True)
 class Strategy:
@@ -28,6 +30,11 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'shock_reversal' and (
+                not isinstance(self.fast, (int, np.integer)) or isinstance(self.fast, bool) or
+                not isinstance(self.slow, (int, np.integer)) or isinstance(self.slow, bool) or
+                self.slow < 30):
+            raise ValueError('Shock reversal needs integer horizons and >= 30 prior returns')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -76,6 +83,39 @@ def variance_ratio_statistic(prices, q):
     return ratio, float(z), drift
 
 
+def shock_reversal_signal(prices, holding_bars, reference_returns):
+    """Buy an isolated downside shock, then exit after a fixed number of bars.
+
+    Median/MAD use ONLY returns strictly before the triggering return. Shocks
+    during a holding period never extend it. Exit closes always remain flat,
+    ensuring distinct entry events. This is a hypothesis, not a liquidity label.
+    """
+    Strategy('shock validation', 'shock_reversal', holding_bars, reference_returns).validate()
+    p = np.asarray(prices, dtype=float)
+    if p.ndim != 1 or not np.isfinite(p).all() or (p <= 0).any():
+        raise ValueError('Shock reversal needs finite positive one-dimensional prices')
+    changes = np.diff(np.log(p))
+    positions = np.zeros(len(p), dtype=float)
+    remaining = 0
+    for t in range(reference_returns + 1, len(p)):
+        if remaining:
+            positions[t] = 1.0
+            remaining -= 1
+            continue
+        if positions[t-1] > 0:
+            continue  # Mandatory flat exit close, even if another shock arrives.
+        history = changes[t-reference_returns-1:t-1]
+        center = float(np.median(history))
+        scale = MAD_NORMAL_SCALE * float(np.median(np.abs(history-center)))
+        if scale <= 1e-12:
+            continue  # No identifiable reference dispersion: no trade.
+        current = changes[t-1]
+        if current < 0 and current < center - SHOCK_Z * scale:
+            positions[t] = 1.0
+            remaining = holding_bars - 1
+    return positions
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -86,6 +126,8 @@ def signal(strategy: Strategy, prices):
     p = np.asarray(prices, dtype=float)
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
+    if strategy.family == 'shock_reversal':
+        return shock_reversal_signal(p, strategy.fast, strategy.slow)
     pos = np.zeros(len(p), dtype=float)
     for t in range(strategy.slow - 1, len(p)):
         fast_mean = float(np.mean(p[t - strategy.fast + 1 : t + 1]))
