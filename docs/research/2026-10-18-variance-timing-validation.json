@@ -1,0 +1,1447 @@
+{
+  "hypothesis_date": "2026-10-18",
+  "status": "RESEARCH_ONLY",
+  "source": "Alpaca connector IEX daily export",
+  "source_sha256": "d2023d20e622471a13ffa2be4b8bb893785e9b762c6401232f7362887bd78073",
+  "request": {
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "TLT",
+      "GLD"
+    ],
+    "days": 5,
+    "hours": 0,
+    "minutes": 30,
+    "timeframe": "1Day",
+    "limit": 10000,
+    "start": "2023-01-01T00:00:00Z",
+    "end": "2026-10-18T00:00:00Z",
+    "sort": "asc",
+    "feed": "iex",
+    "currency": null,
+    "asof": null,
+    "tz": "America/New_York"
+  },
+  "note": "No OOS asset selection. No new sessions since Friday. No actual fills or orders. Connector adjustment status not guaranteed.",
+  "results": [
+    {
+      "symbol": "SPY",
+      "selected": {
+        "family": "variance_timing",
+        "fast": 20,
+        "slow": 126
+      },
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-16T04:00:00+00:00",
+      "bars": 951,
+      "training_prices": 523,
+      "training_last_close": "2025-02-03T05:00:00+00:00",
+      "first_oos_return_ends": "2025-02-04T05:00:00+00:00",
+      "train": {
+        "cagr": 0.05065282390433912,
+        "sharpe": 0.660650057585873,
+        "max_drawdown": -0.058659793364059576,
+        "volatility": 0.07959122384664338,
+        "total_return": 0.10777425186402101,
+        "observations": 522
+      },
+      "out_of_sample": {
+        "cagr": 0.09110283991155299,
+        "sharpe": 0.9849956684466159,
+        "max_drawdown": -0.06634937187979251,
+        "volatility": 0.09290205203310507,
+        "total_return": 0.15960895951684217,
+        "observations": 428
+      },
+      "baseline_oos": {
+        "cagr": 0.15436541575481177,
+        "sharpe": 0.9564363348777133,
+        "max_drawdown": -0.18985832060678698,
+        "volatility": 0.16409650868050896,
+        "total_return": 0.27609986964890454,
+        "observations": 428
+      },
+      "folds": [
+        {
+          "cagr": 0.14155384626934064,
+          "sharpe": 1.332918171547111,
+          "max_drawdown": -0.06634937187979251,
+          "volatility": 0.10331490002467415,
+          "total_return": 0.07802026846521959,
+          "observations": 143
+        },
+        {
+          "cagr": 0.06528826887990635,
+          "sharpe": 0.8682412189882625,
+          "max_drawdown": -0.029395596232133725,
+          "volatility": 0.07618233721267402,
+          "total_return": 0.03654107023013187,
+          "observations": 143
+        },
+        {
+          "cagr": 0.06799322322001666,
+          "sharpe": 0.7224188189734155,
+          "max_drawdown": -0.044623224090483804,
+          "volatility": 0.09762017571752489,
+          "total_return": 0.03776285383781075,
+          "observations": 142
+        }
+      ],
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": 0.08801537541588571,
+        "cagr_p05": -0.020339240000712754,
+        "sharpe_mean": 0.9439671059145704,
+        "sharpe_p05": -0.17225564445074962,
+        "drawdown_p05": -0.14325784705797387
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": true,
+        "active_validation": true,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "selection_informative": true,
+      "selection_status": "OPTIMIZED",
+      "holdout_active_bars": 252,
+      "holdout_entries": 5,
+      "activity_status": "ACTIVE",
+      "signal": 1,
+      "optimization": {
+        "score": 1.1292318651865185,
+        "selection_informative": true,
+        "selection_status": "OPTIMIZED",
+        "train": {
+          "cagr": 0.05065282390433912,
+          "sharpe": 0.660650057585873,
+          "max_drawdown": -0.058659793364059576,
+          "volatility": 0.07959122384664338,
+          "total_return": 0.10777425186402101,
+          "observations": 522
+        },
+        "training_prices": 523,
+        "validation_return_boundaries": [
+          339,
+          430,
+          522
+        ],
+        "trials": [
+          {
+            "name": "variance_timing · 10/126",
+            "family": "variance_timing",
+            "fast": 10,
+            "slow": 126,
+            "score": 0.39600877081602975,
+            "train": {
+              "cagr": 0.03348686762218822,
+              "sharpe": 0.47793744878985733,
+              "max_drawdown": -0.05924468968346941,
+              "volatility": 0.074772411716855,
+              "total_return": 0.07061101665573877,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.030069867933365968,
+                "sharpe": 0.4172027596037181,
+                "max_drawdown": -0.051690866307664174,
+                "volatility": 0.07830990140505835,
+                "total_return": 0.01075593997405666,
+                "observations": 91
+              },
+              {
+                "cagr": 0.03139537246304025,
+                "sharpe": 0.3748147820283414,
+                "max_drawdown": -0.04818133982378703,
+                "volatility": 0.09424084067389195,
+                "total_return": 0.011349480362258912,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 227,
+            "active_validation_bars": 100,
+            "active_validation_by_fold": [
+              48,
+              52
+            ],
+            "training_entries": 8,
+            "validation_entries": 5,
+            "validation_entries_by_fold": [
+              2,
+              3
+            ],
+            "informative": true
+          },
+          {
+            "name": "variance_timing · 20/126",
+            "family": "variance_timing",
+            "fast": 20,
+            "slow": 126,
+            "score": 1.1292318651865185,
+            "train": {
+              "cagr": 0.05065282390433912,
+              "sharpe": 0.660650057585873,
+              "max_drawdown": -0.058659793364059576,
+              "volatility": 0.07959122384664338,
+              "total_return": 0.10777425186402101,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.0766573371374224,
+                "sharpe": 1.0816498466543574,
+                "max_drawdown": -0.04258443779544285,
+                "volatility": 0.0705822468531409,
+                "total_return": 0.027030977903508058,
+                "observations": 91
+              },
+              {
+                "cagr": 0.12954443351223333,
+                "sharpe": 1.1768138837186797,
+                "max_drawdown": -0.03827995196499334,
+                "volatility": 0.10849307858433675,
+                "total_return": 0.04547562151307849,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 234,
+            "active_validation_bars": 104,
+            "active_validation_by_fold": [
+              38,
+              66
+            ],
+            "training_entries": 5,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              1,
+              1
+            ],
+            "informative": true
+          },
+          {
+            "name": "variance_timing · 40/126",
+            "family": "variance_timing",
+            "fast": 40,
+            "slow": 126,
+            "score": -0.011523379726351007,
+            "train": {
+              "cagr": 0.04592350262046874,
+              "sharpe": 0.5367270654502442,
+              "max_drawdown": -0.10934681746380304,
+              "volatility": 0.09145583067554187,
+              "total_return": 0.09747009653414107,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.01680626837809318,
+                "sharpe": -0.1097115615047058,
+                "max_drawdown": -0.08470499088221262,
+                "volatility": 0.10473024585056824,
+                "total_return": -0.006101814826207086,
+                "observations": 91
+              },
+              {
+                "cagr": 0.06463799614063759,
+                "sharpe": 0.5866648020520038,
+                "max_drawdown": -0.04507394429913303,
+                "volatility": 0.11866726083357665,
+                "total_return": 0.023130131422701705,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 284,
+            "active_validation_bars": 129,
+            "active_validation_by_fold": [
+              59,
+              70
+            ],
+            "training_entries": 3,
+            "validation_entries": 1,
+            "validation_entries_by_fold": [
+              0,
+              1
+            ],
+            "informative": false
+          }
+        ],
+        "method": "two_chronological_train_only_folds"
+      },
+      "oos_cost_sensitivity": {
+        "8": {
+          "cagr": 0.09110283991155299,
+          "sharpe": 0.9849956684466159,
+          "max_drawdown": -0.06634937187979251,
+          "volatility": 0.09290205203310507,
+          "total_return": 0.15960895951684217,
+          "observations": 428
+        },
+        "16": {
+          "cagr": 0.08649558883795372,
+          "sharpe": 0.9401014238174514,
+          "max_drawdown": -0.06709689039710243,
+          "volatility": 0.0928292036316582,
+          "total_return": 0.15130491149949354,
+          "observations": 428
+        },
+        "32": {
+          "cagr": 0.07732843100012854,
+          "sharpe": 0.8491165152071815,
+          "max_drawdown": -0.06859192743172249,
+          "volatility": 0.09279098971928514,
+          "total_return": 0.13485522028915953,
+          "observations": 428
+        }
+      },
+      "oos_one_extra_bar_latency": {
+        "cagr": 0.08149027435330614,
+        "sharpe": 0.9174613427787917,
+        "max_drawdown": -0.06815690213692405,
+        "volatility": 0.0897900250183949,
+        "total_return": 0.1423112314369046,
+        "observations": 428
+      }
+    },
+    {
+      "symbol": "QQQ",
+      "selected": {
+        "family": "variance_timing",
+        "fast": 10,
+        "slow": 126
+      },
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-16T04:00:00+00:00",
+      "bars": 951,
+      "training_prices": 523,
+      "training_last_close": "2025-02-03T05:00:00+00:00",
+      "first_oos_return_ends": "2025-02-04T05:00:00+00:00",
+      "train": {
+        "cagr": 0.06205561567617823,
+        "sharpe": 0.5852643024360892,
+        "max_drawdown": -0.13228289340647248,
+        "volatility": 0.11399410843879,
+        "total_return": 0.13282331990663288,
+        "observations": 522
+      },
+      "out_of_sample": {
+        "cagr": 0.00990433168067728,
+        "sharpe": 0.14172587385699165,
+        "max_drawdown": -0.14940803213969445,
+        "volatility": 0.12259166850099086,
+        "total_return": 0.016879765220203513,
+        "observations": 428
+      },
+      "baseline_oos": {
+        "cagr": 0.20328096391996708,
+        "sharpe": 0.9467018608841345,
+        "max_drawdown": -0.22842652223774063,
+        "volatility": 0.22112123548237758,
+        "total_return": 0.3692930748112859,
+        "observations": 428
+      },
+      "folds": [
+        {
+          "cagr": 0.22093823356800413,
+          "sharpe": 1.7100607467192703,
+          "max_drawdown": -0.08303124144366725,
+          "volatility": 0.12101394308769048,
+          "total_return": 0.11994122428269849,
+          "observations": 143
+        },
+        {
+          "cagr": -0.05904500765895648,
+          "sharpe": -0.45060553013314514,
+          "max_drawdown": -0.09711412288620591,
+          "volatility": 0.11928258659635886,
+          "total_return": -0.03394606981572956,
+          "observations": 143
+        },
+        {
+          "cagr": -0.10419380566468983,
+          "sharpe": -0.8002975745079939,
+          "max_drawdown": -0.07931076038896179,
+          "volatility": 0.12733097712443048,
+          "total_return": -0.06011871336694319,
+          "observations": 142
+        }
+      ],
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": 0.02538871571631363,
+        "cagr_p05": -0.12027708591682515,
+        "sharpe_mean": 0.2454824825189256,
+        "sharpe_p05": -0.9739560737258375,
+        "drawdown_p05": -0.2668164734992303
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": false,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "selection_informative": true,
+      "selection_status": "OPTIMIZED",
+      "holdout_active_bars": 227,
+      "holdout_entries": 8,
+      "activity_status": "ACTIVE",
+      "signal": 1,
+      "optimization": {
+        "score": 1.4222399937548849,
+        "selection_informative": true,
+        "selection_status": "OPTIMIZED",
+        "train": {
+          "cagr": 0.06205561567617823,
+          "sharpe": 0.5852643024360892,
+          "max_drawdown": -0.13228289340647248,
+          "volatility": 0.11399410843879,
+          "total_return": 0.13282331990663288,
+          "observations": 522
+        },
+        "training_prices": 523,
+        "validation_return_boundaries": [
+          339,
+          430,
+          522
+        ],
+        "trials": [
+          {
+            "name": "variance_timing · 10/126",
+            "family": "variance_timing",
+            "fast": 10,
+            "slow": 126,
+            "score": 1.4222399937548849,
+            "train": {
+              "cagr": 0.06205561567617823,
+              "sharpe": 0.5852643024360892,
+              "max_drawdown": -0.13228289340647248,
+              "volatility": 0.11399410843879,
+              "total_return": 0.13282331990663288,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.11468498491140555,
+                "sharpe": 1.0244545185392455,
+                "max_drawdown": -0.06512501335329235,
+                "volatility": 0.11211758530888377,
+                "total_return": 0.03998521620893691,
+                "observations": 91
+              },
+              {
+                "cagr": 0.29248054906694976,
+                "sharpe": 1.8200254689705242,
+                "max_drawdown": -0.04088385142793449,
+                "volatility": 0.14692992261261997,
+                "total_return": 0.09819284288780605,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 240,
+            "active_validation_bars": 101,
+            "active_validation_by_fold": [
+              43,
+              58
+            ],
+            "training_entries": 10,
+            "validation_entries": 5,
+            "validation_entries_by_fold": [
+              2,
+              3
+            ],
+            "informative": true
+          },
+          {
+            "name": "variance_timing · 20/126",
+            "family": "variance_timing",
+            "fast": 20,
+            "slow": 126,
+            "score": 1.3774991410244544,
+            "train": {
+              "cagr": 0.0695232523988254,
+              "sharpe": 0.620737566314614,
+              "max_drawdown": -0.12209589745242466,
+              "volatility": 0.11986221048037825,
+              "total_return": 0.14938487648824528,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.1586724644829276,
+                "sharpe": 1.5321585586871576,
+                "max_drawdown": -0.055106057292805266,
+                "volatility": 0.09935012593005421,
+                "total_return": 0.054622213085601556,
+                "observations": 91
+              },
+              {
+                "cagr": 0.20010516005451384,
+                "sharpe": 1.2228397233617512,
+                "max_drawdown": -0.06142812018060517,
+                "volatility": 0.15954060666502745,
+                "total_return": 0.06886125054770575,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 258,
+            "active_validation_bars": 107,
+            "active_validation_by_fold": [
+              36,
+              71
+            ],
+            "training_entries": 5,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              1,
+              1
+            ],
+            "informative": true
+          },
+          {
+            "name": "variance_timing · 40/126",
+            "family": "variance_timing",
+            "fast": 40,
+            "slow": 126,
+            "score": -0.24418496220565028,
+            "train": {
+              "cagr": 0.06326026017498565,
+              "sharpe": 0.5363965844407356,
+              "max_drawdown": -0.12032264665213455,
+              "volatility": 0.13016639775176422,
+              "total_return": 0.13548654335385257,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.07602232965698363,
+                "sharpe": -0.6432964955547006,
+                "max_drawdown": -0.08980891000536728,
+                "volatility": 0.11297108120951439,
+                "total_return": -0.02814834769195762,
+                "observations": 91
+              },
+              {
+                "cagr": 0.09773422039967561,
+                "sharpe": 0.6549265711434,
+                "max_drawdown": -0.061428120180605505,
+                "volatility": 0.1623834058903458,
+                "total_return": 0.03462910935421393,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 288,
+            "active_validation_bars": 102,
+            "active_validation_by_fold": [
+              38,
+              64
+            ],
+            "training_entries": 4,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              1,
+              1
+            ],
+            "informative": true
+          }
+        ],
+        "method": "two_chronological_train_only_folds"
+      },
+      "oos_cost_sensitivity": {
+        "8": {
+          "cagr": 0.00990433168067728,
+          "sharpe": 0.14172587385699165,
+          "max_drawdown": -0.14940803213969445,
+          "volatility": 0.12259166850099086,
+          "total_return": 0.016879765220203513,
+          "observations": 428
+        },
+        "16": {
+          "cagr": 0.0027763567435599157,
+          "sharpe": 0.0839942995168143,
+          "max_drawdown": -0.15754934582024693,
+          "volatility": 0.1227344098878782,
+          "total_return": 0.004719969954543712,
+          "observations": 428
+        },
+        "32": {
+          "cagr": -0.011345891616312609,
+          "sharpe": -0.031033441099639455,
+          "max_drawdown": -0.17361808558101,
+          "volatility": 0.12315264440326054,
+          "total_return": -0.019193570118590686,
+          "observations": 428
+        }
+      },
+      "oos_one_extra_bar_latency": {
+        "cagr": 0.050986697273258,
+        "sharpe": 0.46616289555858753,
+        "max_drawdown": -0.14257369127922448,
+        "volatility": 0.12289127549178153,
+        "total_return": 0.08813051863445898,
+        "observations": 428
+      }
+    },
+    {
+      "symbol": "IWM",
+      "selected": {
+        "family": "variance_timing",
+        "fast": 10,
+        "slow": 126
+      },
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-16T04:00:00+00:00",
+      "bars": 951,
+      "training_prices": 523,
+      "training_last_close": "2025-02-03T05:00:00+00:00",
+      "first_oos_return_ends": "2025-02-04T05:00:00+00:00",
+      "train": {
+        "cagr": 0.049783763718270535,
+        "sharpe": 0.43024390683103153,
+        "max_drawdown": -0.14297936587820914,
+        "volatility": 0.13359112823627053,
+        "total_return": 0.1058770245594225,
+        "observations": 522
+      },
+      "out_of_sample": {
+        "cagr": 0.019403053588040287,
+        "sharpe": 0.2028610470141853,
+        "max_drawdown": -0.13534925114116458,
+        "volatility": 0.15006410803576595,
+        "total_return": 0.0331772478611847,
+        "observations": 428
+      },
+      "baseline_oos": {
+        "cagr": 0.11768599622477227,
+        "sharpe": 0.6337360095451956,
+        "max_drawdown": -0.2379887722781857,
+        "volatility": 0.21035038581631282,
+        "total_return": 0.20800012207320173,
+        "observations": 428
+      },
+      "folds": [
+        {
+          "cagr": 0.2471874673525709,
+          "sharpe": 1.4142523918452876,
+          "max_drawdown": -0.09114346234309623,
+          "volatility": 0.16588630210664143,
+          "total_return": 0.13354157798663335,
+          "observations": 143
+        },
+        {
+          "cagr": -0.011039987647912586,
+          "sharpe": -0.002949581637824926,
+          "max_drawdown": -0.08047468285248505,
+          "volatility": 0.14657735216200057,
+          "total_return": -0.006279792114078142,
+          "observations": 143
+        },
+        {
+          "cagr": -0.14216601847450983,
+          "sharpe": -1.057698088625275,
+          "max_drawdown": -0.1262824579227081,
+          "volatility": 0.1362076891945493,
+          "total_return": -0.08278054548014291,
+          "observations": 142
+        }
+      ],
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": 0.0176169177428385,
+        "cagr_p05": -0.14115703620655384,
+        "sharpe_mean": 0.1530167286739145,
+        "sharpe_p05": -0.9725696431157111,
+        "drawdown_p05": -0.30589658677558285
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": false,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "selection_informative": true,
+      "selection_status": "OPTIMIZED",
+      "holdout_active_bars": 294,
+      "holdout_entries": 7,
+      "activity_status": "ACTIVE",
+      "signal": 1,
+      "optimization": {
+        "score": 0.7248014834239722,
+        "selection_informative": true,
+        "selection_status": "OPTIMIZED",
+        "train": {
+          "cagr": 0.049783763718270535,
+          "sharpe": 0.43024390683103153,
+          "max_drawdown": -0.14297936587820914,
+          "volatility": 0.13359112823627053,
+          "total_return": 0.1058770245594225,
+          "observations": 522
+        },
+        "training_prices": 523,
+        "validation_return_boundaries": [
+          339,
+          430,
+          522
+        ],
+        "trials": [
+          {
+            "name": "variance_timing · 10/126",
+            "family": "variance_timing",
+            "fast": 10,
+            "slow": 126,
+            "score": 0.7248014834239722,
+            "train": {
+              "cagr": 0.049783763718270535,
+              "sharpe": 0.43024390683103153,
+              "max_drawdown": -0.14297936587820914,
+              "volatility": 0.13359112823627053,
+              "total_return": 0.1058770245594225,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.16163180446911385,
+                "sharpe": 1.3529600178641388,
+                "max_drawdown": -0.05062565670073571,
+                "volatility": 0.11562477302499789,
+                "total_return": 0.05559410497219397,
+                "observations": 91
+              },
+              {
+                "cagr": 0.01735550722739676,
+                "sharpe": 0.18401730416525128,
+                "max_drawdown": -0.12184358879536139,
+                "volatility": 0.1822783274466025,
+                "total_return": 0.006301553900389223,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 267,
+            "active_validation_bars": 117,
+            "active_validation_by_fold": [
+              45,
+              72
+            ],
+            "training_entries": 7,
+            "validation_entries": 3,
+            "validation_entries_by_fold": [
+              1,
+              2
+            ],
+            "informative": true
+          },
+          {
+            "name": "variance_timing · 20/126",
+            "family": "variance_timing",
+            "fast": 20,
+            "slow": 126,
+            "score": 0.824332200269818,
+            "train": {
+              "cagr": 0.007051116575436778,
+              "sharpe": 0.11853235215249269,
+              "max_drawdown": -0.19024440666833398,
+              "volatility": 0.12585085255320022,
+              "total_return": 0.014661065614234525,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.1702961795090414,
+                "sharpe": 1.2449402870276425,
+                "max_drawdown": -0.05062565670073571,
+                "volatility": 0.1333642475744362,
+                "total_return": 0.058430552451289586,
+                "observations": 91
+              },
+              {
+                "cagr": 0.05763450215563193,
+                "sharpe": 0.4037241135119935,
+                "max_drawdown": -0.09279989956267887,
+                "volatility": 0.17691576668861658,
+                "total_return": 0.02066783559325769,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 229,
+            "active_validation_bars": 111,
+            "active_validation_by_fold": [
+              47,
+              64
+            ],
+            "training_entries": 5,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              0,
+              2
+            ],
+            "informative": false
+          },
+          {
+            "name": "variance_timing · 40/126",
+            "family": "variance_timing",
+            "fast": 40,
+            "slow": 126,
+            "score": 0.5634175545438467,
+            "train": {
+              "cagr": -0.025711770320505645,
+              "sharpe": -0.14912707113433682,
+              "max_drawdown": -0.18033272236890752,
+              "volatility": 0.12364475593112134,
+              "total_return": -0.05252693425689037,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.14989652240655515,
+                "sharpe": 0.9633845484380646,
+                "max_drawdown": -0.05062565670073571,
+                "volatility": 0.15775755099096808,
+                "total_return": 0.051730703075651085,
+                "observations": 91
+              },
+              {
+                "cagr": 0.01773824205397645,
+                "sharpe": 0.1860752563879036,
+                "max_drawdown": -0.10565617393456872,
+                "volatility": 0.18392829580491835,
+                "total_return": 0.006439747780657701,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 214,
+            "active_validation_bars": 127,
+            "active_validation_by_fold": [
+              57,
+              70
+            ],
+            "training_entries": 3,
+            "validation_entries": 1,
+            "validation_entries_by_fold": [
+              0,
+              1
+            ],
+            "informative": false
+          }
+        ],
+        "method": "two_chronological_train_only_folds"
+      },
+      "oos_cost_sensitivity": {
+        "8": {
+          "cagr": 0.019403053588040287,
+          "sharpe": 0.2028610470141853,
+          "max_drawdown": -0.13534925114116458,
+          "volatility": 0.15006410803576595,
+          "total_return": 0.0331772478611847,
+          "observations": 428
+        },
+        "16": {
+          "cagr": 0.01268181968769233,
+          "sharpe": 0.15877223534487986,
+          "max_drawdown": -0.13989158478920072,
+          "volatility": 0.1502011324600895,
+          "total_return": 0.0216342293376639,
+          "observations": 428
+        },
+        "32": {
+          "cagr": -0.0006439344889532794,
+          "sharpe": 0.07078771901571973,
+          "max_drawdown": -0.15240248951583835,
+          "volatility": 0.15057674768309448,
+          "total_return": -0.0010934205686335963,
+          "observations": 428
+        }
+      },
+      "oos_one_extra_bar_latency": {
+        "cagr": 0.0553554193737249,
+        "sharpe": 0.4390346739894382,
+        "max_drawdown": -0.11347471237995332,
+        "volatility": 0.14736334989456124,
+        "total_return": 0.09582379104943906,
+        "observations": 428
+      }
+    },
+    {
+      "symbol": "TLT",
+      "selected": {
+        "family": "variance_timing",
+        "fast": 20,
+        "slow": 126
+      },
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-16T04:00:00+00:00",
+      "bars": 951,
+      "training_prices": 523,
+      "training_last_close": "2025-02-03T05:00:00+00:00",
+      "first_oos_return_ends": "2025-02-04T05:00:00+00:00",
+      "train": {
+        "cagr": -0.04511256961182253,
+        "sharpe": -0.46070040908252036,
+        "max_drawdown": -0.16420268079603983,
+        "volatility": 0.09116853876742544,
+        "total_return": -0.09119153046666162,
+        "observations": 522
+      },
+      "out_of_sample": {
+        "cagr": 0.010820604301766457,
+        "sharpe": 0.16325000708500537,
+        "max_drawdown": -0.09198453315954247,
+        "volatility": 0.09156311807358791,
+        "total_return": 0.01844721946282135,
+        "observations": 428
+      },
+      "baseline_oos": {
+        "cagr": -0.05572097042045043,
+        "sharpe": -0.4612494622590416,
+        "max_drawdown": -0.170283215957036,
+        "volatility": 0.11095287756215629,
+        "total_return": -0.0927852349095688,
+        "observations": 428
+      },
+      "folds": [
+        {
+          "cagr": 0.07543996887373283,
+          "sharpe": 0.7002331122966373,
+          "max_drawdown": -0.07326882039368843,
+          "volatility": 0.11293962973450974,
+          "total_return": 0.04213480301803019,
+          "observations": 143
+        },
+        {
+          "cagr": 0.03950238041506915,
+          "sharpe": 0.4988622317524639,
+          "max_drawdown": -0.06016834102633706,
+          "volatility": 0.08482363545793804,
+          "total_return": 0.02222805710026976,
+          "observations": 143
+        },
+        {
+          "cagr": -0.0767155920959911,
+          "sharpe": -1.0660962489046764,
+          "max_drawdown": -0.06920613132006348,
+          "volatility": 0.07241441104802603,
+          "total_return": -0.04398032508685068,
+          "observations": 142
+        }
+      ],
+      "robustness": {
+        "simulations": 0,
+        "status": "INSUFFICIENT_HOLDOUT_TRADES",
+        "sharpe_p05": null,
+        "cagr_p05": null,
+        "drawdown_p05": null
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": true,
+        "active_validation": true,
+        "min_holdout_trades": false
+      },
+      "passed_research_gates": false,
+      "selection_informative": true,
+      "selection_status": "OPTIMIZED",
+      "holdout_active_bars": 293,
+      "holdout_entries": 3,
+      "activity_status": "TOO_FEW_TRADES",
+      "signal": 0,
+      "optimization": {
+        "score": 0.07292438452111005,
+        "selection_informative": true,
+        "selection_status": "OPTIMIZED",
+        "train": {
+          "cagr": -0.04511256961182253,
+          "sharpe": -0.46070040908252036,
+          "max_drawdown": -0.16420268079603983,
+          "volatility": 0.09116853876742544,
+          "total_return": -0.09119153046666162,
+          "observations": 522
+        },
+        "training_prices": 523,
+        "validation_return_boundaries": [
+          339,
+          430,
+          522
+        ],
+        "trials": [
+          {
+            "name": "variance_timing · 10/126",
+            "family": "variance_timing",
+            "fast": 10,
+            "slow": 126,
+            "score": -0.7292978036898572,
+            "train": {
+              "cagr": -0.09181655488300144,
+              "sharpe": -0.8559222733520828,
+              "max_drawdown": -0.2197941169952241,
+              "volatility": 0.10594545759364066,
+              "total_return": -0.18085730847286507,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.18715540906686745,
+                "sharpe": 1.7027114758354045,
+                "max_drawdown": -0.04211039130063643,
+                "volatility": 0.10391527088405032,
+                "total_return": 0.06391152485547735,
+                "observations": 91
+              },
+              {
+                "cagr": -0.274664518263499,
+                "sharpe": -2.5029872156049473,
+                "max_drawdown": -0.13957996690254293,
+                "volatility": 0.12511600430890543,
+                "total_return": -0.1106235234809938,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 270,
+            "active_validation_bars": 132,
+            "active_validation_by_fold": [
+              52,
+              80
+            ],
+            "training_entries": 9,
+            "validation_entries": 4,
+            "validation_entries_by_fold": [
+              2,
+              2
+            ],
+            "informative": true
+          },
+          {
+            "name": "variance_timing · 20/126",
+            "family": "variance_timing",
+            "fast": 20,
+            "slow": 126,
+            "score": 0.07292438452111005,
+            "train": {
+              "cagr": -0.04511256961182253,
+              "sharpe": -0.46070040908252036,
+              "max_drawdown": -0.16420268079603983,
+              "volatility": 0.09116853876742544,
+              "total_return": -0.09119153046666162,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.26365685654891124,
+                "sharpe": 2.4085802654614477,
+                "max_drawdown": -0.034026157269224644,
+                "volatility": 0.09921391778988754,
+                "total_return": 0.08817668911782905,
+                "observations": 91
+              },
+              {
+                "cagr": -0.1602862223352588,
+                "sharpe": -1.7627314964192276,
+                "max_drawdown": -0.0916180572349854,
+                "volatility": 0.09644766561852185,
+                "total_return": -0.06178602958324564,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 209,
+            "active_validation_bars": 88,
+            "active_validation_by_fold": [
+              41,
+              47
+            ],
+            "training_entries": 5,
+            "validation_entries": 3,
+            "validation_entries_by_fold": [
+              2,
+              1
+            ],
+            "informative": true
+          },
+          {
+            "name": "variance_timing · 40/126",
+            "family": "variance_timing",
+            "fast": 40,
+            "slow": 126,
+            "score": -0.3082864384953974,
+            "train": {
+              "cagr": -0.07980494852830888,
+              "sharpe": -0.8061420740214866,
+              "max_drawdown": -0.22069186096982896,
+              "volatility": 0.0972748354876218,
+              "total_return": -0.15825648482447818,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.09022206126664645,
+                "sharpe": 0.902680028318871,
+                "max_drawdown": -0.049759653478421706,
+                "volatility": 0.10135329903140233,
+                "total_return": 0.031684892642269924,
+                "observations": 91
+              },
+              {
+                "cagr": -0.11093478187135963,
+                "sharpe": -1.0192529053096657,
+                "max_drawdown": -0.08762310894507053,
+                "volatility": 0.10950698097142579,
+                "total_return": -0.04201939078488859,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 230,
+            "active_validation_bars": 95,
+            "active_validation_by_fold": [
+              42,
+              53
+            ],
+            "training_entries": 4,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              0,
+              2
+            ],
+            "informative": false
+          }
+        ],
+        "method": "two_chronological_train_only_folds"
+      },
+      "oos_cost_sensitivity": {
+        "8": {
+          "cagr": 0.010820604301766457,
+          "sharpe": 0.16325000708500537,
+          "max_drawdown": -0.09198453315954247,
+          "volatility": 0.09156311807358791,
+          "total_return": 0.01844721946282135,
+          "observations": 428
+        },
+        "16": {
+          "cagr": 0.007480370660160274,
+          "sharpe": 0.12704495955829748,
+          "max_drawdown": -0.09344139330035384,
+          "volatility": 0.09170362565395658,
+          "total_return": 0.012737918897066214,
+          "observations": 428
+        },
+        "32": {
+          "cagr": 0.0008249880894339867,
+          "sharpe": 0.05491645495587823,
+          "max_drawdown": -0.09635160460999614,
+          "volatility": 0.0920687778053758,
+          "total_return": 0.0014015738783128562,
+          "observations": 428
+        }
+      },
+      "oos_one_extra_bar_latency": {
+        "cagr": 0.024810999965869218,
+        "sharpe": 0.31328585673839565,
+        "max_drawdown": -0.08280918887984956,
+        "volatility": 0.09160434365812521,
+        "total_return": 0.04250351575900879,
+        "observations": 428
+      }
+    },
+    {
+      "symbol": "GLD",
+      "selected": {
+        "family": "variance_timing",
+        "fast": 20,
+        "slow": 126
+      },
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-16T04:00:00+00:00",
+      "bars": 951,
+      "training_prices": 523,
+      "training_last_close": "2025-02-03T05:00:00+00:00",
+      "first_oos_return_ends": "2025-02-04T05:00:00+00:00",
+      "train": {
+        "cagr": 0.14074737958809402,
+        "sharpe": 1.687841706156949,
+        "max_drawdown": -0.0808427241548263,
+        "volatility": 0.07992433710519899,
+        "total_return": 0.31360236749028103,
+        "observations": 522
+      },
+      "out_of_sample": {
+        "cagr": 0.10325790916995858,
+        "sharpe": 0.6722244472697507,
+        "max_drawdown": -0.25505498863314713,
+        "volatility": 0.1669624790567819,
+        "total_return": 0.1816347186850078,
+        "observations": 428
+      },
+      "baseline_oos": {
+        "cagr": 0.25409476139671594,
+        "sharpe": 1.01743598069906,
+        "max_drawdown": -0.26411896773028243,
+        "volatility": 0.25469426889954716,
+        "total_return": 0.46894495292137983,
+        "observations": 428
+      },
+      "folds": [
+        {
+          "cagr": 0.14685246754464854,
+          "sharpe": 1.2753541863746927,
+          "max_drawdown": -0.06833575297904892,
+          "volatility": 0.11238978575536432,
+          "total_return": 0.08085683964314105,
+          "observations": 143
+        },
+        {
+          "cagr": 0.3833221690188944,
+          "sharpe": 2.1657104836900327,
+          "max_drawdown": -0.13772414006113587,
+          "volatility": 0.15550593016663894,
+          "total_return": 0.20217696325083723,
+          "observations": 143
+        },
+        {
+          "cagr": -0.15513006002792784,
+          "sharpe": -0.6707001917871053,
+          "max_drawdown": -0.16156931662825536,
+          "volatility": 0.2165038055750942,
+          "total_return": -0.09061734548959632,
+          "observations": 142
+        }
+      ],
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": 0.08393498304957994,
+        "cagr_p05": -0.14430205713164976,
+        "sharpe_mean": 0.539130870912305,
+        "sharpe_p05": -0.8087480334839543,
+        "drawdown_p05": -0.3525016605792289
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": false,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "selection_informative": true,
+      "selection_status": "OPTIMIZED",
+      "holdout_active_bars": 252,
+      "holdout_entries": 5,
+      "activity_status": "ACTIVE",
+      "signal": 1,
+      "optimization": {
+        "score": 2.0380494848928516,
+        "selection_informative": true,
+        "selection_status": "OPTIMIZED",
+        "train": {
+          "cagr": 0.14074737958809402,
+          "sharpe": 1.687841706156949,
+          "max_drawdown": -0.0808427241548263,
+          "volatility": 0.07992433710519899,
+          "total_return": 0.31360236749028103,
+          "observations": 522
+        },
+        "training_prices": 523,
+        "validation_return_boundaries": [
+          339,
+          430,
+          522
+        ],
+        "trials": [
+          {
+            "name": "variance_timing · 10/126",
+            "family": "variance_timing",
+            "fast": 10,
+            "slow": 126,
+            "score": 1.8019171063099004,
+            "train": {
+              "cagr": 0.09842296762293201,
+              "sharpe": 1.262518754934741,
+              "max_drawdown": -0.10374622381495224,
+              "volatility": 0.07669451365966044,
+              "total_return": 0.2146504773681226,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.09457915768207292,
+                "sharpe": 1.8126660815817315,
+                "max_drawdown": -0.013177742395038994,
+                "volatility": 0.05055629697084431,
+                "total_return": 0.03317191169216249,
+                "observations": 91
+              },
+              {
+                "cagr": 0.2263611957693754,
+                "sharpe": 1.7911681310380696,
+                "max_drawdown": -0.08261541499123093,
+                "volatility": 0.11781452722800033,
+                "total_return": 0.07733991180346012,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 217,
+            "active_validation_bars": 77,
+            "active_validation_by_fold": [
+              13,
+              64
+            ],
+            "training_entries": 7,
+            "validation_entries": 3,
+            "validation_entries_by_fold": [
+              1,
+              2
+            ],
+            "informative": true
+          },
+          {
+            "name": "variance_timing · 20/126",
+            "family": "variance_timing",
+            "fast": 20,
+            "slow": 126,
+            "score": 2.0380494848928516,
+            "train": {
+              "cagr": 0.14074737958809402,
+              "sharpe": 1.687841706156949,
+              "max_drawdown": -0.0808427241548263,
+              "volatility": 0.07992433710519899,
+              "total_return": 0.31360236749028103,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.10602579859524153,
+                "sharpe": 2.0658315510220895,
+                "max_drawdown": -0.013177742395038883,
+                "volatility": 0.04937010826144767,
+                "total_return": 0.037060566092123715,
+                "observations": 91
+              },
+              {
+                "cagr": 0.2593388909665293,
+                "sharpe": 2.010267418763614,
+                "max_drawdown": -0.06434011265938722,
+                "volatility": 0.11820825789671133,
+                "total_return": 0.08782742235698504,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 204,
+            "active_validation_bars": 73,
+            "active_validation_by_fold": [
+              11,
+              62
+            ],
+            "training_entries": 4,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              1,
+              1
+            ],
+            "informative": true
+          },
+          {
+            "name": "variance_timing · 40/126",
+            "family": "variance_timing",
+            "fast": 40,
+            "slow": 126,
+            "score": 1.3644130696311845,
+            "train": {
+              "cagr": 0.12308937325367597,
+              "sharpe": 1.4828992341475336,
+              "max_drawdown": -0.08116820070682351,
+              "volatility": 0.08047657006419352,
+              "total_return": 0.27183173853496334,
+              "observations": 522
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.08234211497268218,
+                "sharpe": 1.8111888099721727,
+                "max_drawdown": -0.013177742395039105,
+                "volatility": 0.04422463975380482,
+                "total_return": 0.028985899590207254,
+                "observations": 91
+              },
+              {
+                "cagr": 0.11281195265645638,
+                "sharpe": 0.9176373292901964,
+                "max_drawdown": -0.08116820070682362,
+                "volatility": 0.12497642536566707,
+                "total_return": 0.03979478420506721,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 172,
+            "active_validation_bars": 58,
+            "active_validation_by_fold": [
+              6,
+              52
+            ],
+            "training_entries": 4,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              1,
+              1
+            ],
+            "informative": true
+          }
+        ],
+        "method": "two_chronological_train_only_folds"
+      },
+      "oos_cost_sensitivity": {
+        "8": {
+          "cagr": 0.10325790916995858,
+          "sharpe": 0.6722244472697507,
+          "max_drawdown": -0.25505498863314713,
+          "volatility": 0.1669624790567819,
+          "total_return": 0.1816347186850078,
+          "observations": 428
+        },
+        "16": {
+          "cagr": 0.09803973769676921,
+          "sharpe": 0.643271745497574,
+          "max_drawdown": -0.2574616041107123,
+          "volatility": 0.16715483087435917,
+          "total_return": 0.1721581847698832,
+          "observations": 428
+        },
+        "32": {
+          "cagr": 0.08766484563396104,
+          "sharpe": 0.5853373751053823,
+          "max_drawdown": -0.2622573380937927,
+          "volatility": 0.16760491171364997,
+          "total_return": 0.15341004035029537,
+          "observations": 428
+        }
+      },
+      "oos_one_extra_bar_latency": {
+        "cagr": 0.14270732277482545,
+        "sharpe": 0.8882436377427497,
+        "max_drawdown": -0.22095373726500356,
+        "volatility": 0.16568512549960943,
+        "total_return": 0.2542888379557229,
+        "observations": 428
+      }
+    }
+  ]
+}

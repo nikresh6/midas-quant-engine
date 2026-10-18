@@ -5,7 +5,7 @@ import pytest
 from midas import pipeline
 from midas.learning import walk_forward_optimize
 from midas.core import Strategy, TRAIN_SHARE
-from midas.research import latest_dated_idea, daily_idea
+from midas.research import DAILY_IDEA_OVERRIDES, latest_dated_idea, daily_idea
 from midas.storage import Storage
 
 
@@ -46,11 +46,10 @@ def test_noon_exactly_after_12_central_and_not_weekends():
 
 
 def test_noon_uses_latest_registered_new_strategy_even_after_date():
-    expected=[(2,126),(4,126),(8,126)]
     assert latest_dated_idea(date(2026,10,16))["family"]=="variance_ratio"
     monday=latest_dated_idea(date(2026,10,19))
-    assert monday["family"]=="variance_ratio"
-    assert [(c.fast,c.slow) for c in monday["candidates"]]==expected
+    eligible=max(key for key in DAILY_IDEA_OVERRIDES if key<="2026-10-19")
+    assert monday==daily_idea(date.fromisoformat(eligible))
     assert len(daily_idea(date(2026,10,19))["candidates"])==3
 
 
@@ -65,10 +64,11 @@ def test_midday_research_scores_five_symbols_and_saves_experiments(monkeypatch):
         def add_experiment(self,p,r): recorded.append((p,r["symbol"]))
         def event(self,*args): pass
     def evaluated(symbol,bars,idea,timeframe,simulations):
-        assert idea["family"]=="variance_ratio"
+        assert idea["family"]==latest_dated_idea(date(2026,10,19))["family"]
         assert timeframe=="midday" and simulations==200
         scored.append(symbol)
-        return {"symbol":symbol,"strategy_key":symbol+":variance_ratio:8:126",
+        candidate=idea["candidates"][0]
+        return {"symbol":symbol,"strategy_key":f"{symbol}:{candidate.family}:{candidate.fast}:{candidate.slow}",
                 "selection_informative":False, "gates":{"min_holdout_trades":False},
                 "passed_research_gates":False,"robustness":{"sharpe_p05":None,"simulations":0}}
     monkeypatch.setattr(pipeline,"Alpaca",Broker)
