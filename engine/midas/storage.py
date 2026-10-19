@@ -298,7 +298,8 @@ class Storage:
                 if len(closes) < strategy.slow+80:
                     continue
                 key = f'{symbol}:{strategy.family}:{strategy.fast}:{strategy.slow}'
-                next_signal = float(signal(strategy, closes)[-1])
+                options = {'timestamps':[b['t'] for b in bars]} if strategy.family == 'month_open' else {}
+                next_signal = float(signal(strategy, closes, **options)[-1])
                 vals = (key,symbol,latest_bar,last_price,next_signal,_utc_naive().isoformat())
                 if self.host:
                     cur.execute('INSERT IGNORE INTO strategy_shadows '+
