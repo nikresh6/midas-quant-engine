@@ -1,5 +1,6 @@
 import {NextResponse} from 'next/server';
 export const dynamic='force-dynamic';
+export const maxDuration=60;
 export async function GET(){
   const url=process.env.MIDAS_API_URL;
   const token=process.env.MIDAS_API_TOKEN;
@@ -8,7 +9,7 @@ export async function GET(){
   try {
     const base=new URL(url);
     if(base.protocol!=='https:') throw new Error('Engine URL must use HTTPS');
-    const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),9000);
+    const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),55000);
     try {
       const response=await fetch(new URL('/v1/overview',base),{headers:{'x-midas-token':token},cache:'no-store',signal:controller.signal});
       if(!response.ok) throw new Error(`Engine returned HTTP ${response.status}`);
@@ -17,3 +18,4 @@ export async function GET(){
     } finally {clearTimeout(timer)}
   } catch(e){return NextResponse.json({connected:false,state:'offline',mode:'UNKNOWN',account:null,positions:[],research:[],errors:[e.message]},{status:503,headers:{'Cache-Control':'no-store'}})}
 }
+

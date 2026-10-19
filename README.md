@@ -16,7 +16,7 @@ Daily observation jobs maintain a separate, strictly forward-only shadow ledger 
 
 ## Activity-gated strategy discovery (v0.4)
 
-Hourly and after-close research compare up to 12 predeclared variants from the newest reviewed strategy, the daily rotating family, and independent trend/mean-reversion controls. Noon remains a dedicated test of the newest reviewed strategy. The comparison pool is chosen **before** reading returns. Every parameter is scored only within the earliest 55% training prefix using two chronological training validation folds, with no holdout selection leakage.
+Hourly research compares up to 12 predeclared variants from the newest reviewed strategy, the daily rotating family, and independent trend/mean-reversion controls. Noon remains a dedicated test of the newest reviewed strategy. The comparison pool is chosen **before** reading returns. Every parameter is scored only within the earliest 55% training prefix using two chronological training validation folds, with no holdout selection leakage.
 
 At least **three distinct entries** in training, including **one entry in each validation fold**, and at least ten active validation bars are required to label a parameter selection informative. A holdout needs **five new entries** and **20 active bars** to enable bootstrap stress tests. Sparse/no-trade strategies receive `INSUFFICIENT_HOLDOUT_TRADES`, zero bootstrap simulations, null bootstrap quantiles, and fail the research gate. At the daily final, 10,000 scenarios run only if any candidate meets the holdout activity criteria. These are research screening criteria, not proof of an edge or permission to paper trade. Old historical records are never overwritten, and 60 genuine forward sessions are still mandatory for eventual paper consideration.
 
@@ -26,4 +26,11 @@ Automatic paper trading defaults OFF and requires BOTH Render environment variab
 ## Important limitations
 There is NO guaranteed always-on 24/7 process or future alpha guarantee on Render Free; it can sleep or restart. There is no genuine reinforcement-learning network, novel daily LLM deployed in the engine, 12-fold purged walk-forward research, international exchange order routing, politician/insider filing feed, or interactive LLM chat yet. The ChatGPT 5:30 AM coding automation may create a reviewed strategy if tools allow, but cannot guarantee a successful daily GitHub edit. A connection indicator alone does not prove the research worker is executing.
 
-See docs/SCHEDULER.md to enable and verify runs, docs/DEPLOYMENT.md for credentials and local tests. No Oracle, Google Cloud, GitHub Actions or paid service is required.
+See docs/SCHEDULER.md to enable and verify runs, docs/DEPLOYMENT.md for credentials and local tests. No Oracle, Google Cloud or paid service is required. GitHub Actions runs regression tests, not the research scheduler.
+
+
+## v0.5 strategy visibility and scheduler recovery
+
+Strategies lists every registered ETF/parameter variant, including newly recorded signals with zero graded outcomes. Each variant has its own training folds and holdout diagnostics. Daily research audits the complete declared registry, while hourly search stays bounded at 12 variants and noon remains the dated hypothesis. Candidate selection is still locked on training folds before any holdout diagnostics are computed. The inspected leaderboard does not choose paper allocations.
+
+Operational readiness now includes the persisted last scheduler tick, latest completed job, failed/stalled periods, and a stale heartbeat warning. The public health endpoint contains operational metadata only. A missed previous daily job can catch up on the next weekday tick without creating backdated forward signals. Failed jobs retry after five minutes, within the existing three-attempt cap. The dashboard proxy tolerates a longer Render cold start and prevents overlapping polls.

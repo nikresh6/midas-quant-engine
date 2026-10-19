@@ -109,7 +109,8 @@ def test_cron_tick_deduplicates_noon_job(monkeypatch):
             claimed.add(key)
             return True
         def complete_job(self,key,status,result): pass
-    def research(period,now):
+        def set_state(self,key,value): pass
+    def research(period,now,**kwargs):
         calls.append(period)
         return {"period":period,"scored":5}
     monkeypatch.setattr(pipeline,"Storage",Store)
@@ -123,3 +124,4 @@ def test_cron_tick_deduplicates_noon_job(monkeypatch):
     assert calls.count("midday")==1
     assert any(j["job"]=="research:midday:20261016" and j["status"]=="already_running_or_complete"
                for j in second["jobs"])
+

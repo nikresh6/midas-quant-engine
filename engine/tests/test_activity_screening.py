@@ -43,7 +43,7 @@ def test_daily_finalist_does_not_waste_10k_sims_when_none_has_trade_evidence(mon
     class Broker:
         def daily_bars(self,symbols,days): return {s:[] for s in symbols}
     class Store:
-        def observe_shadow(self,*args): return {"recorded":0,"resolved":0}
+        def observe_shadow(self,*args,**kwargs): return {"recorded":0,"resolved":0}
         def add_research(self,*args): pass
         def add_experiment(self,*args): pass
         def shadow_leaders(self,min_observations,limit): return []
@@ -64,3 +64,4 @@ def test_daily_finalist_does_not_waste_10k_sims_when_none_has_trade_evidence(mon
     assert all(x[2]==200 and x[3]=="diversified" for x in trials)
     assert result["final_stress_simulations"]==0
     assert result["research_qualified"]==0
+
