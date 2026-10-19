@@ -193,7 +193,7 @@ def test_daily_fallback_ignores_legacy_morning_key_and_is_research_only(tmp_path
     api._scheduled_daily_research()
     api._scheduled_daily_research()
     assert calls == [('daily',False)]
-    assert store.recent_jobs()[0]['key'] == key+':close'
+    assert store.recent_jobs()[0]['key'] == key+':verification'
     assert store.recent_jobs()[0]['status'] == 'completed'
     from fastapi.testclient import TestClient
     monkeypatch.setenv('MIDAS_API_TOKEN','isolated-unit-test-token')
@@ -201,3 +201,22 @@ def test_daily_fallback_ignores_legacy_morning_key_and_is_research_only(tmp_path
     assert client.post('/v1/jobs/daily-research').status_code == 401
     assert client.post('/v1/jobs/daily-research',headers={'X-Midas-Token':'isolated-unit-test-token'}).status_code == 202
     assert len(calls) == 1
+
+
+def test_morning_verification_cannot_consume_after_close_lease(tmp_path, monkeypatch):
+    store=setup_store(tmp_path,monkeypatch)
+    from midas import api
+    from datetime import datetime as RealDateTime
+    current=[RealDateTime(2026,10,19,15,tzinfo=timezone.utc)]
+    class FrozenDateTime(RealDateTime):
+        @classmethod
+        def now(cls,tz=None): return current[0]
+    monkeypatch.setattr(api,'datetime',FrozenDateTime)
+    calls=[]
+    monkeypatch.setattr(api,'run_research',lambda period,now,record_forward: calls.append(record_forward) or {'scored':5})
+    api._scheduled_daily_research()
+    current[0]=RealDateTime(2026,10,19,22,tzinfo=timezone.utc)
+    api._scheduled_daily_research()
+    api._scheduled_daily_research()
+    assert calls == [False,True]
+    assert {j['key'] for j in store.recent_jobs()} == {'research:daily:20261019:verification','research:daily:20261019:close'}

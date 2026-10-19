@@ -132,14 +132,16 @@ def _scheduled_daily_research():
     """Research-only fallback. It never invokes the paper order controller."""
     from .pipeline import schedule
     now = datetime.now(timezone.utc)
-    key = 'research:daily:' + now.astimezone(CT).strftime('%Y%m%d') + ':close'
+    after_close = schedule(now)['daily']
+    suffix = ':close' if after_close else ':verification'
+    key = 'research:daily:' + now.astimezone(CT).strftime('%Y%m%d') + suffix
     store = Storage()
     if not store.claim_job(key):
         return
     try:
         # A manual verification outside after-close hours can score history,
         # but must not manufacture a forward signal at an earlier close.
-        result = run_research('daily', now, record_forward=schedule(now)['daily'])
+        result = run_research('daily', now, record_forward=after_close)
         store.complete_job(key, 'completed', result)
     except Exception as exc:
         store.complete_job(key, 'failed', {'error':str(exc)[:200]})
