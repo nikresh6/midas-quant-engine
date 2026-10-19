@@ -20,3 +20,9 @@ test('newer training comparison cannot inherit an older holdout report',()=>{
  const rows=strategyRows({experiments:[{symbol:'SPY',period:'daily',asof:'2026-10-19',selected:'SPY:trend:10:60',trials:[{family:'trend',fast:10,slow:60,score:1}]}],research:[{strategy_key:'SPY:trend:10:60',period:'daily',asof:'2026-10-16',out_of_sample:{total_return:.1}}]});
  assert.equal(rows[0].evaluations.daily.out_of_sample,undefined);
 });
+test('public health never forwards job payloads or private strategy details',async()=>{
+ const {jobHealth}=await import('../lib/job-health.mjs');
+ const result=jobHealth([{key:'research:daily:20261016',status:'completed',started_at:'2026-10-16 21:00:00',result:{account:{cash:100000},error:'private',strategy_key:'private'}}]);
+ assert.deepEqual(result,{recorded:true,last_completed_at:'2026-10-16 21:00:00',latest_periods:{daily:{status:'completed',started_at:'2026-10-16 21:00:00'}}});
+ assert.equal(JSON.stringify(result).includes('private'),false);
+});
