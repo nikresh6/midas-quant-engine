@@ -28,7 +28,7 @@ def entry_indices(held):
 
 
 
-def walk_forward_optimize(candidates, prices):
+def walk_forward_optimize(candidates, prices, timestamps=None):
     """Select parameters on two NON-overlapping validation folds within train.
 
     The first 65% of the training window precedes the validation folds.
@@ -44,6 +44,8 @@ def walk_forward_optimize(candidates, prices):
 
     training_prices = int(len(p) * TRAIN_SHARE)
     training = p[:training_prices].copy()
+    if any(c.family == 'month_open' for c in candidates) and (timestamps is None or len(timestamps) != len(p)):
+        raise ValueError('Month-open selection requires aligned daily timestamps')
     count = training_prices - 1
     a, b = int(count * .65), int(count * .825)
     if min(b - a, count - b) < 30:
@@ -51,10 +53,11 @@ def walk_forward_optimize(candidates, prices):
 
     trials = []
     for candidate in candidates:
-        net = backtest(candidate, training)
+        options = {'timestamps':timestamps[:training_prices]} if candidate.family == 'month_open' else {}
+        net = backtest(candidate, training, **options)
         folds = [metrics(net[a:b]), metrics(net[b:count])]
         whole = metrics(net)
-        held = signal(candidate, training)[:-1]
+        held = signal(candidate, training, **options)[:-1]
         active_by_fold = [int(np.count_nonzero(held[a:b])),
                           int(np.count_nonzero(held[b:count]))]
         active_total = int(np.count_nonzero(held))

@@ -19,22 +19,29 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
     prices = np.asarray([float(b["c"]) for b in bars])
     if len(prices) < 400 or not np.isfinite(prices).all() or (prices <= 0).any():
         raise ValueError(symbol + ": insufficient valid completed bars")
-    optimization = walk_forward_optimize(idea["candidates"], prices)
+    candidates = [c for c in idea["candidates"] if timeframe != "hourly" or c.family != "month_open"]
+    if not candidates:
+        raise ValueError('Month-open is daily-only; no hourly candidates remain')
+    dates = [b["t"] for b in bars]
+    options = {'timestamps':dates} if any(c.family == 'month_open' for c in candidates) else {}
+    optimization = walk_forward_optimize(candidates, prices, **options)
     chosen, score, train = optimization["selected"], optimization["score"], optimization["train"]
-    returns = backtest(chosen, prices)
+    def calendar_options(candidate):
+        return {'timestamps':dates} if candidate.family == 'month_open' else {}
+    returns = backtest(chosen, prices, **calendar_options(chosen))
     lower = int(len(prices) * TRAIN_SHARE) - 1
     folds = [metrics(x) for x in np.array_split(returns[lower:], 3)]
     oos = metrics(returns[lower:])
     # All variants receive their OWN holdout diagnostics only AFTER the
     # training winner is locked. These fields never enter optimization.
-    for candidate, trial in zip(idea["candidates"], optimization["trials"]):
-        diagnostic_returns = backtest(candidate, prices)
-        diagnostic_held = signal(candidate, prices)[:-1]
+    for candidate, trial in zip(candidates, optimization["trials"]):
+        diagnostic_returns = backtest(candidate, prices, **calendar_options(candidate))
+        diagnostic_held = signal(candidate, prices, **calendar_options(candidate))[:-1]
         trial["out_of_sample"] = metrics(diagnostic_returns[lower:])
         trial["holdout_entries"] = int(np.count_nonzero(entry_indices(diagnostic_held) >= lower))
         trial["holdout_active_bars"] = int(np.count_nonzero(diagnostic_held[lower:]))
         trial["holdout_reporting_only"] = True
-    held = signal(chosen, prices)[:-1]
+    held = signal(chosen, prices, **calendar_options(chosen))[:-1]
     holdout_active_bars = int(np.count_nonzero(held[lower:]))
     holdout_entries = int(np.count_nonzero(entry_indices(held) >= lower))
     sufficient_oos = (holdout_entries >= MIN_HOLDOUT_ENTRIES and
@@ -69,7 +76,7 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
             "train": train, "out_of_sample": oos, "folds": folds,
             "baseline_oos": baseline, "robustness": stress, "gates": gates,
             "passed_research_gates": all(gates.values()),
-            "signal": float(signal(chosen, prices)[-1]),
+            "signal": float(signal(chosen, prices, **calendar_options(chosen))[-1]),
             "notes": "Selection on training data only. Three chronological holdout folds. Sparse-trade tests skip bootstrap and cannot qualify. Simulations are not independent backtests."}
 
 def run_research(period, now=None, record_forward=True):
@@ -83,6 +90,8 @@ def run_research(period, now=None, record_forward=True):
         # A complete, predeclared registry audit provides stats for every
         # variant. The historical holdout remains reporting-only.
         idea = {**idea, "candidates": all_candidates()}
+    if period == "hourly":
+        idea = {**idea, "candidates":[c for c in idea["candidates"] if c.family != "month_open"]}
     data = broker.hourly_bars(SYMBOLS, 210) if period == "hourly" else broker.daily_bars(SYMBOLS, 900)
     valid, errors = [], []
     shadow_activity = []

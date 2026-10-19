@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from math import sqrt
+from zoneinfo import ZoneInfo
 import numpy as np
 
 TRADING_DAYS = 252
@@ -28,6 +29,11 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'month_open' and (
+                not isinstance(self.fast, (int, np.integer)) or isinstance(self.fast, bool) or
+                not isinstance(self.slow, (int, np.integer)) or isinstance(self.slow, bool) or
+                self.slow != 7):
+            raise ValueError('Month-open needs integer holding bars and the fixed seven-day guard')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -76,7 +82,7 @@ def variance_ratio_statistic(prices, q):
     return ratio, float(z), drift
 
 
-def signal(strategy: Strategy, prices):
+def signal(strategy: Strategy, prices, timestamps=None):
     """Long-only signal, with current-close information traded at the next bar.
 
     Produces one position per observed close. Positions are then shifted once
@@ -86,6 +92,8 @@ def signal(strategy: Strategy, prices):
     p = np.asarray(prices, dtype=float)
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
+    if strategy.family == 'month_open':
+        return month_open_signal(p, timestamps, strategy.fast, strategy.slow)
     pos = np.zeros(len(p), dtype=float)
     for t in range(strategy.slow - 1, len(p)):
         fast_mean = float(np.mean(p[t - strategy.fast + 1 : t + 1]))
@@ -115,11 +123,12 @@ def signal(strategy: Strategy, prices):
     return pos
 
 
-def backtest(strategy: Strategy, prices, cost_bps=8.0):
+def backtest(strategy: Strategy, prices, cost_bps=8.0, timestamps=None):
     p = np.asarray(prices, dtype=float)
     if len(p) < strategy.slow + 80:
         raise ValueError('Insufficient historical data for meaningful test')
-    positions = signal(strategy, p)
+    positions = (signal(strategy, p, timestamps=timestamps) if strategy.family == 'month_open'
+                 else signal(strategy, p))
     daily = to_returns(p)
     held = positions[:-1]
     costs = np.abs(np.diff(np.r_[0.0, held])) * cost_bps / 10000
@@ -147,7 +156,7 @@ def metrics(returns):
             'observations': len(r)}
 
 
-def training_result(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bps=8):
+def training_result(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bps=8, timestamps=None):
     """Score a candidate using only the initial training prefix."""
     arr = np.asarray(prices, dtype=float)
     boundary = int(len(arr) * train_share)
@@ -155,10 +164,15 @@ def training_result(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bp
         raise ValueError('Training may use at most the first 55% of prices')
     if boundary < strategy.slow + 80 or len(arr) - boundary < 90:
         raise ValueError('Insufficient train or holdout history')
-    return metrics(backtest(strategy, arr[:boundary], cost_bps))
+    options = {}
+    if strategy.family == 'month_open':
+        if timestamps is None or len(timestamps) != len(arr):
+            raise ValueError('Month-open needs one real daily timestamp per price')
+        options['timestamps'] = timestamps[:boundary]
+    return metrics(backtest(strategy, arr[:boundary], cost_bps, **options))
 
 
-def split_backtest(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bps=8):
+def split_backtest(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bps=8, timestamps=None):
     """Walk-forward research starter: train parameters on first period, holdout unseen.
 
     Train result is used for shortlisting only. Never optimize parameters on
@@ -171,7 +185,8 @@ def split_backtest(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bps
         raise ValueError('Training may use at most the first 55% of prices')
     if boundary < strategy.slow + 80 or len(arr) - boundary < 90:
         raise ValueError('Insufficient train or holdout history')
-    r = backtest(strategy, arr, cost_bps)
+    options = {'timestamps':timestamps} if strategy.family == 'month_open' else {}
+    r = backtest(strategy, arr, cost_bps, **options)
     train = r[:boundary - 1]
     test = r[boundary - 1:]
     return {'train': metrics(train), 'test': metrics(test), 'test_returns': test}
@@ -214,3 +229,47 @@ def risk_allocation(strategies_with_scores, equity: float, drawdown: float):
     total = sum(score for _, score in eligible)
     return {s.name: round(min(s.max_weight, score / total * .6) * scale, 4)
             for s, score in eligible}
+
+
+def month_open_signal(prices, timestamps, holding_bars, gap_days=7):
+    """Observed month-rollover timing, with no future trading-calendar lookup.
+
+    Daily timestamps must be real, timezone-aware, ordered and unique in New
+    York session dates. The first supplied bar is never assumed a month open.
+    fast counts subsequent daily returns; slow is the fixed calendar-gap guard.
+    """
+    Strategy('month-open validation','month_open',holding_bars,gap_days).validate()
+    p = np.asarray(prices,dtype=float)
+    if p.ndim != 1 or not np.isfinite(p).all() or (p <= 0).any():
+        raise ValueError('Month-open needs finite positive one-dimensional prices')
+    if timestamps is None or len(timestamps) != len(p):
+        raise ValueError('Month-open needs one real daily timestamp per price')
+    dates = []
+    previous = None
+    for value in timestamps:
+        try:
+            stamp = value if isinstance(value,datetime) else datetime.fromisoformat(str(value).replace('Z','+00:00'))
+        except (ValueError,TypeError) as exc:
+            raise ValueError('Invalid daily timestamp') from exc
+        if stamp.tzinfo is None or stamp.utcoffset() is None:
+            raise ValueError('Daily timestamps must be timezone-aware')
+        session = stamp.astimezone(ZoneInfo('America/New_York')).date()
+        if previous is not None and (stamp <= previous or session <= dates[-1]):
+            raise ValueError('Month-open requires strictly ordered, unique daily sessions')
+        dates.append(session)
+        previous = stamp
+    positions = np.zeros(len(p),dtype=float)
+    remaining = 0
+    for t in range(1,len(p)):
+        current, prior = dates[t], dates[t-1]
+        gap = (current-prior).days
+        if gap > gap_days:
+            remaining = 0
+        rollover = current.year*12+current.month - (prior.year*12+prior.month)
+        if rollover != 0:
+            remaining = (holding_bars if rollover == 1 and gap <= gap_days
+                         and current.day <= gap_days else 0)
+        if remaining > 0:
+            positions[t] = 1.
+            remaining -= 1
+    return positions
