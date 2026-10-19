@@ -145,3 +145,29 @@ def test_all_variant_holdout_diagnostics_do_not_change_training_selection():
     assert len(before['optimization']['trials']) == 2
     assert all(t['holdout_reporting_only'] for t in before['optimization']['trials'])
     assert before['optimization']['trials'][0]['out_of_sample'] != after['optimization']['trials'][0]['out_of_sample']
+
+
+def test_authenticated_overview_returns_all_registered_variants(tmp_path, monkeypatch):
+    store = setup_store(tmp_path, monkeypatch)
+    from fastapi.testclient import TestClient
+    from midas import api
+    from midas.research import all_candidates
+    candidates = all_candidates()
+    store.observe_shadow('SPY', make_bars(500), candidates)
+    class TestBroker:
+        def account(self): return {'equity':'100000','cash':'100000'}
+        def positions(self): return []
+        def clock(self): return {'is_open':False}
+    monkeypatch.setattr(api, 'Alpaca', TestBroker)
+    monkeypatch.setenv('MIDAS_API_TOKEN', 'isolated-unit-test-token')
+    client = TestClient(api.app)
+    response = client.get('/v1/overview', headers={'X-Midas-Token':'isolated-unit-test-token'})
+    assert response.status_code == 200
+    result = response.json()
+    assert result['research_ready']
+    assert len(result['strategies']) == len(candidates)*len(pipeline.SYMBOLS)
+    assert len(result['shadow_leaders']) == len(candidates)
+    assert all(r['observations'] == 0 and r['return'] is None for r in result['shadow_leaders'])
+    assert result['research_health']['status'] == 'unverified'
+    assert result['paper_execution_enabled'] is False
+    assert client.get('/v1/overview').status_code == 401
