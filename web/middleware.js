@@ -1,7 +1,7 @@
 import {NextResponse} from 'next/server';
 export function middleware(req){
   // Operational status only. Account and strategy routes still require Basic auth.
-  if(req.nextUrl.pathname==='/api/health') return NextResponse.next();
+  if(['/api/health','/api/research/daily'].includes(req.nextUrl.pathname)) return NextResponse.next();
   const password=process.env.MIDAS_DASHBOARD_PASSWORD;
   if(!password) return NextResponse.next();
   const header=req.headers.get('authorization')||'';

@@ -94,7 +94,7 @@ def test_monday_recovers_friday_daily_once_without_forward_backfill(tmp_path, mo
     pipeline.tick(now)
     assert calls == [('daily', {'record_forward':False})]
     job = store.recent_jobs()[0]
-    assert job['key'] == 'research:daily:20261016'
+    assert job['key'] == 'research:daily:20261016:close'
     assert job['result']['catchup']
     assert not job['result']['forward_signals_recorded']
     assert store.get_state('scheduler_heartbeat')['started_at'] == now.isoformat()
@@ -171,3 +171,33 @@ def test_authenticated_overview_returns_all_registered_variants(tmp_path, monkey
     assert result['research_health']['status'] == 'unverified'
     assert result['paper_execution_enabled'] is False
     assert client.get('/v1/overview').status_code == 401
+
+
+def test_daily_fallback_ignores_legacy_morning_key_and_is_research_only(tmp_path, monkeypatch):
+    store = setup_store(tmp_path, monkeypatch)
+    from midas import api
+    from datetime import datetime as RealDateTime
+    class FrozenDateTime(RealDateTime):
+        @classmethod
+        def now(cls, tz=None):
+            return RealDateTime(2026,10,18,22,tzinfo=timezone.utc)
+    monkeypatch.setattr(api, 'datetime', FrozenDateTime)
+    calls=[]
+    def research(period, now, record_forward):
+        calls.append((period, record_forward))
+        return {'scored':5}
+    monkeypatch.setattr(api, 'run_research', research)
+    key='research:daily:20261018'
+    store.claim_job(key)
+    store.complete_job(key,'completed',{'scored':5})
+    api._scheduled_daily_research()
+    api._scheduled_daily_research()
+    assert calls == [('daily',False)]
+    assert store.recent_jobs()[0]['key'] == key+':close'
+    assert store.recent_jobs()[0]['status'] == 'completed'
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv('MIDAS_API_TOKEN','isolated-unit-test-token')
+    client=TestClient(api.app)
+    assert client.post('/v1/jobs/daily-research').status_code == 401
+    assert client.post('/v1/jobs/daily-research',headers={'X-Midas-Token':'isolated-unit-test-token'}).status_code == 202
+    assert len(calls) == 1

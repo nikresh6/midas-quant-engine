@@ -166,7 +166,7 @@ def tick(now=None):
     for period, slot in jobs:
         catchup = period == "daily_catchup"
         period = "daily" if catchup else period
-        key = f"research:{period}:{slot}"
+        key = f"research:{period}:{slot}" + (":close" if period == "daily" else "")
         if not store.claim_job(key):
             outcomes.append({"job": key, "status": "already_running_or_complete"})
             continue
