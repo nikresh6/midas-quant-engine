@@ -1,0 +1,147 @@
+from datetime import datetime, timezone, timedelta
+import pytest
+from midas import pipeline
+from midas.core import Strategy
+from midas.storage import Storage
+from midas.diagnostics import research_health
+from test_pipeline import setup_store, make_bars
+from test_learning import prices
+from midas.learning import walk_forward_optimize
+
+
+def test_pending_forward_strategy_visible_without_invented_return(tmp_path, monkeypatch):
+    store = setup_store(tmp_path, monkeypatch)
+    candidates = [Strategy('Trend', 'trend', 10, 60)]
+    store.observe_shadow('SPY', make_bars(500), candidates)
+    leaders = store.shadow_leaders()
+    assert len(leaders) == 1
+    assert leaders[0]['observations'] == 0
+    assert leaders[0]['return'] is None
+    assert leaders[0]['max_drawdown'] is None
+    assert not leaders[0]['eligible_shadow']
+    catalog = store.strategy_dashboard(['SPY', 'QQQ'], candidates)
+    assert len(catalog) == 2
+    assert catalog[0]['forward']['observations'] == 0
+    assert catalog[1]['forward'] is None
+
+
+def test_catchup_only_resolves_preexisting_signals(tmp_path, monkeypatch):
+    store = setup_store(tmp_path, monkeypatch)
+    candidates = [Strategy('Trend', 'trend', 10, 60)]
+    bars = make_bars(500)
+    store.observe_shadow('SPY', bars, candidates)
+    result = store.observe_shadow('SPY', make_bars(501), candidates, record_signals=False)
+    assert result == {'recorded': 0, 'resolved': 1}
+    again = store.observe_shadow('SPY', make_bars(502), candidates, record_signals=False)
+    assert again == {'recorded': 0, 'resolved': 0}
+    assert store.shadow_leaders()[0]['observations'] == 1
+
+
+def test_catalog_does_not_copy_winner_holdout_to_other_trials(tmp_path, monkeypatch):
+    store = setup_store(tmp_path, monkeypatch)
+    candidates = [Strategy('Fast', 'trend', 10, 60), Strategy('Slow', 'trend', 20, 80)]
+    opt = walk_forward_optimize(candidates, prices())
+    raw = {k:v for k,v in opt.items() if k != 'selected'}
+    for period, ret in [('daily', .1), ('hourly', .2)]:
+        result = {'strategy_key':'SPY:trend:10:60', 'name':'Fast', 'symbol':'SPY',
+                  'period':period, 'asof':'2026-10-16T20:00:00Z', 'optimization':raw,
+                  'out_of_sample':{'total_return':ret}}
+        store.add_experiment(period, result)
+        store.add_research(result)
+    catalog = store.strategy_dashboard(['SPY'], candidates)
+    assert catalog[0]['evaluations']['daily']['out_of_sample']['total_return'] == .1
+    assert catalog[0]['evaluations']['hourly']['out_of_sample']['total_return'] == .2
+    assert catalog[1]['evaluations']['daily']['out_of_sample'] is None
+    assert catalog[1]['evaluations']['daily']['trial']['family'] == 'trend'
+    # An older selected holdout must not be attached to a newer training trial.
+    result['asof'] = '2026-10-19T20:00:00Z'
+    store.add_experiment('hourly', result)
+    catalog = store.strategy_dashboard(['SPY'], candidates)
+    assert catalog[0]['evaluations']['hourly']['out_of_sample'] is None
+
+
+def test_scheduler_health_distinguishes_liveness_from_job_execution(tmp_path, monkeypatch):
+    store = setup_store(tmp_path, monkeypatch)
+    now = datetime(2026,10,19,17,tzinfo=timezone.utc)
+    assert research_health(store, now)['status'] == 'unverified'
+    store.set_state('scheduler_heartbeat', {'started_at':(now-timedelta(minutes=21)).isoformat()})
+    assert research_health(store, now)['status'] == 'stale'
+    store.set_state('scheduler_heartbeat', {'started_at':now.isoformat()})
+    assert research_health(store, now)['status'] == 'healthy'
+    assert store.claim_job('research:daily:20261016')
+    store.complete_job('research:daily:20261016','failed',{'error':'test-only failure'})
+    assert research_health(store, now)['status'] == 'degraded'
+    assert research_health(store, now)['failed_periods'] == ['research:daily:20261016']
+
+
+def test_weekend_does_not_raise_stale_heartbeat(tmp_path, monkeypatch):
+    store = setup_store(tmp_path, monkeypatch)
+    store.set_state('scheduler_heartbeat', {'started_at':'2026-10-16T21:00:00+00:00'})
+    assert research_health(store, datetime(2026,10,18,17,tzinfo=timezone.utc))['status'] == 'outside_window'
+
+
+def test_monday_recovers_friday_daily_once_without_forward_backfill(tmp_path, monkeypatch):
+    store = setup_store(tmp_path, monkeypatch)
+    monkeypatch.setattr(pipeline, 'Storage', lambda:store)
+    calls = []
+    def research(period, now, **kwargs):
+        calls.append((period, kwargs))
+        return {'scored':5}
+    monkeypatch.setattr(pipeline, 'run_research', research)
+    monkeypatch.setattr(pipeline, 'paper_cycle', lambda now:{'status':'disabled'})
+    now = datetime(2026,10,19,13,0,tzinfo=timezone.utc)
+    pipeline.tick(now)
+    pipeline.tick(now)
+    assert calls == [('daily', {'record_forward':False})]
+    job = store.recent_jobs()[0]
+    assert job['key'] == 'research:daily:20261016'
+    assert job['result']['catchup']
+    assert not job['result']['forward_signals_recorded']
+    assert store.get_state('scheduler_heartbeat')['started_at'] == now.isoformat()
+
+
+def test_failed_job_retries_after_five_minutes(tmp_path, monkeypatch):
+    store = setup_store(tmp_path, monkeypatch)
+    key = 'research:daily:test'
+    assert store.claim_job(key)
+    store.complete_job(key, 'failed', {'error':'temporary'})
+    assert not store.claim_job(key)
+    with store.connect() as db:
+        db.execute('UPDATE research_jobs SET started_at=? WHERE job_key=?',
+                   ((datetime.now(timezone.utc)-timedelta(minutes=6)).replace(tzinfo=None).isoformat(), key))
+    assert store.claim_job(key)
+    assert store.recent_jobs()[0]['attempts'] == 2
+
+
+def test_health_only_publishes_operational_metadata(tmp_path, monkeypatch):
+    setup_store(tmp_path, monkeypatch)
+    from fastapi.testclient import TestClient
+    from midas.api import app
+    client = TestClient(app)
+    result = client.get('/health')
+    assert result.status_code == 200
+    payload = result.json()
+    assert payload['version'] == '0.5.0'
+    assert payload['storage_status'] == 'connected'
+    assert payload['scheduler_status'] == 'unverified'
+    assert not {'account','positions','strategies','research','token'} & payload.keys()
+    assert client.get('/v1/overview').status_code == 401
+
+
+def test_all_variant_holdout_diagnostics_do_not_change_training_selection():
+    from midas.pipeline import evaluate
+    from midas.core import TRAIN_SHARE
+    bars = make_bars(710)
+    candidates = [Strategy('Fast','trend',10,60), Strategy('Slow','trend',20,80)]
+    idea = {'candidates':candidates}
+    before = evaluate('SPY', bars, idea, 'daily', 5)
+    changed = [dict(b) for b in bars]
+    cutoff = int(len(changed)*TRAIN_SHARE)
+    for i in range(cutoff, len(changed)):
+        changed[i]['c'] *= 1 + (i-cutoff)*.001
+    after = evaluate('SPY', changed, idea, 'daily', 5)
+    assert before['strategy_key'] == after['strategy_key']
+    assert before['selection_score_train'] == after['selection_score_train']
+    assert len(before['optimization']['trials']) == 2
+    assert all(t['holdout_reporting_only'] for t in before['optimization']['trials'])
+    assert before['optimization']['trials'][0]['out_of_sample'] != after['optimization']['trials'][0]['out_of_sample']

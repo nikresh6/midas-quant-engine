@@ -1,5 +1,5 @@
 """Cron-triggered, authenticated research on real completed Alpaca data."""
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import numpy as np
 from .alpaca import Alpaca
@@ -25,6 +25,15 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
     lower = int(len(prices) * TRAIN_SHARE) - 1
     folds = [metrics(x) for x in np.array_split(returns[lower:], 3)]
     oos = metrics(returns[lower:])
+    # All variants receive their OWN holdout diagnostics only AFTER the
+    # training winner is locked. These fields never enter optimization.
+    for candidate, trial in zip(idea["candidates"], optimization["trials"]):
+        diagnostic_returns = backtest(candidate, prices)
+        diagnostic_held = signal(candidate, prices)[:-1]
+        trial["out_of_sample"] = metrics(diagnostic_returns[lower:])
+        trial["holdout_entries"] = int(np.count_nonzero(entry_indices(diagnostic_held) >= lower))
+        trial["holdout_active_bars"] = int(np.count_nonzero(diagnostic_held[lower:]))
+        trial["holdout_reporting_only"] = True
     held = signal(chosen, prices)[:-1]
     holdout_active_bars = int(np.count_nonzero(held[lower:]))
     holdout_entries = int(np.count_nonzero(entry_indices(held) >= lower))
@@ -63,13 +72,17 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
             "signal": float(signal(chosen, prices)[-1]),
             "notes": "Selection on training data only. Three chronological holdout folds. Sparse-trade tests skip bootstrap and cannot qualify. Simulations are not independent backtests."}
 
-def run_research(period, now=None):
+def run_research(period, now=None, record_forward=True):
     now = now or datetime.now(timezone.utc)
     broker, store = Alpaca(), Storage()
     if period not in ("hourly", "midday", "daily"):
         raise ValueError("Invalid research period")
     research_date = now.astimezone(CT).date()
     idea = latest_dated_idea(research_date) if period == "midday" else diversified_idea(research_date)
+    if period == "daily":
+        # A complete, predeclared registry audit provides stats for every
+        # variant. The historical holdout remains reporting-only.
+        idea = {**idea, "candidates": all_candidates()}
     data = broker.hourly_bars(SYMBOLS, 210) if period == "hourly" else broker.daily_bars(SYMBOLS, 900)
     valid, errors = [], []
     shadow_activity = []
@@ -83,7 +96,7 @@ def run_research(period, now=None):
     if period == "daily":
         for symbol in SYMBOLS:
             try:
-                shadow_activity.append({"symbol": symbol, **store.observe_shadow(symbol, data.get(symbol, []), all_candidates())})
+                shadow_activity.append({"symbol": symbol, **store.observe_shadow(symbol, data.get(symbol, []), all_candidates(), record_signals=record_forward)})
             except (ValueError, TypeError, KeyError, IndexError) as exc:
                 errors.append(f"Shadow {symbol}: {exc}")
     for symbol in SYMBOLS:
@@ -134,7 +147,15 @@ def schedule(now):
 def tick(now=None):
     now = now or datetime.now(timezone.utc)
     plan, store = schedule(now), Storage()
+    store.set_state("scheduler_heartbeat", {"started_at": now.isoformat()})
     jobs = []
+    # Recover missed after-close research without inventing historical signals.
+    # Backtests can catch up. Forward observations must start in real time.
+    if now.astimezone(ET).weekday() < 5 and not plan["daily"]:
+        previous = now.astimezone(CT).date() - timedelta(days=1)
+        while previous.weekday() >= 5:
+            previous -= timedelta(days=1)
+        jobs.append(("daily_catchup", previous.strftime("%Y%m%d")))
     if plan["hourly"]:
         jobs.append(("hourly", now.strftime("%Y%m%d%H")))
     if plan["midday"]:
@@ -143,12 +164,18 @@ def tick(now=None):
         jobs.append(("daily", now.astimezone(CT).strftime("%Y%m%d")))
     outcomes = []
     for period, slot in jobs:
+        catchup = period == "daily_catchup"
+        period = "daily" if catchup else period
         key = f"research:{period}:{slot}"
         if not store.claim_job(key):
             outcomes.append({"job": key, "status": "already_running_or_complete"})
             continue
         try:
-            result = run_research(period, now)
+            result = (run_research(period, now, record_forward=False) if catchup
+                      else run_research(period, now))
+            if catchup:
+                result["catchup"] = True
+                result["forward_signals_recorded"] = False
             store.complete_job(key, "completed", result)
             outcomes.append({"job": key, "status": "completed", "result": result})
         except Exception as exc:
@@ -163,4 +190,8 @@ def tick(now=None):
                 outcomes.append({"job":"paper", **outcome})
         except Exception as exc:
             outcomes.append({"job":"paper", "status":"failed", "error":str(exc)[:200]})
+    store.set_state("scheduler_heartbeat", {"started_at": now.isoformat(),
+                    "finished_at": datetime.now(timezone.utc).isoformat(),
+                    "outcomes": [{"job": o["job"], "status": o["status"]} for o in outcomes]})
     return {"timestamp": now.isoformat(), "jobs": outcomes, "schedule": plan}
+

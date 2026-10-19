@@ -232,7 +232,8 @@ class Storage:
             if row:
                 status, started, attempts = row
                 if isinstance(started, str): started = datetime.fromisoformat(started)
-                if status == 'completed' or attempts >= 3 or (now - started).total_seconds() < 1800:
+                cooldown = 300 if status == 'failed' else 1800
+                if status == 'completed' or attempts >= 3 or (now - started).total_seconds() < cooldown:
                     return False
                 cur.execute('UPDATE research_jobs SET status='+mark+', started_at='+mark+
                             ', attempts='+mark+', result_json=NULL WHERE job_key='+mark,
@@ -260,7 +261,7 @@ class Storage:
         return [{'key':r[0], 'status':r[1], 'started_at':str(r[2]),
                  'attempts':r[3], 'result':_decoded(r[4])} for r in rows]
 
-    def observe_shadow(self, symbol, bars, candidates):
+    def observe_shadow(self, symbol, bars, candidates, record_signals=True):
         """Create actual forward-only observations, never backfill fictitious outcomes.
 
         At each run, resolve previously saved closing signals using the first
@@ -293,7 +294,7 @@ class Storage:
                             ' AND bar_time='+mark+' AND realized_return IS NULL',
                             (earned, benchmark, strategy_key, old_bar))
                 resolved += 1
-            for strategy in candidates:
+            for strategy in candidates if record_signals else []:
                 if len(closes) < strategy.slow+80:
                     continue
                 key = f'{symbol}:{strategy.family}:{strategy.fast}:{strategy.slow}'
@@ -328,7 +329,6 @@ class Storage:
                 entry['benchmarks'].append(float(benchmark))
         results = []
         for key,entry in groups.items():
-            if not entry['samples']: continue
             earned = np.asarray(entry['samples'][::-1])
             bench = np.asarray(entry['benchmarks'][::-1])
             values = metrics(earned) if len(earned) >= 30 else None
@@ -338,13 +338,55 @@ class Storage:
                         values['total_return'] > 0 and values['max_drawdown'] > -.10 and excess > 0)
             results.append({'key':key, 'symbol':entry['symbol'], 'observations':count,
                             'sharpe':values['sharpe'] if values else None,
-                            'return':values['total_return'] if values else float(np.prod(1+earned)-1),
-                            'max_drawdown':values['max_drawdown'] if values else float(np.min(np.cumprod(1+earned)/np.maximum.accumulate(np.r_[1.,np.cumprod(1+earned)])[1:]-1)),
-                            'excess_total_return':excess,
+                            'return':values['total_return'] if values else (float(np.prod(1+earned)-1) if count else None),
+                            'max_drawdown':values['max_drawdown'] if values else (float(np.min(np.cumprod(1+earned)/np.maximum.accumulate(np.r_[1.,np.cumprod(1+earned)])[1:]-1)) if count else None),
+                            'excess_total_return':excess if count else None,
                             'eligible_shadow':bool(eligible),'signal':entry['signal'],
                             'latest_bar':entry['latest_bar']})
         results.sort(key=lambda r:(r['eligible_shadow'], r['sharpe'] if r['sharpe'] is not None else -100, r['observations']),reverse=True)
         return results[:max(1,min(100,int(limit)))]
+
+    def strategy_dashboard(self, symbols, candidates):
+        """Every registered variant, even before its first forward outcome.
+
+        Latest train trials and selected holdout reports remain separate by
+        timeframe. No unselected variant is assigned the winner's OOS score.
+        """
+        rows = {f'{symbol}:{s.family}:{s.fast}:{s.slow}': {
+            'key': f'{symbol}:{s.family}:{s.fast}:{s.slow}', 'symbol': symbol,
+            'family': s.family, 'fast': s.fast, 'slow': s.slow, 'name': s.name,
+            'evaluations': {}, 'forward': None}
+            for symbol in symbols for s in candidates}
+        with self.connect() as db:
+            cur = db.cursor()
+            cur.execute('SELECT e.experiment_json FROM research_experiments e JOIN '
+                        '(SELECT symbol,period,MAX(created_at) AS latest FROM research_experiments '
+                        'GROUP BY symbol,period) x ON e.symbol=x.symbol AND e.period=x.period '
+                        'AND e.created_at=x.latest ORDER BY e.created_at DESC LIMIT 30')
+            experiments = [_decoded(r[0]) for r in cur.fetchall()]
+            cur.execute('SELECT r.result_json FROM research_results r JOIN '
+                        '(SELECT strategy_key,MAX(id) AS latest FROM research_results '
+                        "GROUP BY strategy_key,JSON_EXTRACT(result_json,'$.period')) x ON r.id=x.latest ORDER BY r.id DESC LIMIT 500")
+            research = [_decoded(r[0]) for r in cur.fetchall()]
+        for e in experiments:
+            for trial in e.get('trials', []):
+                key = f"{e['symbol']}:{trial['family']}:{trial['fast']}:{trial['slow']}"
+                if key in rows:
+                    rows[key]['evaluations'].setdefault(e['period'], {
+                        'asof': e['asof'], 'trial': trial,
+                        'selected': key == e['selected'], 'out_of_sample': trial.get('out_of_sample')})
+        for result in research:
+            key, period = result.get('strategy_key'), result.get('period')
+            if key in rows and period:
+                entry = rows[key]['evaluations'].setdefault(period, {'asof': result.get('asof')})
+                # Never attach an older holdout to a newer training-only comparison.
+                if entry.get('asof') == result.get('asof'):
+                    entry['result'] = result
+                    entry['out_of_sample'] = result.get('out_of_sample')
+        for forward in self.shadow_leaders(limit=100):
+            if forward['key'] in rows:
+                rows[forward['key']]['forward'] = forward
+        return list(rows.values())
 
     def latest_research_for(self, key):
         mark = '%s' if self.host else '?'
@@ -423,3 +465,4 @@ class Storage:
             cur.execute('SELECT symbol,qty,strategy_key FROM paper_positions WHERE qty > 0')
             rows = cur.fetchall()
         return [{'symbol':r[0],'qty':float(r[1]),'strategy_key':r[2]} for r in rows]
+

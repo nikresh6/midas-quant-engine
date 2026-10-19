@@ -4,12 +4,14 @@ import os
 import secrets
 from fastapi import FastAPI, Header, HTTPException, BackgroundTasks
 from .pipeline import tick, run_research, CT
-from .research import latest_dated_idea
+from .research import latest_dated_idea, all_candidates
+from .pipeline import SYMBOLS
+from .diagnostics import research_health
 from fastapi.middleware.cors import CORSMiddleware
 from .alpaca import Alpaca, AlpacaError
 from .storage import Storage
 
-app = FastAPI(title='Midas Engine API', version='0.4.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
+app = FastAPI(title='Midas Engine API', version='0.5.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
 # No wildcard CORS. Vercel proxies these requests server-to-server.
 
 def require_token(token: str | None):
@@ -19,8 +21,18 @@ def require_token(token: str | None):
 
 @app.get('/health')
 def health():
-    # Readiness status intentionally separate from this process liveness check.
-    return {'service':'midas-engine','version':'0.4.0','status':'up','checked_at':datetime.now(timezone.utc).isoformat()}
+    # Only operational metadata is public, never account or strategy results.
+    result = {'service':'midas-engine','version':'0.5.0','status':'up',
+              'checked_at':datetime.now(timezone.utc).isoformat(),
+              'commit':os.getenv('RENDER_GIT_COMMIT')}
+    try:
+        readiness = research_health(Storage())
+        result.update(storage_status='connected', scheduler_status=readiness['status'],
+                      last_tick=readiness['last_tick'],
+                      last_completed_at=readiness['last_completed_at'])
+    except Exception:
+        result.update(storage_status='unavailable', scheduler_status='unknown')
+    return result
 
 @app.get('/v1/overview')
 def overview(x_midas_token: str | None = Header(default=None)):
@@ -54,8 +66,10 @@ def overview(x_midas_token: str | None = Header(default=None)):
         storage=Storage()
         result['research']=storage.recent_research(20)
         result['experiments']=storage.recent_experiments(15)
-        result['jobs']=storage.recent_jobs(10)
-        result['shadow_leaders']=storage.get_state('shadow_leaders') or []
+        result['jobs']=storage.recent_jobs(30)
+        result['strategies']=storage.strategy_dashboard(SYMBOLS, all_candidates())
+        result['shadow_leaders']=[s['forward'] for s in result['strategies'] if s['forward'] is not None]
+        result['research_health']=research_health(storage)
         result['paper_execution_enabled']=(os.getenv('MIDAS_PAPER_ORDERS_ENABLED','false').lower()=='true' and os.getenv('MIDAS_AUTO_PAPER_ENABLED','false').lower()=='true')
         result['research_ready']=True
     except Exception as err:
@@ -63,6 +77,8 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['jobs']=[]
         result['experiments']=[]
         result['shadow_leaders']=[]
+        result['strategies']=[]
+        result['research_health']={'status':'storage_unavailable'}
         result['paper_execution_enabled']=False
         result['errors'].append('Research storage unavailable: '+type(err).__name__)
     return result
@@ -109,3 +125,4 @@ def jobs_status(x_midas_token: str | None = Header(default=None)):
     require_token(x_midas_token)
     db = Storage()
     return {"jobs": db.recent_jobs(20), "checked_at": datetime.now(timezone.utc).isoformat()}
+
