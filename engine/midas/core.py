@@ -12,6 +12,8 @@ import numpy as np
 TRADING_DAYS = 252
 TRAIN_SHARE = .55
 PERSISTENCE_Z = 1.6448536269514722  # Fixed one-sided 5% asymptotic threshold.
+VARIANCE_ENTRY_RATIO = .75
+VARIANCE_EXIT_RATIO = 1.25
 
 @dataclass(frozen=True)
 class Strategy:
@@ -28,6 +30,11 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'variance_timing' and (
+                not isinstance(self.fast, (int, np.integer)) or isinstance(self.fast, bool) or
+                not isinstance(self.slow, (int, np.integer)) or isinstance(self.slow, bool) or
+                self.fast < 2 or self.slow < 2*self.fast):
+            raise ValueError('Variance timing needs integer 2 <= fast <= slow/2')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -86,6 +93,8 @@ def signal(strategy: Strategy, prices):
     p = np.asarray(prices, dtype=float)
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
+    if strategy.family == 'variance_timing':
+        return variance_timing_signal(p, strategy.fast, strategy.slow)
     pos = np.zeros(len(p), dtype=float)
     for t in range(strategy.slow - 1, len(p)):
         fast_mean = float(np.mean(p[t - strategy.fast + 1 : t + 1]))
@@ -214,3 +223,32 @@ def risk_allocation(strategies_with_scores, equity: float, drawdown: float):
     total = sum(score for _, score in eligible)
     return {s.name: round(min(s.max_weight, score / total * .6) * scale, 4)
             for s, score in eligible}
+
+
+def variance_timing_signal(prices, fast, slow):
+    """Binary risk timing, not a price-direction or return-persistence signal.
+
+    Compare the most recent fast squared log returns with the older, disjoint
+    slow-fast returns. Enter at ratio <= .75; exit at >= 1.25. Keep prior state
+    between thresholds. No fitted full-sample normalization or leverage.
+    """
+    Strategy('variance timing validation', 'variance_timing', fast, slow).validate()
+    p = np.asarray(prices, dtype=float)
+    if p.ndim != 1 or not np.isfinite(p).all() or (p <= 0).any():
+        raise ValueError('Variance timing needs finite positive one-dimensional prices')
+    squared = np.diff(np.log(p)) ** 2
+    positions = np.zeros(len(p), dtype=float)
+    active = False
+    for t in range(slow, len(p)):
+        recent = float(np.mean(squared[t-fast:t]))
+        reference = float(np.mean(squared[t-slow:t-fast]))
+        if recent <= 1e-24 or reference <= 1e-24:
+            active = False  # An unidentified/flat window is not evidence of safety.
+        else:
+            ratio = recent / reference
+            if active and ratio >= VARIANCE_EXIT_RATIO:
+                active = False
+            elif not active and ratio <= VARIANCE_ENTRY_RATIO:
+                active = True
+        positions[t] = float(active)
+    return positions

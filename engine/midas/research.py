@@ -20,6 +20,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'Positive drift with statistically detectable return persistence',
         ((2, 126), (4, 126), (8, 126)),
     ),
+    '2026-10-18': (
+        'variance_timing',
+        'Long/cash variance cooldown timing with disjoint reference windows and fixed hysteresis',
+        ((10, 126), (20, 126), (40, 126)),
+    ),
 })
 
 def daily_idea(on_date:date):

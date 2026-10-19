@@ -4,7 +4,8 @@ import numpy as np
 from midas import pipeline
 from midas.core import Strategy
 from midas.learning import walk_forward_optimize,entry_indices
-from midas.research import diversified_idea, latest_dated_idea, all_candidates
+from midas.research import (DAILY_IDEA_OVERRIDES, daily_idea, diversified_idea,
+                            latest_dated_idea, all_candidates)
 
 
 def test_diversified_search_includes_controls_and_reviewed_hypothesis():
@@ -14,7 +15,8 @@ def test_diversified_search_includes_controls_and_reviewed_hypothesis():
     assert {"variance_ratio","trend","reversion"}.issubset(families)
     assert len({(x.family,x.fast,x.slow) for x in idea["candidates"]})==len(idea["candidates"])
     latest=latest_dated_idea(date(2026,10,19))
-    assert {x.fast for x in latest["candidates"]}=={2,4,8}
+    eligible=max(key for key in DAILY_IDEA_OVERRIDES if key<="2026-10-19")
+    assert latest==daily_idea(date.fromisoformat(eligible))
     assert set((x.family,x.fast,x.slow) for x in latest["candidates"]).issubset(
         set((x.family,x.fast,x.slow) for x in diversified_idea(date(2026,10,19))["candidates"]))
     assert len(all_candidates())>=18
