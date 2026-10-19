@@ -22,6 +22,7 @@ export async function GET() {
     return NextResponse.json({...base,
       status:health.ok && jobs.ok ? 'connected' : 'degraded',
       backend_version:alive.version || null,
+      daily_fallback_configured:Boolean(process.env.CRON_SECRET),
       storage_status:jobs.ok ? 'connected' : 'unverified',
       scheduler_status:alive.scheduler_status || 'unverified',
       last_tick:alive.last_tick || null,

@@ -129,6 +129,7 @@ def run_research(period, now=None, record_forward=True):
                                   "scored": len(valid), "errors": errors,
                                   "data_health": data_health})
     return {"period": period, "idea": idea["title"], "scored": len(valid),
+            "variants_evaluated":len(idea["candidates"])*len(valid),
             "forward_observations": shadow_activity, "data_health": data_health,
             "leader": valid[0]["strategy_key"],
             "research_qualified":sum(bool(item["passed_research_gates"]) for item in valid),
@@ -166,7 +167,7 @@ def tick(now=None):
     for period, slot in jobs:
         catchup = period == "daily_catchup"
         period = "daily" if catchup else period
-        key = f"research:{period}:{slot}"
+        key = f"research:{period}:{slot}" + (":close" if period == "daily" else "")
         if not store.claim_job(key):
             outcomes.append({"job": key, "status": "already_running_or_complete"})
             continue

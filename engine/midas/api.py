@@ -126,3 +126,27 @@ def jobs_status(x_midas_token: str | None = Header(default=None)):
     db = Storage()
     return {"jobs": db.recent_jobs(20), "checked_at": datetime.now(timezone.utc).isoformat()}
 
+
+
+def _scheduled_daily_research():
+    """Research-only fallback. It never invokes the paper order controller."""
+    from .pipeline import schedule
+    now = datetime.now(timezone.utc)
+    key = 'research:daily:' + now.astimezone(CT).strftime('%Y%m%d') + ':close'
+    store = Storage()
+    if not store.claim_job(key):
+        return
+    try:
+        # A manual verification outside after-close hours can score history,
+        # but must not manufacture a forward signal at an earlier close.
+        result = run_research('daily', now, record_forward=schedule(now)['daily'])
+        store.complete_job(key, 'completed', result)
+    except Exception as exc:
+        store.complete_job(key, 'failed', {'error':str(exc)[:200]})
+
+@app.post('/v1/jobs/daily-research', status_code=202)
+def daily_research(background_tasks: BackgroundTasks,
+                   x_midas_token: str | None = Header(default=None)):
+    require_token(x_midas_token)
+    background_tasks.add_task(_scheduled_daily_research)
+    return {'accepted':True,'research_only':True}

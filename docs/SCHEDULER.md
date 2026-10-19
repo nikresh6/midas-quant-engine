@@ -24,3 +24,9 @@ The dashboard shows the last authenticated scheduler tick independently of API/b
 Keep the five-minute cron enabled through at least **4:00 PM Central** so the 3:45 PM daily run and retries can finish. On the next weekday tick, a missed previous daily job can run as catch-up research. Catch-up resolves already saved observations but never creates backdated forward signals. Failed jobs retry after five minutes, running leases expire after 30 minutes, and each key still has a three-attempt limit.
 
 All registered parameter variants appear under Strategies even with zero forward outcomes. Training, selected holdout and forward scores remain separate, with explicit missing evidence. Repeated tests are training-only parameter reselection, not incremental model training. Open research PRs do not affect the deployed registry until reviewed and merged.
+
+## Vercel after-close fallback
+
+The production project also has an authenticated native Vercel Cron at 22:00 UTC on weekdays, after the US close in both summer and winter. This fits the Hobby once-daily limit. Vercel can invoke a Hobby cron within the scheduled hour; this is not an exact-minute trading trigger. The existing external five-minute cron still handles intraday research.
+
+`CRON_SECRET` is a separate Vercel-only production secret. `/api/research/daily` validates it, then uses the existing server-side engine credential to request `/v1/jobs/daily-research`. This endpoint queues research only and cannot invoke paper orders. It shares the `research:daily:YYYYMMDD:close` job lease with normal after-close ticks, preventing duplicate daily research and avoiding completed legacy morning job keys. An outside-hours manual verification never creates new forward signals.
