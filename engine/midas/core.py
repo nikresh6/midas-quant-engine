@@ -28,6 +28,10 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'gradual_momentum' and any(
+                isinstance(x, bool) or not isinstance(x, (int, np.integer))
+                for x in (self.fast, self.slow)):
+            raise ValueError('Gradual momentum needs integer skip and return window')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -76,6 +80,30 @@ def variance_ratio_statistic(prices, q):
     return ratio, float(z), drift
 
 
+def gradual_momentum_signal(prices, skip, window):
+    """Positive formation return with positive signed-day imbalance >= 1/5.
+
+    At close t, the window contains exactly `window` returns ending at
+    t-skip. Zero returns remain in the denominator, counting neither sign.
+    An integer comparison fixes threshold behavior without float rounding.
+    The skipped recent returns cannot contribute to either formation test.
+    This daily research proxy measures price signs, not actual news arrivals.
+    """
+    p = np.asarray(prices, dtype=float)
+    if (p.ndim != 1 or not np.isfinite(p).all() or (p <= 0).any() or
+            any(isinstance(x, bool) or not isinstance(x, (int, np.integer))
+                for x in (skip, window)) or not 1 <= skip < window <= 260):
+        raise ValueError('Expected positive price vector and integer skip < window')
+    out = np.zeros(len(p), dtype=float)
+    for t in range(window + skip, len(p)):
+        end = t - skip
+        formation = p[end-window:end+1]
+        moves = np.diff(formation)
+        imbalance = int(np.count_nonzero(moves > 0) - np.count_nonzero(moves < 0))
+        out[t] = float(formation[-1] > formation[0] and 5 * imbalance >= window)
+    return out
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -84,6 +112,8 @@ def signal(strategy: Strategy, prices):
     """
     strategy.validate()
     p = np.asarray(prices, dtype=float)
+    if strategy.family == 'gradual_momentum':
+        return gradual_momentum_signal(p, strategy.fast, strategy.slow)
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
@@ -214,3 +244,4 @@ def risk_allocation(strategies_with_scores, equity: float, drawdown: float):
     total = sum(score for _, score in eligible)
     return {s.name: round(min(s.max_weight, score / total * .6) * scale, 4)
             for s, score in eligible}
+
