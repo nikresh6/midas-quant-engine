@@ -9,6 +9,7 @@ from .learning import (walk_forward_optimize, entry_indices, MIN_HOLDOUT_ENTRIES
                        MIN_HOLDOUT_ACTIVE_BARS)
 from .storage import Storage
 from .paper import paper_cycle
+from .evidence import comparisons, data_fingerprint, EVIDENCE_VERSION
 
 SYMBOLS = ("SPY", "QQQ", "IWM", "TLT", "GLD")
 ET = ZoneInfo("America/New_York")
@@ -34,6 +35,7 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
         trial["holdout_entries"] = int(np.count_nonzero(entry_indices(diagnostic_held) >= lower))
         trial["holdout_active_bars"] = int(np.count_nonzero(diagnostic_held[lower:]))
         trial["holdout_reporting_only"] = True
+        trial["diagnostics"] = comparisons(prices, diagnostic_held, lower)
     held = signal(chosen, prices)[:-1]
     holdout_active_bars = int(np.count_nonzero(held[lower:]))
     holdout_entries = int(np.count_nonzero(entry_indices(held) >= lower))
@@ -52,7 +54,14 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
              "beats_baseline_sharpe": oos["sharpe"] > baseline["sharpe"],
              "active_validation": optimization["selection_informative"],
              "min_holdout_trades": sufficient_oos}
+    chosen_trial = next(t for t in optimization["trials"]
+                        if (t["family"], t["fast"], t["slow"]) ==
+                        (chosen.family, chosen.fast, chosen.slow))
     return {"name": chosen.name, "date": bars[-1]["t"][:10], "asof": bars[-1]["t"],
+            "evaluation_version": EVIDENCE_VERSION,
+            "data_fingerprint": data_fingerprint(bars),
+            "holdout_start": bars[lower + 1]["t"],
+            "diagnostics": chosen_trial["diagnostics"],
             "strategy_key": f"{symbol}:{chosen.family}:{chosen.fast}:{chosen.slow}",
             "symbol": symbol, "family": chosen.family, "fast": chosen.fast,
             "slow": chosen.slow, "period": timeframe, "bars": len(prices),
@@ -195,4 +204,5 @@ def tick(now=None):
                     "finished_at": datetime.now(timezone.utc).isoformat(),
                     "outcomes": [{"job": o["job"], "status": o["status"]} for o in outcomes]})
     return {"timestamp": now.isoformat(), "jobs": outcomes, "schedule": plan}
+
 

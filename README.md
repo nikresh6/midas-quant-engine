@@ -34,3 +34,7 @@ See docs/SCHEDULER.md to enable and verify runs, docs/DEPLOYMENT.md for credenti
 Strategies lists every registered ETF/parameter variant, including newly recorded signals with zero graded outcomes. Each variant has its own training folds and holdout diagnostics. Daily research audits the complete declared registry, while hourly search stays bounded at 12 variants and noon remains the dated hypothesis. Candidate selection is still locked on training folds before any holdout diagnostics are computed. The inspected leaderboard does not choose paper allocations.
 
 Operational readiness now includes the persisted last scheduler tick, latest completed job, failed/stalled periods, and a stale heartbeat warning. The public health endpoint contains operational metadata only. A missed previous daily job can catch up on the next weekday tick without creating backdated forward signals. Failed jobs retry after five minutes, within the existing three-attempt cap. The dashboard proxy tolerates a longer Render cold start and prevents overlapping polls.
+
+## Strategy evidence workspace
+
+The proposed evidence workspace adds transparent historical scores, fund comparisons and per-variant benchmark/cost diagnostics. See [scoring rules, limitations and validation](docs/research/evidence-workspace.md). Scores are for inspection and never select orders.
