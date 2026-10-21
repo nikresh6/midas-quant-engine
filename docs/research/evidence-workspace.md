@@ -2,13 +2,13 @@
 
 The previous dashboard ranked training scores and displayed repeated research records. A high training rank with only two entries could look convincing despite insufficient activity. Nonselected variants lacked benchmark, cost and consistency diagnostics.
 
-This change adds a display-only historical checklist, five fund comparisons, explanations of failed checks and per-variant cost/timing diagnostics. It does not change the training objective, strategy families, signals, qualification gates or order controller. It does not establish a profitable strategy or add reinforcement learning.
+This change adds a historical checklist, five fund comparisons, explanations of failed checks and per-variant cost/timing diagnostics. The October 21 revision also improves the training objective and adds a training-resilience gate. Strategy signals and the order controller are unchanged. The work does not establish a profitable strategy or add reinforcement learning.
 
-## Historical score, version 1
+## Historical score, version 2
 
 | Check | Points | Requirement |
 | --- | ---: | --- |
-| Training activity | 15 | Existing informative-training screen: at least 3 entries, an entry in each validation fold and 10 active validation bars |
+| Training resilience | 15 | At least 3 training entries, an entry in each validation fold, 10 active validation bars, and positive returns in both folds under all three training execution scenarios |
 | Test trade evidence | 15 | At least 5 entries and 20 active test bars |
 | Buy-and-hold comparison | 20 | Positive test return and higher Sharpe than holding the same ETF |
 | Test consistency | 15 | Positive returns in at least 2 of 3 chronological sections |
@@ -19,6 +19,16 @@ This change adds a display-only historical checklist, five fund comparisons, exp
 Missing checks earn no points but are explicitly distinguished from failed checks. No saved test means no score. No active test bars means 0. Known insufficient training or test activity caps the score at 39. The weights are a fixed heuristic, not estimated profit probabilities or a statistically validated rating. The score does not correct for multiple testing.
 
 Scores are calculated independently for each bar frequency. Daily forward progress is displayed separately, never added to the historical score and never borrowed by hourly or midday views. Fund summaries show the highest-scoring daily **candidate**, not an investment rating for the ETF. Ties use evidence coverage and strategy key, not holdout performance.
+
+## Training selection revision, October 21
+
+The selector evaluates three fixed scenarios inside the same first-55% training prefix: 8 bps per position change, 32 bps, and one additional bar of execution delay at 8 bps. Each has two chronological validation periods. The selection score is the lowest of those six Sharpes (each clipped to [-5, 5]), minus twice any drawdown exceeding 10%. Existing entry/activity requirements remain mandatory. Candidates with enough activity are ranked by this conservative score; if none has enough activity, the first is a clearly labeled diagnostic reference.
+
+A new `robust_training` gate requires positive returns in both periods under all three scenarios. Even the best available training candidate can fail this gate. No threshold or scenario was tuned after viewing the holdout. This is an auditable heuristic, not a learned probability, PBO estimate, or proof of better returns. Repeated backtest selection can overfit; see Bailey et al., [The Probability of Backtest Overfitting](https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf).
+
+Every trial saves the scenario metrics and original objective for inspection. The frontend exposes the six training returns and a plain-language explanation, plus a separate score for each saved selected test. Historical score ordering never enters selection. Older records keep their original training-activity rubric and are explicitly labeled legacy; they do not acquire checks that never ran.
+
+The evaluation version is `evidence-v2-robust-training`. Same-bar records from different evaluator versions or price fingerprints cannot share selected stress results. Previous experiments remain immutable. A new evaluator version permits a fresh record on unchanged bars without overwriting the prior method.
 
 ## Diagnostic accounting
 
@@ -36,7 +46,7 @@ Historical fills are modeled close-to-close returns, not verified execution. Sha
 
 No schema migration, new scheduler, hosting change or order enablement is required. Old evaluations retain missing diagnostics until a completed evaluation is produced by the updated backend. Deploy both backend and frontend after review. Do not treat the static UI version label as proof of which backend commit is running.
 
-## Validation performed on 2026-10-20
+## Validation performed on 2026-10-20, before the selection revision
 
 - Python: `PYTHONPATH=engine python -m pytest engine/tests -q`, **81 passed**. One pre-existing Starlette/httpx deprecation warning. Tests cover accounting, no-lookahead selection, idempotent history, mismatched data hashes, forward catalog coverage and existing paper controls.
 - Frontend: `npm test` in `web`, **17 passed**. Covers rubric weights and caps, missing evidence, frequency isolation, ranking, duplicate collapse, stale report isolation and public health privacy.
@@ -57,3 +67,25 @@ These screenshots show local historical-data validation, not the deployed app or
 ![Strategy evidence comparison](../ui/strategies-desktop.png)
 
 [Overview, desktop](../ui/overview-desktop.png) · [Overview, mobile](../ui/overview-mobile.png)
+
+## Validation performed on 2026-10-21
+
+- Python: **86 passed**, one existing Starlette/httpx deprecation warning.
+- Frontend: **20 passed**. Production Next.js build passed.
+- The browser verified the authenticated FastAPI/SQLite/HTTPS/Next proxy path, 90 real historical variants and no fabricated brokerage or forward records. **16 browser interaction categories passed**, with zero page errors, at 1440x1000 and 390x844. Per-test navigation was also exercised.
+- Cached Alpaca IEX data: 953 daily bars per fund, 2023-01-03 through 2026-10-20. The source combines the previously retrieved October 20 export with the next completed session retrieved earlier on October 21. It is not a new live-data request. Corporate-action adjustment was not independently verified.
+- All 90 variants received diagnostics and training scenarios. The revised training rule chose different parameters for QQQ, IWM and TLT than the original objective on identical data. This is a behavioral comparison, not evidence of improved future performance.
+- IWM and TLT had adequate holdout activity and received 10,000 bootstrap scenarios each. SPY, QQQ and GLD were sparse and correctly skipped stress. **Zero assets qualified**, zero forward sessions were created and zero orders were submitted.
+- Exact aggregate results and source hashes: [validation record](evidence-workspace-validation-2026-10-21.json).
+
+The UI now uses warm-white solid surfaces, charcoal text, a dark navigation rail and restrained gold accents. IBM Plex Sans and Mono remain local. Final design/accessibility audit corrected dark-theme remnants, ambiguous failure copy, and implicit table headers by adding explicit column scopes. No gradients, glass panels, decorative icons, animation effects, or em dashes were introduced. Mobile fund comparisons fit the viewport and detail selection moves keyboard focus to the selected candidate.
+
+The React review guided semantic controls and stable component state. No new frontend runtime dependency was added in this revision.
+
+These screenshots show local validation on cached historical bars, not a live broker account or the deployed product:
+
+- [Overview preview](../ui/overview-preview.png)
+- [Research lab](../ui/research-desktop.png)
+- [Strategy details](../ui/strategies-desktop.png)
+
+**Not yet deployed to production.** Review and explicitly approve merge/deployment of both existing Midas services. No secret, scheduler, broker, hosting configuration, live-order capability, or forward-session requirement was changed.

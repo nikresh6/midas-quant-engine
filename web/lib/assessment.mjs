@@ -11,6 +11,7 @@ export function assess(row, period = "daily") {
   const entries = t?.holdout_entries ?? r?.holdout_entries;
   const active = t?.holdout_active_bars ?? r?.holdout_active_bars;
   const informative = t?.informative ?? r?.selection_informative;
+  const training = t?.training_robustness ?? r?.training_robustness;
   const baseline = d?.baseline ?? r?.baseline_oos;
   const folds = d?.holdout_folds ?? r?.folds;
   const stress = r?.robustness;
@@ -30,10 +31,14 @@ export function assess(row, period = "daily") {
   }
   check(
     "training",
-    "Training activity",
+    training ? "Training resilience" : "Training activity",
     15,
-    typeof informative === "boolean" ? informative : null,
-    "At least 3 training entries, a new entry in each validation fold and 10 active validation bars.",
+    typeof informative === "boolean"
+      ? informative && (training ? training.passed === true : true)
+      : null,
+    training
+      ? "Enough training entries and positive returns in both validation periods at base cost, four times cost and one extra bar of delay. Uses only the first 55%."
+      : "Legacy test: at least 3 training entries, a new entry in each validation fold and 10 active validation bars. Cost and timing selection checks were not recorded.",
   );
   check(
     "trades",
@@ -113,6 +118,8 @@ export function assess(row, period = "daily") {
       ? "The strategy stayed in cash throughout the test."
       : sparse
         ? "More entry events are needed before the backtest is informative."
+        : training?.passed === false
+          ? "It loses money in at least one training cost or timing scenario."
         : failed.some((c) => c.id === "benchmark")
           ? "It has not improved on simply holding this ETF."
           : failed.some((c) => c.id === "cost")
@@ -141,8 +148,15 @@ export function assess(row, period = "daily") {
     active,
     evidence: e,
     stress,
+    training,
     forward: period === "daily" ? row?.forward : null,
   };
+}
+
+// Score this saved run only. Do not borrow a newer variant's diagnostics.
+export function assessEvaluation(result) {
+  const period = result?.period || "daily";
+  return assess({ evaluations: { [period]: { result, out_of_sample: result?.out_of_sample } } }, period);
 }
 
 export function rankEvidence(rows, period = "daily") {

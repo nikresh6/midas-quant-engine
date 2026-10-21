@@ -12,6 +12,37 @@ MIN_TRAIN_ENTRIES = 3
 MIN_VALIDATION_FOLD_ENTRIES = 1
 MIN_HOLDOUT_ENTRIES = 5
 MIN_HOLDOUT_ACTIVE_BARS = 20
+SELECTION_METHOD = 'train_only_cost_timing_v2'
+
+
+def training_scenarios(training, held, bounds):
+    """Fixed stress scenarios using the training prefix exclusively.
+
+    Each scenario is scored on the same two chronological validation folds.
+    Taking the minimum clipped Sharpe penalizes reliance on one favorable fold
+    or one execution assumption. This is a conservative heuristic, not a PBO
+    estimate or evidence that the strategy generalizes.
+    """
+    raw = training[1:] / training[:-1] - 1
+    delayed = np.r_[0., held[:-1]]
+    scenarios = {}
+    for name, positions, bps in (('base_8bps', held, 8),
+                                  ('cost_32bps', held, 32),
+                                  ('delay_one_bar', delayed, 8)):
+        costs = np.abs(np.diff(np.r_[0., positions])) * bps / 10000
+        net = positions * raw - costs
+        a, b, end = bounds
+        folds = [metrics(net[a:b]), metrics(net[b:end])]
+        scenarios[name] = {'folds': folds,
+                           'worst_fold_sharpe': min(float(np.clip(f['sharpe'], -5, 5)) for f in folds),
+                           'positive_folds': sum(f['total_return'] > 0 for f in folds)}
+    worst = min(s['worst_fold_sharpe'] for s in scenarios.values())
+    worst_dd = min(f['max_drawdown'] for s in scenarios.values() for f in s['folds'])
+    score = worst - 2 * max(0., -.10 - worst_dd)
+    return {'method': SELECTION_METHOD, 'scenarios': scenarios,
+            'worst_fold_sharpe': worst, 'score': float(score),
+            'passed': all(s['positive_folds'] == 2 for s in scenarios.values()),
+            'uses_holdout': False}
 
 
 def entry_indices(held):
@@ -73,12 +104,16 @@ def walk_forward_optimize(candidates, prices):
         fold_sharpe = [max(-5., min(5., f["sharpe"])) for f in folds]
         # A candidate with no active validation bars has no measurable edge.
         # Retain its diagnostic score but never call it an optimized winner.
-        score = float(sum(fold_sharpe) / 2
+        legacy_score = float(sum(fold_sharpe) / 2
                       - 2 * max(0., -.10 - min(f["max_drawdown"] for f in folds))
                       - .25 * sum(f["total_return"] <= 0 for f in folds))
+        robustness = training_scenarios(training, held, (a, b, count))
+        score = robustness['score']
         trials.append({"name": candidate.name, "family":candidate.family,
                        "fast":candidate.fast, "slow":candidate.slow,
-                       "score":score, "train":whole, "validation_folds":folds,
+                       "score":score, "legacy_score":legacy_score,
+                       "training_robustness":robustness,
+                       "train":whole, "validation_folds":folds,
                        "active_training_bars":active_total,
                        "active_validation_bars":active_validation,
                        "active_validation_by_fold":active_by_fold,
@@ -92,14 +127,17 @@ def walk_forward_optimize(candidates, prices):
     winner = max(eligible, key=lambda i: (trials[i]["score"], -i)) if eligible else 0
     informative = bool(eligible)
     any_active = any(t["active_validation_bars"] > 0 for t in trials)
-    status = ("OPTIMIZED" if informative else
+    robust = informative and trials[winner]['training_robustness']['passed']
+    status = ("ROBUST_TRAINING_SELECTION" if robust else
+              "FRAGILE_TRAINING_SELECTION" if informative else
               "INSUFFICIENT_VALIDATION_TRADES" if any_active else
               "NO_ACTIVE_VALIDATION_SIGNALS")
     # Keep JSON summaries only. The real closed bars are retrieved from Alpaca.
     return {"selected":candidates[winner], "score":trials[winner]["score"],
             "selection_informative":informative,
+            "selection_robust":bool(robust),
             "selection_status":status,
             "train":trials[winner]["train"],
             "training_prices":training_prices,
             "validation_return_boundaries":[a,b,count],
-            "trials":trials, "method":"two_chronological_train_only_folds"}
+            "trials":trials, "method":SELECTION_METHOD}

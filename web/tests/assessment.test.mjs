@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   assess,
+  assessEvaluation,
   rankEvidence,
   fundComparisons,
   latestEvaluations,
@@ -53,6 +54,36 @@ test("all seven explicit historical checks total 100 independently of forward re
   );
   r.forward = { observations: 60, return: -0.9, eligible_shadow: false };
   assert.equal(assess(r).score, 100);
+});
+
+test("fragile training loses resilience points without claiming sparse trades", () => {
+  const row = make();
+  row.evaluations.daily.trial.training_robustness = { passed: false };
+  const a = assess(row);
+  assert.equal(a.score, 85);
+  assert.equal(a.capped, false);
+  assert.equal(a.checks[0].title, 'Training resilience');
+  assert.equal(a.checks[0].status, 'fail');
+});
+
+test("each saved test receives its own score without borrowing current results", () => {
+  const row = make(), e = row.evaluations.daily;
+  const result = { period: 'hourly', out_of_sample: e.out_of_sample,
+    diagnostics: e.trial.diagnostics, holdout_entries: 10, holdout_active_bars: 100,
+    selection_informative: true, robustness: e.result.robustness,
+    training_robustness: { passed: true } };
+  assert.equal(assessEvaluation(result).score, 100);
+  assert.equal(assessEvaluation({...result, robustness: {simulations: 200}}).score, 85);
+  assert.equal(assessEvaluation(result).forward, null);
+});
+
+test("different evaluation methods cannot lend stress results on identical data", () => {
+  const e = {symbol: 'SPY', period: 'daily', asof: '2026-10-21',
+    evaluation_version: 'new', data_fingerprint: 'same', selected: 'SPY:trend:20:80',
+    trials: [{family: 'trend', fast: 20, slow: 80, out_of_sample: {total_return: .1}}]};
+  const r = {strategy_key: e.selected, period: e.period, asof: e.asof,
+    evaluation_version: 'old', data_fingerprint: 'same', robustness: {simulations: 10000, sharpe_p05: 1}};
+  assert.equal(strategyRows({experiments: [e], research: [r]})[0].evaluations.daily.result, undefined);
 });
 test("insufficient training or test entries cap historical points at 39", () => {
   const r = make();

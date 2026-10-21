@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { strategyRows, rankedStrategies } from "../lib/strategy-data.mjs";
 import {
   assess,
+  assessEvaluation,
   rankEvidence,
   fundComparisons,
   latestEvaluations,
@@ -58,6 +59,17 @@ const when = (s, time = false) => {
 };
 const label = (row) =>
   `${row.symbol} · ${row.family.replaceAll("_", " ")} ${row.fast}/${row.slow}`;
+const strategyExplanation = (row) => {
+  const {fast, slow, family} = row;
+  return {
+    trend: `Invests when the average of the last ${fast} closes is above the ${slow}-close average. Otherwise holds cash.`,
+    reversion: `Looks for a pullback below the ${fast}-close average while price stays within 6% of the ${slow}-close average.`,
+    breakout: `Invests after a new ${fast}-bar high when price is also above its ${slow}-close average.`,
+    momentum: `Invests when price has risen over both the ${fast}-bar and roughly ${slow}-bar windows.`,
+    volatility: `Looks for a ${fast}-bar breakout when volatility over the ${slow}-close window is within the preset range.`,
+    variance_ratio: `Checks whether ${fast}-bar moves show statistical persistence in the latest ${slow} closes, together with positive drift.`,
+  }[family] || "Uses a registered signal computed from completed market bars.";
+};
 const tone = (n) =>
   Number.isFinite(n) ? (n > 0 ? "positive" : n < 0 ? "negative" : "") : "muted";
 function Empty({ title, children }) {
@@ -174,12 +186,12 @@ function Overview({ data, rows, openStrategy }) {
           <table className="fund-table">
             <thead>
               <tr>
-                <th>Fund</th>
-                <th>Best candidate</th>
-                <th>Score</th>
-                <th>Total test return</th>
-                <th>Forward sessions</th>
-                <th>Assessment</th>
+                <th scope="col">Fund</th>
+                <th scope="col">Best candidate</th>
+                <th scope="col">Score</th>
+                <th scope="col">Total test return</th>
+                <th scope="col">Forward sessions</th>
+                <th scope="col">Assessment</th>
               </tr>
             </thead>
             <tbody>
@@ -235,10 +247,11 @@ function Overview({ data, rows, openStrategy }) {
           />
           <ol className="process-list">
             <li>
-              <b>Train on the first 55%</b>
+              <b>Select for resilience</b>
               <span>
-                Two chronological folds compare parameters. Later prices do not
-                choose the winner.
+                The first 55% of prices test each candidate at base cost,
+                higher cost and delayed execution. Its weakest validation
+                result determines its training rank.
               </span>
             </li>
             <li>
@@ -306,9 +319,9 @@ function Account({ data }) {
           <table>
             <thead>
               <tr>
-                <th>Holding</th>
-                <th>Market value</th>
-                <th>Unrealized P&amp;L</th>
+                <th scope="col">Holding</th>
+                <th scope="col">Market value</th>
+                <th scope="col">Unrealized P&amp;L</th>
               </tr>
             </thead>
             <tbody>
@@ -351,6 +364,7 @@ function StrategyDetail({ row, period }) {
           : period.toUpperCase() + " BARS"}
       </p>
       <h2>{label(row)}</h2>
+      <p className="strategy-explanation">{strategyExplanation(row)} A bar is one {period === "hourly" ? "hour" : "trading session"} in this view.</p>
       <p className="quiet">
         Test {when(e?.holdout_start ?? e?.result?.holdout_start)} to{" "}
         {when(e?.asof)}. Returns are cumulative, not annual.
@@ -390,6 +404,7 @@ function StrategyDetail({ row, period }) {
           <dd>{number(a.entries)}</dd>
         </div>
       </dl>
+      <TrainingReview training={a.training} selected={e?.selected} informative={e?.trial?.informative ?? e?.result?.selection_informative} />
       <details className="disclosure" open>
         <summary>How this score is calculated</summary>
         <ul className="check-list">
@@ -514,7 +529,7 @@ function StrategyDetail({ row, period }) {
   );
 }
 function Strategies({ rows, initial }) {
-  const [period, setPeriod] = useState("daily"),
+  const [period, setPeriod] = useState(initial?.period || "daily"),
     [sort, setSort] = useState("evidence"),
     [symbol, setSymbol] = useState(initial?.symbol || "all"),
     [query, setQuery] = useState(""),
@@ -617,10 +632,10 @@ function Strategies({ rows, initial }) {
                 <table className="strategy-table">
                   <thead>
                     <tr>
-                      <th>Strategy</th>
-                      <th>Score</th>
-                      <th>Test return</th>
-                      <th>Entries</th>
+                      <th scope="col">Strategy</th>
+                      <th scope="col">Score</th>
+                      <th scope="col">Test return</th>
+                      <th scope="col">Entries</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -708,18 +723,47 @@ function Strategies({ rows, initial }) {
     </>
   );
 }
-function ResearchLab({ data, rows }) {
+function TrainingReview({ training, selected, informative }) {
+  if (!training) return (
+    <p className="section-note">This saved test predates cost and timing checks during selection. A new evaluation will add them.</p>
+  );
+  const names = { base_8bps: "Base cost", cost_32bps: "Four times cost", delay_one_bar: "One bar later" };
+  return (
+    <details className="disclosure training-review" open>
+      <summary>Why the engine {selected ? "selected" : "evaluated"} this strategy</summary>
+      <p className="section-note">
+        {informative === false
+          ? "Too few training entries to support a selection. This is a diagnostic reference."
+          : training.passed
+            ? "Positive in both training validation periods under every execution scenario."
+            : "At least one training period loses money under a tested execution scenario. This candidate cannot pass the research gates."}
+      </p>
+      <div className="table-scroll">
+        <table className="training-table">
+          <thead><tr><th scope="col">Training scenario</th><th scope="col">Period 1</th><th scope="col">Period 2</th></tr></thead>
+          <tbody>{Object.entries(training.scenarios || {}).map(([key, scenario]) => (
+            <tr key={key}><td>{names[key] || key}</td>{scenario.folds.map((fold, index) => (
+              <td key={index} className={tone(fold.total_return)}>{pct(fold.total_return)}</td>
+            ))}</tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <p className="section-note">Training rank {number(training.score, 2)}. Based on the weakest of six risk-adjusted results, with a drawdown penalty. Only the first 55% of prices are used.</p>
+    </details>
+  );
+}
+function ResearchLab({ data, rows, openStrategy }) {
   const [period, setPeriod] = useState("daily");
   const feedback = researchFeedback(rows, period),
     recent = latestEvaluations(data?.research, period);
   return (
     <>
       <div className="page-intro">
-        <h2>Find why a strategy fails.</h2>
+        <h2>Understand each saved test.</h2>
         <p>
-          This is parameter selection and forward scoring, not reinforcement
-          learning. Diagnose weaknesses here before proposing another
-          hypothesis.
+          Compare the saved selection, its weakest assumptions and the evidence
+          still missing. New evaluations select parameters from training data;
+          each new market session grades the saved signals.
         </p>
       </div>
       <div className="filters compact">
@@ -740,6 +784,11 @@ function ResearchLab({ data, rows }) {
         </p>
       </div>
       <section className="panel">
+        <Heading kicker="PARAMETER LEARNING" title="Choose candidates that survive execution friction" />
+        <p className="section-note">Each parameter set faces two training validation periods at 8 bps, 32 bps and one extra bar of delay. The engine ranks the weakest result. A candidate that loses money in any of those periods cannot pass the research gates. Repeated history adds no independent forward sessions.</p>
+        <p className="section-note">This is a fixed, auditable selection rule. It does not rewrite itself from the displayed holdout results.</p>
+      </section>
+      <section className="panel">
         <Heading
           kicker="RESEARCH FEEDBACK"
           title="Where the evidence breaks down"
@@ -749,10 +798,10 @@ function ResearchLab({ data, rows }) {
             <table>
               <thead>
                 <tr>
-                  <th>Check</th>
-                  <th>Failed</th>
-                  <th>Missing / unfinished</th>
-                  <th>Evaluated variants</th>
+                  <th scope="col">Check</th>
+                  <th scope="col">Failed</th>
+                  <th scope="col">Missing / unfinished</th>
+                  <th scope="col">Evaluated variants</th>
                 </tr>
               </thead>
               <tbody>
@@ -787,7 +836,7 @@ function ResearchLab({ data, rows }) {
         >
           <span className="quiet">{period} · duplicates collapsed</span>
         </Heading>
-        <EvaluationTable entries={recent} />
+        <EvaluationTable entries={recent} openStrategy={openStrategy} />
       </section>
       <section className="panel">
         <Heading
@@ -795,7 +844,7 @@ function ResearchLab({ data, rows }) {
           title="Seven checks. Fixed weights."
         />
         <p className="section-note">
-          Training activity 15, sufficient test trades 15, buy-and-hold
+          Training resilience 15, sufficient test trades 15, buy-and-hold
           comparison 20, test consistency 15, drawdown 10, higher-cost
           resilience 10 and final stress test 15. The score is a heuristic
           checklist, not a calibrated forecast. It does not correct for testing
@@ -811,7 +860,7 @@ function ResearchLab({ data, rows }) {
     </>
   );
 }
-function EvaluationTable({ entries = [] }) {
+function EvaluationTable({ entries = [], openStrategy }) {
   if (!entries.length)
     return (
       <Empty title="No saved evaluations returned">
@@ -824,24 +873,26 @@ function EvaluationTable({ entries = [] }) {
       <table>
         <thead>
           <tr>
-            <th>Fund / selected parameters</th>
-            <th>Data through</th>
-            <th>Test return</th>
-            <th>Stress scenarios</th>
-            <th>Research gates</th>
+            <th scope="col">Fund / selected parameters</th>
+            <th scope="col">Data through</th>
+            <th scope="col">Score / 100</th>
+            <th scope="col">Test return</th>
+            <th scope="col">Stress scenarios</th>
+            <th scope="col">Research gates</th>
           </tr>
         </thead>
         <tbody>
           {entries.map((r) => (
             <tr key={`${r.symbol}:${r.period}`}>
               <td>
-                <b>{label(r)}</b>
+                <button className="text-button" onClick={() => openStrategy(r)}><b>{label(r)}</b></button>
                 <small>
                   {r.period} · training-selected
                   {r.selection_informative === false ? " reference only" : ""}
                 </small>
               </td>
               <td>{when(r.asof)}</td>
+              <td><Score value={assessEvaluation(r).score} /><small>{assessEvaluation(r).status}</small></td>
               <td className={tone(r.out_of_sample?.total_return)}>
                 {pct(r.out_of_sample?.total_return)}
               </td>
@@ -884,11 +935,11 @@ function MarketData({ data }) {
             <table>
               <thead>
                 <tr>
-                  <th>Fund</th>
-                  <th>Test frequency</th>
-                  <th>Last complete bar, ET</th>
-                  <th>Bars in test</th>
-                  <th>Model signal</th>
+                  <th scope="col">Fund</th>
+                  <th scope="col">Test frequency</th>
+                  <th scope="col">Last complete bar, ET</th>
+                  <th scope="col">Bars in test</th>
+                  <th scope="col">Model signal</th>
                 </tr>
               </thead>
               <tbody>
@@ -975,9 +1026,9 @@ function System({ data }) {
             <table>
               <thead>
                 <tr>
-                  <th>Job</th>
-                  <th>Started, ET</th>
-                  <th>Outcome</th>
+                  <th scope="col">Job</th>
+                  <th scope="col">Started, ET</th>
+                  <th scope="col">Outcome</th>
                 </tr>
               </thead>
               <tbody>
@@ -1046,7 +1097,7 @@ export default function Home() {
   const rows = strategyRows(data),
     title = tab === "Overview" ? "Strategy review" : tab;
   const openStrategy = (row, symbol) => {
-    setInitial({ key: row?.key, symbol: symbol || row?.symbol || "all" });
+    setInitial({ key: row?.key || row?.strategy_key, symbol: symbol || row?.symbol || "all", period: row?.period || "daily" });
     setTab("Strategies");
   };
   const navigate = (name) => {
@@ -1079,7 +1130,7 @@ export default function Home() {
         <div className="sidebar-foot">
           <span className="dot good" />
           Paper research only<p>No live-money trading</p>
-          <small>Evidence checklist v1</small>
+          <small>Research workspace v2</small>
         </div>
       </aside>
       <main>
@@ -1147,7 +1198,7 @@ export default function Home() {
               initial={initial}
             />
           ) : tab === "Research lab" ? (
-            <ResearchLab data={data} rows={rows} />
+            <ResearchLab data={data} rows={rows} openStrategy={openStrategy} />
           ) : tab === "Market data" ? (
             <MarketData data={data} />
           ) : (

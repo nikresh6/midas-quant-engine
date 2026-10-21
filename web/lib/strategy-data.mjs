@@ -40,8 +40,8 @@ export function strategyRows(data) {
     const old = row.evaluations[r.period];
     if (
       old?.asof === r.asof &&
-      old.data_fingerprint &&
-      old.data_fingerprint !== r.data_fingerprint
+      ((old.data_fingerprint && old.data_fingerprint !== r.data_fingerprint) ||
+        (old.evaluation_version && old.evaluation_version !== r.evaluation_version))
     )
       continue;
     if (!old || r.asof > old.asof || (r.asof === old.asof && !old.result))

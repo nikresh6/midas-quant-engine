@@ -9,7 +9,7 @@ import json
 import numpy as np
 from .core import metrics
 
-EVIDENCE_VERSION = "historical-checklist-v1"
+EVIDENCE_VERSION = "evidence-v2-robust-training"
 
 
 def data_fingerprint(bars):

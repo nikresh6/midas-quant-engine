@@ -37,4 +37,4 @@ Operational readiness now includes the persisted last scheduler tick, latest com
 
 ## Strategy evidence workspace
 
-The proposed evidence workspace adds transparent historical scores, fund comparisons and per-variant benchmark/cost diagnostics. See [scoring rules, limitations and validation](docs/research/evidence-workspace.md). Scores are for inspection and never select orders.
+The proposed evidence workspace adds transparent historical scores, fund comparisons and per-variant benchmark/cost diagnostics. Selection now ranks each candidate's weakest training fold across base cost, four-times cost and delayed execution. A new training-resilience gate requires positive results in all six fold/scenario combinations. The first-55% boundary and independent forward gates remain. See [scoring rules, limitations and validation](docs/research/evidence-workspace.md). Scores are for inspection and never select orders. These changes require review and deployment of both the frontend and backend.

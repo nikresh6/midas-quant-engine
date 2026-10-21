@@ -53,6 +53,7 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
              "drawdown_limit": oos["max_drawdown"] > -.15,
              "beats_baseline_sharpe": oos["sharpe"] > baseline["sharpe"],
              "active_validation": optimization["selection_informative"],
+             "robust_training": optimization["selection_robust"],
              "min_holdout_trades": sufficient_oos}
     chosen_trial = next(t for t in optimization["trials"]
                         if (t["family"], t["fast"], t["slow"]) ==
@@ -69,6 +70,7 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
             "status": "RESEARCH_ONLY", "selection_score_train": score,
             "selection_informative": optimization["selection_informative"],
             "selection_status": optimization["selection_status"],
+            "training_robustness": chosen_trial["training_robustness"],
             "holdout_active_bars": holdout_active_bars,
             "holdout_entries": holdout_entries,
             "min_holdout_entries": MIN_HOLDOUT_ENTRIES,

@@ -1,15 +1,16 @@
 :root {
-  color-scheme: dark;
-  --canvas: #101619;
-  --panel: #1a2226;
-  --panel-raised: #202b30;
+  color-scheme: light;
+  --canvas: #f3f1eb;
+  --panel: #fffef9;
+  --panel-raised: #eae6dc;
   --sidebar: #141c20;
-  --line: #39474d;
-  --text: #f2eee3;
-  --muted: #b5c0c2;
-  --gold: #dec17f;
-  --green: #a7d0b5;
-  --red: #f4a395;
+  --line: #c8c5bb;
+  --text: #202725;
+  --muted: #555f5c;
+  --gold: #75571d;
+  --green: #276443;
+  --red: #a22e26;
+  --on-accent: #fffef9;
   --sans: "IBM Plex Sans", Arial, sans-serif;
   --mono: "IBM Plex Mono", Consolas, monospace;
 }
@@ -43,9 +44,9 @@ button {
 }
 button:disabled {
   cursor: not-allowed;
-  color: #a2afb3;
-  background: #253138;
-  border-color: #46545a;
+  color: var(--muted);
+  background: var(--panel-raised);
+  border-color: var(--line);
 }
 button:focus-visible,
 a:focus-visible,
@@ -132,6 +133,12 @@ dd {
   min-height: 100vh;
 }
 .sidebar {
+  --text: #f2eee3;
+  --muted: #b5c0c2;
+  --gold: #dec17f;
+  --green: #a7d0b5;
+  --line: #39474d;
+  color: var(--text);
   position: sticky;
   top: 0;
   height: 100vh;
@@ -273,13 +280,13 @@ main {
   border-radius: 2px;
   padding: 10px 16px;
   background: var(--gold);
-  color: #171d20;
+  color: var(--on-accent);
   font-size: 13px;
   font-weight: 500;
 }
 .button:hover:not(:disabled) {
-  background: #f0d79e;
-  border-color: #f0d79e;
+  background: #5d4313;
+  border-color: #5d4313;
 }
 .button.secondary {
   background: transparent;
@@ -288,12 +295,12 @@ main {
   gap: 8px;
 }
 .button.secondary:hover:not(:disabled) {
-  background: #303e45;
-  border-color: #75868d;
+  background: var(--panel-raised);
+  border-color: var(--muted);
 }
 .button.secondary:disabled {
-  color: #82949d;
-  background: #1a252b;
+  color: var(--muted);
+  background: var(--panel-raised);
 }
 .text-button {
   border: 0;
@@ -347,7 +354,7 @@ main {
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  background: #202b30;
+  background: var(--panel-raised);
 }
 .lead-assessment .eyebrow {
   margin: 0;
@@ -417,7 +424,7 @@ th {
   font-family: var(--mono);
   font-weight: 400;
   letter-spacing: 0.4px;
-  background: #182025;
+  background: var(--canvas);
   padding: 12px 16px;
   white-space: nowrap;
   border-block: 1px solid var(--line);
@@ -425,7 +432,7 @@ th {
 td {
   padding: 16px;
   line-height: 1.5;
-  border-bottom: 1px solid #303f45;
+  border-bottom: 1px solid var(--line);
 }
 th:first-child,
 td:first-child {
@@ -550,17 +557,17 @@ td small {
 }
 .filters select,
 .filters input {
-  border: 1px solid #5b6a70;
+  border: 1px solid var(--muted);
   border-radius: 2px;
   padding: 10px 12px;
   height: 44px;
-  background: #111a1e;
+  background: var(--panel);
   color: var(--text);
   min-width: 0;
   width: 100%;
 }
 .filters input::placeholder {
-  color: #a4b2b8;
+  color: var(--muted);
 }
 .filters.compact {
   align-items: center;
@@ -614,7 +621,7 @@ td small {
   min-width: 16px;
 }
 .selected-row {
-  background: #303d41;
+  background: #eee7d7;
   box-shadow: inset 3px 0 var(--gold);
 }
 .selected-row .strategy-button {
@@ -670,9 +677,21 @@ td small {
   font-size: 15px;
   line-height: 1.6;
 }
+.strategy-explanation {
+  margin: 16px 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.training-table td,
+.training-table th {
+  padding: 12px 8px;
+}
+.training-review .section-note {
+  padding-inline: 0;
+}
 .score-track {
   height: 4px;
-  background: #48545a;
+  background: var(--line);
   margin: 16px 0 12px;
 }
 .score-track > span {
@@ -720,7 +739,7 @@ td small {
 }
 .check-list li {
   padding: 12px 0;
-  border-top: 1px solid #35444a;
+  border-top: 1px solid var(--line);
 }
 .check-list li > div {
   display: flex;
@@ -788,10 +807,10 @@ progress {
   width: 100%;
   margin: 0 0 16px;
   border: 0;
-  background: #48545a;
+  background: var(--line);
 }
 progress::-webkit-progress-bar {
-  background: #48545a;
+  background: var(--line);
 }
 progress::-webkit-progress-value {
   background: var(--green);
@@ -813,14 +832,14 @@ progress::-moz-progress-bar {
   max-width: 560px;
 }
 .connection-banner {
-  background: #362d21;
+  background: #eee5d2;
   border-left: 3px solid var(--gold);
   padding: 16px 24px;
   margin-bottom: 24px;
   font-size: 14px;
 }
 .connection-banner p {
-  color: #ded2b7;
+  color: var(--muted);
   margin-top: 4px;
   font-size: 13px;
 }

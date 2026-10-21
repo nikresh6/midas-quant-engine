@@ -390,7 +390,9 @@ class Storage:
                 # Never attach an older holdout to a newer training-only comparison.
                 same_data = (not entry.get('data_fingerprint') or
                              entry.get('data_fingerprint') == result.get('data_fingerprint'))
-                if entry.get('asof') == result.get('asof') and same_data:
+                same_version = (not entry.get('evaluation_version') or
+                                entry.get('evaluation_version') == result.get('evaluation_version'))
+                if entry.get('asof') == result.get('asof') and same_data and same_version:
                     entry['result'] = result
                     entry['out_of_sample'] = result.get('out_of_sample')
         for forward in self.shadow_leaders(limit=500):
