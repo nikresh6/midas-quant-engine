@@ -180,7 +180,12 @@ class Storage:
         if not optimization.get("trials"):
             raise ValueError("Experiment needs actual chronological trial results")
         key = f"{period}:{result['strategy_key'].split(':')[0]}:{result['asof']}"
+        if result.get('evaluation_version') and result.get('data_fingerprint'):
+            key += f":{result['evaluation_version']}:{result['data_fingerprint']}"
         data = {"period":period, "symbol":result["symbol"], "asof":result["asof"],
+                "evaluation_version":result.get("evaluation_version"),
+                "data_fingerprint":result.get("data_fingerprint"),
+                "holdout_start":result.get("holdout_start"),
                 "selected":result["strategy_key"],
                 "training_prices":optimization["training_prices"],
                 "validation_return_boundaries":optimization["validation_return_boundaries"],
@@ -344,7 +349,7 @@ class Storage:
                             'eligible_shadow':bool(eligible),'signal':entry['signal'],
                             'latest_bar':entry['latest_bar']})
         results.sort(key=lambda r:(r['eligible_shadow'], r['sharpe'] if r['sharpe'] is not None else -100, r['observations']),reverse=True)
-        return results[:max(1,min(100,int(limit)))]
+        return results[:max(1,min(500,int(limit)))]
 
     def strategy_dashboard(self, symbols, candidates):
         """Every registered variant, even before its first forward outcome.
@@ -374,16 +379,23 @@ class Storage:
                 if key in rows:
                     rows[key]['evaluations'].setdefault(e['period'], {
                         'asof': e['asof'], 'trial': trial,
+                        'evaluation_version': e.get('evaluation_version'),
+                        'data_fingerprint': e.get('data_fingerprint'),
+                        'holdout_start': e.get('holdout_start'),
                         'selected': key == e['selected'], 'out_of_sample': trial.get('out_of_sample')})
         for result in research:
             key, period = result.get('strategy_key'), result.get('period')
             if key in rows and period:
                 entry = rows[key]['evaluations'].setdefault(period, {'asof': result.get('asof')})
                 # Never attach an older holdout to a newer training-only comparison.
-                if entry.get('asof') == result.get('asof'):
+                same_data = (not entry.get('data_fingerprint') or
+                             entry.get('data_fingerprint') == result.get('data_fingerprint'))
+                same_version = (not entry.get('evaluation_version') or
+                                entry.get('evaluation_version') == result.get('evaluation_version'))
+                if entry.get('asof') == result.get('asof') and same_data and same_version:
                     entry['result'] = result
                     entry['out_of_sample'] = result.get('out_of_sample')
-        for forward in self.shadow_leaders(limit=100):
+        for forward in self.shadow_leaders(limit=500):
             if forward['key'] in rows:
                 rows[forward['key']]['forward'] = forward
         return list(rows.values())
@@ -465,4 +477,5 @@ class Storage:
             cur.execute('SELECT symbol,qty,strategy_key FROM paper_positions WHERE qty > 0')
             rows = cur.fetchall()
         return [{'symbol':r[0],'qty':float(r[1]),'strategy_key':r[2]} for r in rows]
+
 

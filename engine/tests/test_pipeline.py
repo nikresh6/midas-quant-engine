@@ -49,7 +49,8 @@ def test_train_only_strategy_selection_preserves_oos():
         assert result['robustness']['status']=='INSUFFICIENT_HOLDOUT_TRADES'
     assert result['bars']==650
     assert result['origin']=='code strategy registry'
-    assert len(result['gates'])==7
+    assert len(result['gates'])==8
+    assert result['gates']['robust_training'] == result['optimization']['selection_robust']
 
 def test_forward_observation_is_not_backfilled(tmp_path,monkeypatch):
     store=setup_store(tmp_path,monkeypatch)

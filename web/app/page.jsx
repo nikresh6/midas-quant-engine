@@ -1,101 +1,1219 @@
-'use client';
-import {useState,useEffect,useCallback,useRef} from 'react';
-import {strategyRows,rankedStrategies} from '../lib/strategy-data.mjs';
-import {LayoutDashboard,FlaskConical,ChartNoAxesCombined,BrainCircuit,Settings2,ArrowUpRight,ArrowDownRight,RefreshCw,ShieldCheck,Lock,Server,Database,Activity,Clock3,ArrowRight,ExternalLink,ChevronDown, CircleDot, Radio, CircleHelp, AlertTriangle} from 'lucide-react';
-const NAV=[{name:'Overview',icon:LayoutDashboard},{name:'Research lab',icon:FlaskConical},{name:'Strategies',icon:ChartNoAxesCombined},{name:'Market intelligence',icon:BrainCircuit},{name:'Infrastructure',icon:Server}];
-const fmt=(n,opts={})=>typeof n==='number'&&Number.isFinite(n)?new Intl.NumberFormat('en-US',opts).format(n):'N/A';
-const money=(n)=>fmt(n,{style:'currency',currency:'USD',maximumFractionDigits:2});
-const signed=(n)=>typeof n==='number'?`${n>=0?'+':''}${money(n)}`:'N/A';
-const marketDate=(stamp)=>stamp?new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'numeric',day:'numeric',year:'numeric'}).format(new Date(stamp)):'N/A';
-const noTrades=(r)=>r.activity_status==='NO_TRADE'||(r.family==='variance_ratio'&&r.out_of_sample?.volatility===0&&r.out_of_sample?.total_return===0);
-const sparse=(r)=>r.activity_status==='TOO_FEW_TRADES'||r.robustness?.status==='INSUFFICIENT_HOLDOUT_TRADES';
-const noTrainingSignals=(e)=>(e.trials||[]).length>0&&(e.trials||[]).every(t=>t.informative===false||(t.validation_folds||[]).length===2&&t.validation_folds.every(f=>f.volatility===0&&f.total_return===0));
-function SectionTitle({eyebrow,title,right}){return <div className="section-head"><div><div className="eyebrow">{eyebrow}</div><h2>{title}</h2></div>{right}</div>}
-function Empty({icon:Icon=CircleDot,title,body}){return <div className="empty"><div className="empty-symbol"><Icon size={20}/></div><strong>{title}</strong><span>{body}</span></div>}
-function Pill({state}){return <span className={'pill '+(state==='connected'?'online':'warning')}><span className="status-led"/>{state==='connected'?'Connected':state==='setup_required'?'Setup required':state==='offline'?'Engine offline':state==='loading'?'Connecting':'Unavailable'}</span>}
-function Portfolio({data}){
-const account=data?.account; const positions=data?.positions||[];
-return <>
-  <div className="kpi-grid">
-    <div className="kpi primary"><div className="kpi-label">Portfolio equity <span className="mini-label">ALPACA PAPER</span></div><div className="kpi-number">{money(account?.equity)}</div><div className="kpi-caption">{account?'Reported directly by the connected paper account':'Connect a paper brokerage to see verified balances'}</div></div>
-    <div className="kpi"><div className="kpi-label">Available cash</div><div className="kpi-number">{money(account?.cash)}</div><div className="kpi-caption">Unallocated buying capital</div></div>
-    <div className="kpi"><div className="kpi-label">Open positions</div><div className="kpi-number">{account?fmt(positions.length):'N/A'}</div><div className="kpi-caption">Verified broker holdings only</div></div>
-    <div className="kpi"><div className="kpi-label">Research candidates</div><div className="kpi-number">{data?.connected?fmt((data.research||[]).length):'N/A'}</div><div className="kpi-caption">Recently stored evaluations</div></div>
-  </div>
-  <div className="two-col">
-    <section className="panel large"><SectionTitle eyebrow="PORTFOLIO" title="Paper positions" right={<span className="panel-status">Broker reported</span>}/>
-    {positions.length&&account?<div className="position-wrap"><div className="position-head"><span>ASSET</span><span>QUANTITY</span><span>VALUE</span><span>UNREALIZED P&L</span></div>{positions.map((p,i)=><div className="position-row" key={i}><span><span className="symbol-square">{p.symbol.slice(0,1)}</span><strong>{p.symbol}</strong></span><span>{fmt(p.qty)}</span><span>{money(p.market_value)}</span><span className={p.unrealized_pl>=0?'positive':'negative'}>{signed(p.unrealized_pl)}</span></div>)}</div>:<Empty icon={ChartNoAxesCombined} title="No verified positions" body={account?"The connected paper account has no holdings.":"Broker holdings have not been verified. Check the connection status."}/>}
-    </section>
-    <section className="panel"><SectionTitle eyebrow="ENGINE STATUS" title="Operational readiness"/>
-      <div className="readiness"><div className="readiness-row"><span><Radio size={16}/> Paper brokerage</span><span className={data?.broker_status==='connected'?'positive':'muted'}>{data?.broker_status==='connected'?'Connected':'Not connected'}</span></div><div className="readiness-row"><span><Activity size={16}/> Market hours</span><span className="muted">{data?.market_status||'Unknown'}</span></div><div className="readiness-row"><span><FlaskConical size={16}/> Research results</span><span className="muted">{data?.research?.length||0} available</span></div><div className="readiness-row"><span><ShieldCheck size={16}/> Paper execution</span><span className={data?.paper_execution_enabled?"positive":"muted"}>{data?.paper_execution_enabled?"Authorized":"Disabled"}</span></div><div className="readiness-row"><span><Lock size={16}/> Live-money orders</span><span className="safe">Permanently disabled</span></div></div>
-      <div className="note"><Lock size={15}/><span>New strategies require independent out-of-sample tests and 60 forward sessions before paper promotion.</span></div>
-    </section>
-  </div>
-  <section className="panel research-preview"><SectionTitle eyebrow="RESEARCH PIPELINE" title="Latest evaluations" right={<span className="panel-status">Real bars · after costs</span>}/><ResearchTable entries={data?.research||[]}/></section><JobStatus jobs={data?.jobs||[]}/>
-</>}
-function ResearchTable({entries}){
- if(!entries.length)return <Empty icon={FlaskConical} title="No research results available" body="No saved evaluations were returned. Check database readiness and the scheduler audit records."/>;
- const newestByPeriod={};
- entries.forEach(r=>{const ts=Date.parse(r.asof);if(Number.isFinite(ts))newestByPeriod[r.period]=Math.max(newestByPeriod[r.period]||0,ts)});
- return <div className="table-wrap"><table><thead><tr><th>ETF / STRATEGY</th><th>DATA THROUGH</th><th>TEST SHARPE</th><th>STRESS P05</th><th>TEST RETURN</th><th>RESEARCH GATES</th></tr></thead><tbody>{entries.map((r,i)=>{
- const stale=Number.isFinite(Date.parse(r.asof))&&newestByPeriod[r.period]-Date.parse(r.asof)>7*86400000;
- const inactive=noTrades(r);
- return <tr key={r.strategy_key+':'+i}><td><b>{r.symbol||'N/A'} · {r.name}</b><small>{r.period||'daily'} · Alpaca IEX</small></td><td>{r.asof?marketDate(r.asof):(r.date||'N/A')}{stale&&<small className="negative">STALE DATA</small>}</td><td>{inactive?'N/A':fmt(r.out_of_sample?.sharpe,{maximumFractionDigits:2})}</td><td>{inactive||sparse(r)?'INSUFFICIENT':fmt(r.robustness?.sharpe_p05,{maximumFractionDigits:2})}</td><td>{typeof r.out_of_sample?.total_return==='number'?fmt(r.out_of_sample.total_return,{style:'percent',maximumFractionDigits:1}):'N/A'}</td><td><span className={'tag '+(r.passed_research_gates?'positive':'amber')}>{stale?'STALE':inactive?'NO TRADES':sparse(r)?'TOO FEW TRADES':r.passed_research_gates?'PASSED':'RESEARCH'}</span></td></tr>})}</tbody></table></div>
-}
-function ExperimentHistory({entries=[]}){
- const recent=entries.slice(0,12);
- return <section className="panel"><SectionTitle eyebrow="TRAINING LEDGER" title="Walk-forward experiments" right={<span className="panel-status">Training folds only · TiDB</span>}/>
- {recent.length?<div className="table-wrap"><table><thead><tr><th>RUN</th><th>ETF</th><th>SELECTED PARAMETERS</th><th>FOLD SCORE</th><th>TRIALS</th></tr></thead><tbody>
- {recent.map((e,i)=>{const selected=(e.trials||[]).find(t=>e.selected===e.symbol+':'+t.family+':'+t.fast+':'+t.slow);return <tr key={e.period+':'+e.symbol+':'+e.asof+':'+i}><td><b>{e.period==='midday'?'NOON':e.period==='daily'?'FINAL':'HOURLY'}</b><small>{marketDate(e.asof)}</small></td><td><b>{e.symbol}</b></td><td>{e.selected?.split(':').slice(1).join(' · ')||'N/A'}{noTrainingSignals(e)&&<small>Diagnostic reference only</small>}</td><td>{noTrainingSignals(e)?'INSUFFICIENT ENTRIES':fmt(selected?.score,{maximumFractionDigits:2})}</td><td>{e.trials?.length||0}</td></tr>})}
- </tbody></table></div>:<Empty icon={Clock3} title="No walk-forward experiments yet" body="Completed hourly, noon and after-close research runs write parameter comparisons to TiDB once the engine deploys."/>}</section>
-}
-function JobStatus({jobs=[]}){
- const list=jobs.filter(j=>j.key?.startsWith('research:')).slice(0,5);
- return <section className="panel job-panel"><SectionTitle eyebrow="SCHEDULER" title="Recent verified runs" right={<span className="panel-status">TiDB audit log</span>}/>{list.length?<div className="readiness">{list.map(j=><div className="readiness-row" key={j.key}><span><Clock3 size={14}/>{j.key.replace('research:','').replace(':',' · ')}</span><span className={j.status==='completed'?'positive':j.status==='failed'?'negative':'muted'}>{j.status==='failed'?('Failed · '+(j.result?.error||'See Render logs')):j.result?.errors?.length?('Completed with '+j.result.errors.length+' data warning(s)') : j.status}</span></div>)}</div>:<Empty icon={Clock3} title="No run records available" body="No scheduler audit records were returned. API connectivity alone does not verify scheduled research."/>}</section>
-}
-const percent=(n)=>fmt(n,{style:'percent',maximumFractionDigits:2});
-const decimal=(n)=>fmt(n,{maximumFractionDigits:2});
-function ResearchHealth({data}) {
- const h=data?.research_health;
- const status=h?.status||'unverified';
- const message={healthy:'Scheduler responding',outside_window:'Outside research hours',stale:'Scheduler heartbeat overdue',degraded:'Research job needs attention',unverified:'Scheduler not verified',storage_unavailable:'Research database unavailable'}[status]||status;
- return <section className="panel health-panel"><SectionTitle eyebrow="LEARNING LOOP" title={message} right={<span className={'tag '+(['healthy','outside_window'].includes(status)?'positive':'amber')}>{status.replaceAll('_',' ')}</span>}/><div className="health-grid"><div><small>Last scheduler tick</small><strong>{h?.last_tick?new Date(h.last_tick).toLocaleString():'No heartbeat recorded'}</strong></div><div><small>Last completed research</small><strong>{h?.last_completed_at?new Date(h.last_completed_at+(/[Z+]/.test(h.last_completed_at)?'':'Z')).toLocaleString():'Not verified'}</strong></div><div><small>Actual learning method</small><strong>Parameter selection + forward scoring</strong></div></div><p className="muted health-copy">Historical tests select parameters using training folds. New market sessions grade saved signals. Repeating a backtest does not add independent forward evidence.</p>{h?.failed_periods?.length>0&&<p className="negative">Failed: {h.failed_periods.join(', ')}</p>}{h?.stalled_periods?.length>0&&<p className="negative">Stalled: {h.stalled_periods.join(', ')}</p>}{!h&&data?.connected&&<p className="negative">The API is responding without scheduler diagnostics. Backend v0.5 is required to verify the loop.</p>}</section>
-}
-function Strategies({data}) {
- const [period,setPeriod]=useState('daily');
- const [metric,setMetric]=useState('training');
- const [symbol,setSymbol]=useState('all');
- const [query,setQuery]=useState('');
- const [selected,setSelected]=useState(null);
- const all=strategyRows(data);
- const rows=rankedStrategies(all.filter(r=>(symbol==='all'||r.symbol===symbol)&&r.key.toLowerCase().includes(query.toLowerCase())),period,metric);
- const chosen=rows.find(r=>r.key===selected)||rows[0];
- const evidence=chosen?.evaluations[period];
- const trial=evidence?.trial;
- const report=evidence?.result;
- const forward=chosen?.forward;
- return <><ResearchHealth data={data}/><section className="panel strategy-panel"><SectionTitle eyebrow="STRATEGY LEADERBOARD" title="Every strategy, visible evidence" right={<span className="panel-status">{all.length} variants</span>}/><div className="strategy-controls"><label>Bars<select value={period} onChange={e=>setPeriod(e.target.value)}><option value="daily">Daily</option><option value="hourly">Hourly</option><option value="midday">Noon experiment</option></select></label><label>Rank by<select value={metric} onChange={e=>setMetric(e.target.value)}><option value="training">Training fold score</option><option value="holdout">Holdout return</option><option value="forward">Forward return</option></select></label><label>Asset<select value={symbol} onChange={e=>setSymbol(e.target.value)}><option value="all">All ETFs</option>{['SPY','QQQ','IWM','TLT','GLD'].map(s=><option key={s}>{s}</option>)}</select></label><label className="strategy-search">Search<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Family or parameters"/></label></div><p className="muted health-copy">Ranking is for inspection. It does not select strategies for trading. Daily and hourly tests are kept separate. Missing evidence is shown as N/A.</p>{rows.length?<div className="table-wrap"><table><thead><tr><th>RANK / STRATEGY</th><th>TRAIN SCORE</th><th>HOLDOUT RETURN</th><th>DRAWDOWN</th><th>OOS ENTRIES</th><th>FORWARD SESSIONS</th><th>STATUS</th></tr></thead><tbody>{rows.map((r,i)=>{const e=r.evaluations[period];const result=e?.result;return <tr key={r.key} className={chosen?.key===r.key?'selected-row':''}><td><button className="strategy-link" onClick={()=>setSelected(r.key)}><b>{i+1}. {r.symbol} · {r.family.replaceAll('_',' ')}</b><small>{r.fast} / {r.slow} · {e?.asof?marketDate(e.asof):'Awaiting evaluation'}</small></button></td><td>{decimal(e?.trial?.score)}</td><td>{percent(e?.out_of_sample?.total_return)}</td><td>{percent(e?.out_of_sample?.max_drawdown)}</td><td>{fmt(result?.holdout_entries??e?.trial?.holdout_entries)}</td><td>{r.forward?.observations??0} / 60</td><td><span className={'tag '+(result?.passed_research_gates?'positive':'amber')}>{result?.passed_research_gates?'RESEARCH PASS':result?result.activity_status==='NO_TRADE'?'NO TRADES':result.activity_status==='TOO_FEW_TRADES'?'TOO FEW TRADES':'GATES FAILED':e?.out_of_sample?'DIAGNOSTIC OOS':e?'TRAINING ONLY':'NOT TESTED'}</span></td></tr>})}</tbody></table></div>:<Empty icon={FlaskConical} title={all.length?'No strategies match':'No saved strategy evaluations'} body={all.length?'Change the search or asset filter.':'The backend has not returned strategy evidence. Check the research jobs below.'}/>}</section>{chosen&&<section className="panel strategy-detail"><SectionTitle eyebrow="STRATEGY DETAILS" title={chosen.key} right={<span className="panel-status">{period} bars</span>}/><div className="strategy-stat-grid">{[['Training return',percent(trial?.train?.total_return)],['Training Sharpe',decimal(trial?.train?.sharpe)],['Holdout return',percent(evidence?.out_of_sample?.total_return)],['Holdout Sharpe',decimal(evidence?.out_of_sample?.sharpe)],['Baseline return',percent(report?.baseline_oos?.total_return)],['Stress Sharpe p05',decimal(report?.robustness?.sharpe_p05)],['Stress scenarios',fmt(report?.robustness?.simulations)],['Daily forward return',percent(forward?.return)],['Forward observations',fmt(forward?.observations??0)],['Forward drawdown',percent(forward?.max_drawdown)],['Training entries',fmt(trial?.training_entries)],['Holdout entries',fmt(report?.holdout_entries??trial?.holdout_entries)]].map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>{trial?.validation_folds&&<div className="table-wrap"><table><thead><tr><th>TRAINING VALIDATION FOLD</th><th>RETURN</th><th>SHARPE</th><th>DRAWDOWN</th><th>NEW ENTRIES</th></tr></thead><tbody>{trial.validation_folds.map((f,i)=><tr key={i}><td>Fold {i+1}</td><td>{percent(f.total_return)}</td><td>{decimal(f.sharpe)}</td><td>{percent(f.max_drawdown)}</td><td>{fmt(trial.validation_entries_by_fold?.[i])}</td></tr>)}</tbody></table></div>}{report?.gates&&<div className="gate-list">{Object.entries(report.gates).map(([name,pass])=><span className={'tag '+(pass?'positive':'amber')} key={name}>{pass?'PASS':'FAIL'} · {name.replaceAll('_',' ')}</span>)}</div>}<p className="muted health-copy">{!evidence?'This strategy has no saved evaluation for the selected bar period.':!report?evidence.out_of_sample?'Holdout statistics are diagnostics for this parameter set. Selection uses training folds only. Stress testing and qualification are reported for selected candidates.':'This parameter set has training statistics only. The backend has not saved holdout diagnostics for this variant yet.':`Data through ${report.asof}. ${report.bars} completed bars. Costs and trade-activity gates applied.`} {forward?.observations?`${forward.observations} genuine forward outcomes recorded.`:'No graded forward outcomes yet. Zero sessions is not a zero return.'}</p></section>}<JobStatus jobs={data?.jobs||[]}/></>;
-}
-function MarketState({data}){
- const recent=(data?.research||[]).filter(r=>r.symbol).slice(0,5);
- return <section className="panel"><SectionTitle eyebrow="MARKET INTELLIGENCE" title="Verified market observations" right={<span className="panel-status">Alpaca IEX · not SIP</span>}/><div className="readiness-row"><span><Activity size={16}/> U.S. trading session</span><span className="muted">{data?.market_status||'unknown'}</span></div>{recent.length?<div className="table-wrap"><table><thead><tr><th>ETF</th><th>LAST COMPLETE BAR</th><th>RESEARCH SIGNAL</th><th>HOLDOUT SHARPE</th></tr></thead><tbody>{recent.map((r,i)=><tr key={i}><td><b>{r.symbol}</b></td><td>{r.asof||r.date}</td><td>{r.signal>0?'Long':'Flat / cash'}</td><td>{fmt(r.out_of_sample?.sharpe,{maximumFractionDigits:2})}</td></tr>)}</tbody></table></div>:<Empty icon={BrainCircuit} title="No verified research signals yet" body="Actual ETF signals will appear after the scheduled Alpaca historical-data jobs complete. No generated probabilities or quotes."/>}</section>
-}
-function Infrastructure({data}){
- const jobs=data?.jobs||[];
- const nodes=[['Vercel','Private dashboard and backend proxy',data?.connected?'Connected':'Pending'],['Render Free','Python API; cron-triggered tasks, may sleep',data?.connected?'API online':'API offline'],['TiDB Cloud','Completed research, jobs and shadow evidence',data?.research_ready?'Connected':'Not verified'],['Alpaca Paper','Paper account and IEX delayed price bars',data?.broker_status==='connected'?'Connected':'Disconnected'],['cron-job.org','Calls POST /v1/jobs/tick every five minutes',jobs.length?'Runs recorded':'Not yet verified']];
- return <><ResearchHealth data={data}/><section className="panel"><SectionTitle eyebrow="OPERATIONS" title="Actual system components"/><div className="infra-grid">{nodes.map(([name,detail,status])=><div className="infra" key={name}><div className="infra-icon"><Server size={20}/></div><h3>{name}</h3><p>{detail}</p><div className="infra-status"><span className="status-led"/>{status}</div></div>)}</div><div className="note"><ShieldCheck size={15}/><span>Render Free is not an always-on server. Scheduled requests run bounded research jobs; 24/7 uptime is not guaranteed. Both live-money execution and automatic paper orders are disabled unless independently authorized.</span></div></section><JobStatus jobs={jobs}/></>
-}
-export default function Home(){const [tab,setTab]=useState('Overview');const [data,setData]=useState(null);const [state,setState]=useState('loading');const [updated,setUpdated]=useState(null);const [mobile,setMobile]=useState(false);
- const refreshing=useRef(false);
- const refresh=useCallback(async()=>{if(refreshing.current)return;refreshing.current=true;try{const r=await fetch('/api/overview',{cache:'no-store'});const p=await r.json();setData(p);setState(p.state||'offline');setUpdated(new Date())}catch(e){setState('offline');setData({errors:['Dashboard cannot reach engine status.']})}finally{refreshing.current=false}},[]);
- useEffect(()=>{refresh();const timer=setInterval(refresh,30000);return()=>clearInterval(timer)},[refresh]);
- const selected=tab==='Overview'?'Command center':tab;
- return <div className="app-shell">
- <aside className={'sidebar '+(mobile?'show':'')}><div className="brand"><div className="brand-icon">M<span>.</span></div><div className="brand-label"><strong>MIDAS</strong><small>QUANT ENGINE</small></div></div><div className="sidebar-section">WORKSPACE</div><nav>{NAV.map(({name,icon:Icon})=><button type="button" key={name} className={'nav-item '+(tab===name?'active':'')} onClick={()=>{setTab(name);setMobile(false)}}><Icon size={17}/>{name}</button>)}</nav><div className="sidebar-bottom"><div className="sidebar-section">ENVIRONMENT</div><div className="side-detail"><span className="side-dot"/> Research-first build</div><div className="side-detail"><ShieldCheck size={14}/> No live-money trading</div><div className="side-version">MIDAS v0.5.0 <span>RESEARCH</span></div></div></aside>
- <main className="main"><header className="topbar"><div className="top-left"><button className="mobile-trigger" onClick={()=>setMobile(!mobile)}><Settings2 size={19}/></button><span className="breadcrumb">Workspace</span><span className="slash">/</span><strong>{selected}</strong></div><div className="top-right"><div className="top-time">{updated?'Updated '+updated.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'Awaiting first update'}</div><Pill state={state}/><button className="refresh" onClick={refresh} title="Refresh status"><RefreshCw size={16}/></button></div></header>
- <div className="content"><div className="page-header"><div><div className="eyebrow spaced">MIDAS / SYSTEM OVERVIEW</div><h1>{selected}</h1><p>{tab==='Overview'?'Trading, research, and intelligence in one focused workspace.':tab==='Research lab'?'Evidence over excitement. Every candidate earns its place.':tab==='Strategies'?'Compare every variant and inspect its training, holdout, and forward evidence.':tab==='Market intelligence'?'Measure the market environment before allocating capital.':'Keep trading, research and storage accountable.'}</p></div><span className="header-tag"><span className="circle"/> PAPER FIRST</span></div>
- {state!=='connected'&&<div className="setup-banner"><div className="banner-icon"><AlertTriangle size={18}/></div><div><strong>{state==='setup_required'?'Engine connection not configured':state==='loading'?'Checking engine connection':'Engine connection unavailable'}</strong><p>{data?.errors?.[0]||'Check the Render API and scheduled research job configuration.'}</p></div><button className="banner-link" onClick={()=>setTab('Infrastructure')}>View setup <ArrowRight size={15}/></button></div>}
- {tab==='Overview'?<><ResearchHealth data={data}/><Portfolio data={data}/></>:tab==='Research lab'?<><div className="research-hero"><div className="eyebrow">DAILY DISCOVERY</div><h2>One idea. Rigorous testing. Honest results.</h2><p>The 5:30 a.m. Central strategy-development task updates the code when validated. The cron-driven engine compares several predeclared strategies hourly, tests the newest registered hypothesis at noon Central, and evaluates its daily finalist at 3:45 p.m. Central. Training-only selection, minimum-trade gates, and protected holdouts come before the finalist's 10,000 bootstrap simulations. Sparse strategies skip simulations instead of reporting misleading risk scores. A result is not permission to trade.</p>{data?.noon_strategy&&<div className="readiness-row"><span><FlaskConical size={16}/> Noon strategy · {data.noon_strategy.family.replaceAll('_',' ')}</span><span className="muted">{data.noon_strategy.parameters?.map(p=>p.fast+'/'+p.slow).join(' · ')} · 12:00 CT</span></div>}<div className="hero-actions"><span className="feature"><Clock3 size={15}/> Scheduled research</span><span className="feature"><ShieldCheck size={15}/> Out-of-sample first</span></div></div><div className="note"><AlertTriangle size={15}/><span>NO TRADES means cash-only. TOO FEW TRADES means insufficient evidence for bootstrap stress testing, not a good or bad result. Only strategies with repeated independent entries can qualify. Stale bars remain flagged.</span></div><section className="panel"><SectionTitle eyebrow="EVIDENCE LIBRARY" title="Evaluated strategies"/><ResearchTable entries={data?.research||[]}/></section><ExperimentHistory entries={data?.experiments||[]}/></>:tab==='Strategies'?<Strategies data={data}/>:tab==='Market intelligence'?<MarketState data={data}/>:<Infrastructure data={data}/>}
- <footer><div><span className="footer-mark">M.</span> <span>Built for evidence, not promises.</span></div><span>Research prototype · Not investment advice</span></footer>
- </div></main></div>}
+"use client";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { strategyRows, rankedStrategies } from "../lib/strategy-data.mjs";
+import {
+  assess,
+  assessEvaluation,
+  rankEvidence,
+  fundComparisons,
+  latestEvaluations,
+  researchFeedback,
+  FUNDS,
+} from "../lib/assessment.mjs";
 
+const NAV = ["Overview", "Strategies", "Research lab", "Market data", "System"];
+const FUND_NAMES = {
+  SPY: "US large cap",
+  QQQ: "Nasdaq 100",
+  IWM: "US small cap",
+  TLT: "Long US Treasuries",
+  GLD: "Gold",
+};
+const number = (n, digits = 0) =>
+  Number.isFinite(n)
+    ? new Intl.NumberFormat("en-US", { maximumFractionDigits: digits }).format(
+        n,
+      )
+    : "Not available";
+const pct = (n) =>
+  Number.isFinite(n)
+    ? new Intl.NumberFormat("en-US", {
+        style: "percent",
+        maximumFractionDigits: 1,
+      }).format(n)
+    : "Not available";
+const dollars = (n) =>
+  Number.isFinite(n)
+    ? new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 0,
+      }).format(n)
+    : "Not available";
+const when = (s, time = false) => {
+  if (!s) return "Not recorded";
+  const stamp =
+    s.length > 10 && !/Z$|[+-]\d\d:\d\d$/.test(s)
+      ? s.replace(" ", "T") + "Z"
+      : s;
+  const d = new Date(stamp.length === 10 ? stamp + "T12:00:00Z" : stamp);
+  return Number.isNaN(+d)
+    ? "Not recorded"
+    : new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/New_York",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        ...(time ? { hour: "numeric", minute: "2-digit" } : {}),
+      }).format(d);
+};
+const label = (row) =>
+  `${row.symbol} · ${row.family.replaceAll("_", " ")} ${row.fast}/${row.slow}`;
+const strategyExplanation = (row) => {
+  const {fast, slow, family} = row;
+  return {
+    trend: `Invests when the average of the last ${fast} closes is above the ${slow}-close average. Otherwise holds cash.`,
+    reversion: `Looks for a pullback below the ${fast}-close average while price stays within 6% of the ${slow}-close average.`,
+    breakout: `Invests after a new ${fast}-bar high when price is also above its ${slow}-close average.`,
+    momentum: `Invests when price has risen over both the ${fast}-bar and roughly ${slow}-bar windows.`,
+    volatility: `Looks for a ${fast}-bar breakout when volatility over the ${slow}-close window is within the preset range.`,
+    variance_ratio: `Checks whether ${fast}-bar moves show statistical persistence in the latest ${slow} closes, together with positive drift.`,
+  }[family] || "Uses a registered signal computed from completed market bars.";
+};
+const tone = (n) =>
+  Number.isFinite(n) ? (n > 0 ? "positive" : n < 0 ? "negative" : "") : "muted";
+function Empty({ title, children }) {
+  return (
+    <div className="empty">
+      <h3>{title}</h3>
+      <p>{children}</p>
+    </div>
+  );
+}
+function Heading({ kicker, title, children }) {
+  return (
+    <div className="section-heading">
+      <div>
+        <p className="eyebrow">{kicker}</p>
+        <h2>{title}</h2>
+      </div>
+      {children}
+    </div>
+  );
+}
+function Score({ value, large = false }) {
+  return (
+    <span className={"score " + (large ? "score-large" : "")}>
+      <strong>{value ?? "N/A"}</strong>
+      {value !== null && value !== undefined && <span> / 100</span>}
+    </span>
+  );
+}
+function StatusStrip({ data }) {
+  const h = data?.research_health;
+  const status =
+    {
+      healthy: "Responding",
+      outside_window: "Outside research hours",
+      stale: "Heartbeat overdue",
+      degraded: "Needs attention",
+      unverified: "Unverified",
+      storage_unavailable: "Storage unavailable",
+    }[h?.status] || "Unverified";
+  return (
+    <div className="status-strip">
+      <span>
+        <span
+          className={
+            "dot " +
+            (["healthy", "outside_window"].includes(h?.status) ? "good" : "")
+          }
+        />
+        Research loop <b>{status}</b>
+      </span>
+      <span>
+        Last completed <b>{when(h?.last_completed_at, true)} ET</b>
+      </span>
+      <span>
+        Paper orders{" "}
+        <b>{data?.paper_execution_enabled ? "Opt-ins enabled" : "Disabled"}</b>
+      </span>
+    </div>
+  );
+}
+function Overview({ data, rows, openStrategy }) {
+  const funds = fundComparisons(rows),
+    ranked = rankEvidence(rows).filter((x) => x.assessment.score !== null);
+  const leader = ranked[0],
+    a = leader?.assessment;
+  const full = ranked.filter((x) => x.assessment.score === 100).length;
+  return (
+    <>
+      <section className="review-lead">
+        <div>
+          <p className="eyebrow">DAILY STRATEGY REVIEW</p>
+          <h2>
+            {!ranked.length
+              ? "Waiting for completed tests"
+              : full
+                ? "Historical finalists to inspect"
+                : "Strategies still need evidence"}
+          </h2>
+          <p>
+            {!ranked.length
+              ? "Saved research will appear here when the engine returns completed evaluations."
+              : `${ranked.length} daily variants assessed. ${full} passed every historical checklist item. Forward results remain a separate requirement.`}
+          </p>
+          <button className="button" onClick={() => openStrategy(leader?.row)}>
+            Review strategies <span aria-hidden="true">→</span>
+          </button>
+        </div>
+        <div className="lead-assessment">
+          <span className="eyebrow">HIGHEST HISTORICAL SCORE</span>
+          <Score value={a?.score} large />
+          <b>{leader ? label(leader.row) : "No scored candidate"}</b>
+          <p>
+            {a?.next || "No score is assigned without a saved test result."}
+          </p>
+          <span className="quiet">
+            Data through {when(a?.evidence?.asof)}. Checklist score, not a
+            chance of profit.
+          </span>
+        </div>
+      </section>
+      <section className="panel">
+        <Heading
+          kicker="FIVE FUND COMPARISON"
+          title="Best historical candidate per fund"
+        >
+          <span className="quiet">Daily bars only</span>
+        </Heading>
+        <p className="section-note">
+          This scores the evidence for a strategy, not the quality of an ETF.
+          Click a fund to inspect its tests.
+        </p>
+        <div className="table-scroll">
+          <table className="fund-table">
+            <thead>
+              <tr>
+                <th scope="col">Fund</th>
+                <th scope="col">Best candidate</th>
+                <th scope="col">Score</th>
+                <th scope="col">Total test return</th>
+                <th scope="col">Forward sessions</th>
+                <th scope="col">Assessment</th>
+              </tr>
+            </thead>
+            <tbody>
+              {funds.map(({ symbol, count, best }) => (
+                <tr key={symbol}>
+                  <td>
+                    <button
+                      className="text-button fund-button"
+                      onClick={() => openStrategy(best?.row, symbol)}
+                    >
+                      {symbol}
+                      <small>{FUND_NAMES[symbol]}</small>
+                    </button>
+                  </td>
+                  <td>
+                    {best
+                      ? `${best.row.family.replaceAll("_", " ")} ${best.row.fast}/${best.row.slow}`
+                      : "Awaiting tests"}
+                    <small>
+                      {count} evaluated variants ·{" "}
+                      {when(best?.assessment.evidence?.asof)}
+                    </small>
+                  </td>
+                  <td>
+                    <Score value={best?.assessment.score} />
+                  </td>
+                  <td className={tone(best?.assessment.oos?.total_return)}>
+                    {pct(best?.assessment.oos?.total_return)}
+                    <small>
+                      Since{" "}
+                      {when(
+                        best?.assessment.evidence?.holdout_start ??
+                          best?.assessment.evidence?.result?.holdout_start,
+                      )}
+                    </small>
+                  </td>
+                  <td>
+                    {best?.assessment.forward?.observations ?? 0}
+                    <span className="quiet"> / 60</span>
+                  </td>
+                  <td>{best?.assessment.status || "Awaiting test"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <div className="split">
+        <section className="panel">
+          <Heading
+            kicker="WHAT IS LEARNING"
+            title="Parameters first. New sessions next."
+          />
+          <ol className="process-list">
+            <li>
+              <b>Select for resilience</b>
+              <span>
+                The first 55% of prices test each candidate at base cost,
+                higher cost and delayed execution. Its weakest validation
+                result determines its training rank.
+              </span>
+            </li>
+            <li>
+              <b>Inspect historical weaknesses</b>
+              <span>
+                Compare costs, buy and hold, consistency and stress. Re-running
+                the same bars adds no new forward evidence.
+              </span>
+            </li>
+            <li>
+              <b>Grade saved signals prospectively</b>
+              <span>
+                At least 60 independently observed daily sessions are required.
+                Shadow results model returns, not broker fills.
+              </span>
+            </li>
+          </ol>
+        </section>
+        <Account data={data} />
+      </div>
+    </>
+  );
+}
+function Account({ data }) {
+  return (
+    <section className="panel account-panel">
+      <Heading
+        kicker="ALPACA PAPER"
+        title="Account is separate from research"
+      />
+      <dl className="fact-list">
+        <div>
+          <dt>Broker connection</dt>
+          <dd>
+            {data?.broker_status === "connected" ? "Connected" : "Not verified"}
+          </dd>
+        </div>
+        <div>
+          <dt>Whole paper account</dt>
+          <dd>{dollars(data?.account?.equity)}</dd>
+        </div>
+        <div>
+          <dt>Midas paper sleeve cap</dt>
+          <dd>$1,000</dd>
+        </div>
+        <div>
+          <dt>Verified open positions</dt>
+          <dd>
+            {data?.broker_status === "connected"
+              ? number(data?.positions?.length ?? 0)
+              : "Not verified"}
+          </dd>
+        </div>
+        <div>
+          <dt>Live-money orders</dt>
+          <dd>Prohibited</dd>
+        </div>
+      </dl>
+      <p className="quiet">
+        The broker balance is simulated capital. It is not strategy profit or
+        the amount Midas can allocate.
+      </p>
+      {!!data?.positions?.length && (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Holding</th>
+                <th scope="col">Market value</th>
+                <th scope="col">Unrealized P&amp;L</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.positions.map((p) => (
+                <tr key={p.symbol}>
+                  <td>{p.symbol}</td>
+                  <td>{dollars(p.market_value)}</td>
+                  <td>{dollars(p.unrealized_pl)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+function StrategyDetail({ row, period }) {
+  if (!row)
+    return (
+      <aside className="panel detail">
+        <Empty title="Choose a strategy">
+          Your selected strategy's evidence appears here.
+        </Empty>
+      </aside>
+    );
+  const a = assess(row, period),
+    e = a.evidence,
+    d = a.diagnostics,
+    f = a.forward;
+  return (
+    <aside className="panel detail" id="strategy-detail" tabIndex={-1}>
+      <a className="back-to-candidates" href="#candidate-register">
+        ← Back to candidates
+      </a>
+      <p className="eyebrow">
+        SELECTED STRATEGY ·{" "}
+        {period === "midday"
+          ? "MIDDAY DAILY-BAR TEST"
+          : period.toUpperCase() + " BARS"}
+      </p>
+      <h2>{label(row)}</h2>
+      <p className="strategy-explanation">{strategyExplanation(row)} A bar is one {period === "hourly" ? "hour" : "trading session"} in this view.</p>
+      <p className="quiet">
+        Test {when(e?.holdout_start ?? e?.result?.holdout_start)} to{" "}
+        {when(e?.asof)}. Returns are cumulative, not annual.
+      </p>
+      <div className="assessment-heading">
+        <Score value={a.score} large />
+        <span className="assessment-status">{a.status}</span>
+      </div>
+      <p className="assessment-reason">{a.next}</p>
+      <div className="score-track" aria-hidden="true">
+        <span style={{ width: `${a.score ?? 0}%` }} />
+      </div>
+      <p className="quiet">
+        {a.known} of 7 checks available.{" "}
+        {a.capped ? "Score capped at 39 for insufficient trade evidence. " : ""}
+        Missing checks earn no points. This is not a profit probability.
+      </p>
+      <dl className="metrics">
+        <div>
+          <dt>Historical test return</dt>
+          <dd className={tone(a.oos?.total_return)}>
+            {pct(a.oos?.total_return)}
+          </dd>
+        </div>
+        <div>
+          <dt>Buy and hold return</dt>
+          <dd>{pct(a.baseline?.total_return)}</dd>
+        </div>
+        <div>
+          <dt>Worst test drawdown</dt>
+          <dd className={tone(a.oos?.max_drawdown)}>
+            {pct(a.oos?.max_drawdown)}
+          </dd>
+        </div>
+        <div>
+          <dt>New test entries</dt>
+          <dd>{number(a.entries)}</dd>
+        </div>
+      </dl>
+      <TrainingReview training={a.training} selected={e?.selected} informative={e?.trial?.informative ?? e?.result?.selection_informative} />
+      <details className="disclosure" open>
+        <summary>How this score is calculated</summary>
+        <ul className="check-list">
+          {a.checks.map((c) => (
+            <li key={c.id}>
+              <div>
+                <span className={"check-state " + c.status}>
+                  {c.status === "pass"
+                    ? "Pass"
+                    : c.status === "fail"
+                      ? "Fail"
+                      : "Missing"}
+                </span>
+                <b>{c.title}</b>
+                <span className="mono">
+                  {c.points}/{c.weight}
+                </span>
+              </div>
+              <p>{c.explanation}</p>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <details className="disclosure">
+        <summary>Costs, timing and test windows</summary>
+        <dl className="fact-list">
+          <div>
+            <dt>Base cost, 8 bps</dt>
+            <dd>{pct(d?.cost_bps?.["8"]?.total_return)}</dd>
+          </div>
+          <div>
+            <dt>Double cost, 16 bps</dt>
+            <dd>{pct(d?.cost_bps?.["16"]?.total_return)}</dd>
+          </div>
+          <div>
+            <dt>Four times cost, 32 bps</dt>
+            <dd>{pct(d?.cost_bps?.["32"]?.total_return)}</dd>
+          </div>
+          <div>
+            <dt>One extra bar of delay</dt>
+            <dd>{pct(d?.one_bar_delay?.total_return)}</dd>
+          </div>
+          <div>
+            <dt>Stress scenarios</dt>
+            <dd>{number(a.stress?.simulations)}</dd>
+          </div>
+          <div>
+            <dt>Stress Sharpe, lower 5%</dt>
+            <dd>{number(a.stress?.sharpe_p05, 2)}</dd>
+          </div>
+          <div>
+            <dt>Training fold score</dt>
+            <dd>{number(e?.trial?.score, 2)}</dd>
+          </div>
+          <div>
+            <dt>Test starts</dt>
+            <dd>{when(e?.holdout_start ?? e?.result?.holdout_start)}</dd>
+          </div>
+          <div>
+            <dt>Data through</dt>
+            <dd>{when(e?.asof)}</dd>
+          </div>
+        </dl>
+        <p className="quiet">
+          Costs apply to every position change. The test inherits the position
+          at the training boundary. Buy and hold pays one entry cost. Cash earns
+          zero. No final liquidation is assumed.
+        </p>
+        {period === "hourly" && (
+          <p className="caution">
+            Legacy hourly Sharpe uses a 252-bar scale. It is not an annual
+            hourly Sharpe and should not be compared with daily values.
+          </p>
+        )}
+        {!d && (
+          <p className="caution">
+            This saved evaluation predates the detailed diagnostics. New
+            completed evaluations will populate them after the backend update.
+          </p>
+        )}
+        <p className="quiet">
+          Historical test results are repeatedly inspected and are not a fresh,
+          independent holdout. Bootstrap scenarios are resamples of the same
+          history.
+        </p>
+      </details>
+      <section className="forward-section">
+        <p className="eyebrow">INDEPENDENT FORWARD CHECK</p>
+        {period === "daily" ? (
+          <>
+            <div className="forward-heading">
+              <b>
+                {f?.observations ?? 0}
+                <span className="quiet"> / 60 sessions</span>
+              </b>
+              <span>
+                {f?.eligible_shadow
+                  ? "Forward gate passed"
+                  : "Forward gate not passed"}
+              </span>
+            </div>
+            <progress
+              aria-label="Independent forward sessions"
+              max="60"
+              value={Math.min(60, f?.observations ?? 0)}
+            />
+            <p className="quiet">
+              {f?.observations
+                ? `Modeled return ${pct(f.return)}. Worst drawdown ${pct(f.max_drawdown)}. Last saved signal ${when(f.latest_bar)}.`
+                : "No graded daily outcomes returned for this strategy."}{" "}
+              These sessions do not add points to the historical score.
+            </p>
+          </>
+        ) : (
+          <p className="quiet">
+            This view has no independent {period} forward track. Daily shadow
+            results are not borrowed for it.
+          </p>
+        )}
+      </section>
+    </aside>
+  );
+}
+function Strategies({ rows, initial }) {
+  const [period, setPeriod] = useState(initial?.period || "daily"),
+    [sort, setSort] = useState("evidence"),
+    [symbol, setSymbol] = useState(initial?.symbol || "all"),
+    [query, setQuery] = useState(""),
+    [selected, setSelected] = useState(initial?.key || null),
+    [page, setPage] = useState(0);
+  const filtered = rows.filter(
+    (r) =>
+      (symbol === "all" || r.symbol === symbol) &&
+      r.key.toLowerCase().includes(query.toLowerCase()),
+  );
+  const ranked =
+    sort === "evidence"
+      ? rankEvidence(filtered, period).map((x) => x.row)
+      : rankedStrategies(filtered, period, sort);
+  const chosen = ranked.find((r) => r.key === selected) || ranked[0],
+    pages = Math.max(1, Math.ceil(ranked.length / 10)),
+    current = Math.min(page, pages - 1);
+  const reset = (setter) => (event) => {
+    setter(event.target.value);
+    setPage(0);
+  };
+  const select = (row) => {
+    setSelected(row.key);
+    if (window.matchMedia("(max-width: 1000px)").matches) {
+      requestAnimationFrame(() => {
+        const panel = document.getElementById("strategy-detail");
+        panel?.scrollIntoView({ block: "start" });
+        panel?.focus({ preventScroll: true });
+      });
+    }
+  };
+  return (
+    <>
+      <div className="page-intro">
+        <h2>Compare evidence, then inspect the trade-off.</h2>
+        <p>
+          Scores rank historical checks for review. The engine still selects
+          parameters using training folds only. A high score does not authorize
+          trading.
+        </p>
+      </div>
+      <div className="filters">
+        <label>
+          Test frequency
+          <select
+            aria-label="Test frequency"
+            value={period}
+            onChange={reset(setPeriod)}
+          >
+            <option value="daily">Daily bars</option>
+            <option value="hourly">Hourly bars</option>
+            <option value="midday">Midday daily-bar test</option>
+          </select>
+        </label>
+        <label>
+          Order by
+          <select aria-label="Order by" value={sort} onChange={reset(setSort)}>
+            <option value="evidence">Historical score / 100</option>
+            <option value="training">Training fold score</option>
+            <option value="holdout">Historical test return</option>
+          </select>
+        </label>
+        <label>
+          Fund
+          <select aria-label="Fund" value={symbol} onChange={reset(setSymbol)}>
+            <option value="all">All five funds</option>
+            {FUNDS.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        <label className="search-field">
+          Find a strategy
+          <input
+            type="search"
+            aria-label="Find a strategy"
+            placeholder="Trend, reversion, 20:80…"
+            value={query}
+            onChange={reset(setQuery)}
+          />
+        </label>
+      </div>
+      <div className="strategy-workspace">
+        <section
+          className="panel candidates"
+          id="candidate-register"
+          tabIndex={-1}
+        >
+          <Heading
+            kicker="CANDIDATE REGISTER"
+            title={`${ranked.length} variants`}
+          >
+            <span className="quiet">
+              {period === "hourly" ? "Hourly evidence" : "Daily-bar evidence"}
+            </span>
+          </Heading>
+          {ranked.length ? (
+            <>
+              <div className="table-scroll">
+                <table className="strategy-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Strategy</th>
+                      <th scope="col">Score</th>
+                      <th scope="col">Test return</th>
+                      <th scope="col">Entries</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ranked
+                      .slice(current * 10, current * 10 + 10)
+                      .map((r, i) => {
+                        const a = assess(r, period);
+                        return (
+                          <tr
+                            key={r.key}
+                            className={
+                              r.key === chosen?.key ? "selected-row" : ""
+                            }
+                          >
+                            <td>
+                              <button
+                                className="text-button strategy-button"
+                                aria-pressed={r.key === chosen?.key}
+                                onClick={() => select(r)}
+                              >
+                                <span className="row-index">
+                                  {current * 10 + i + 1}
+                                </span>
+                                <span>
+                                  <b>
+                                    {r.symbol} · {r.family.replaceAll("_", " ")}
+                                  </b>
+                                  <small>
+                                    {r.fast}/{r.slow} · {a.status}
+                                  </small>
+                                </span>
+                              </button>
+                            </td>
+                            <td>
+                              <Score value={a.score} />
+                            </td>
+                            <td className={tone(a.oos?.total_return)}>
+                              {pct(a.oos?.total_return)}
+                            </td>
+                            <td>{number(a.entries)}</td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="pagination">
+                <span>
+                  {current * 10 + 1}–
+                  {Math.min(ranked.length, current * 10 + 10)} of{" "}
+                  {ranked.length}
+                </span>
+                <div>
+                  <button
+                    className="button secondary"
+                    disabled={current === 0}
+                    onClick={() => setPage(current - 1)}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    className="button secondary"
+                    disabled={current === pages - 1}
+                    onClick={() => setPage(current + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <Empty title="No matching strategies">
+              Try another fund or clear your search. Untested variants have no
+              score.
+            </Empty>
+          )}
+          <p className="section-note">
+            Scores reward passed checks using fixed weights. Missing evidence
+            reduces the available points. Too few trades caps the score at 39;
+            no trades scores 0.
+          </p>
+        </section>
+        <StrategyDetail row={chosen} period={period} />
+      </div>
+    </>
+  );
+}
+function TrainingReview({ training, selected, informative }) {
+  if (!training) return (
+    <p className="section-note">This saved test predates cost and timing checks during selection. A new evaluation will add them.</p>
+  );
+  const names = { base_8bps: "Base cost", cost_32bps: "Four times cost", delay_one_bar: "One bar later" };
+  return (
+    <details className="disclosure training-review" open>
+      <summary>Why the engine {selected ? "selected" : "evaluated"} this strategy</summary>
+      <p className="section-note">
+        {informative === false
+          ? "Too few training entries to support a selection. This is a diagnostic reference."
+          : training.passed
+            ? "Positive in both training validation periods under every execution scenario."
+            : "At least one training period loses money under a tested execution scenario. This candidate cannot pass the research gates."}
+      </p>
+      <div className="table-scroll">
+        <table className="training-table">
+          <thead><tr><th scope="col">Training scenario</th><th scope="col">Period 1</th><th scope="col">Period 2</th></tr></thead>
+          <tbody>{Object.entries(training.scenarios || {}).map(([key, scenario]) => (
+            <tr key={key}><td>{names[key] || key}</td>{scenario.folds.map((fold, index) => (
+              <td key={index} className={tone(fold.total_return)}>{pct(fold.total_return)}</td>
+            ))}</tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <p className="section-note">Training rank {number(training.score, 2)}. Based on the weakest of six risk-adjusted results, with a drawdown penalty. Only the first 55% of prices are used.</p>
+    </details>
+  );
+}
+function ResearchLab({ data, rows, openStrategy }) {
+  const [period, setPeriod] = useState("daily");
+  const feedback = researchFeedback(rows, period),
+    recent = latestEvaluations(data?.research, period);
+  return (
+    <>
+      <div className="page-intro">
+        <h2>Understand each saved test.</h2>
+        <p>
+          Compare the saved selection, its weakest assumptions and the evidence
+          still missing. New evaluations select parameters from training data;
+          each new market session grades the saved signals.
+        </p>
+      </div>
+      <div className="filters compact">
+        <label>
+          Evidence to inspect
+          <select
+            aria-label="Evidence to inspect"
+            value={period}
+            onChange={(e) => setPeriod(e.target.value)}
+          >
+            <option value="daily">Daily bars</option>
+            <option value="hourly">Hourly bars</option>
+            <option value="midday">Midday daily-bar test</option>
+          </select>
+        </label>
+        <p>
+          Each variant counts once. Repeated runs do not inflate the evidence.
+        </p>
+      </div>
+      <section className="panel">
+        <Heading kicker="PARAMETER LEARNING" title="Choose candidates that survive execution friction" />
+        <p className="section-note">Each parameter set faces two training validation periods at 8 bps, 32 bps and one extra bar of delay. The engine ranks the weakest result. A candidate that loses money in any of those periods cannot pass the research gates. Repeated history adds no independent forward sessions.</p>
+        <p className="section-note">This is a fixed, auditable selection rule. It does not rewrite itself from the displayed holdout results.</p>
+      </section>
+      <section className="panel">
+        <Heading
+          kicker="RESEARCH FEEDBACK"
+          title="Where the evidence breaks down"
+        />
+        {feedback.length ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Check</th>
+                  <th scope="col">Failed</th>
+                  <th scope="col">Missing / unfinished</th>
+                  <th scope="col">Evaluated variants</th>
+                </tr>
+              </thead>
+              <tbody>
+                {feedback.map((f) => (
+                  <tr key={f.id}>
+                    <td>
+                      <b>{f.title}</b>
+                    </td>
+                    <td className={f.failed ? "negative" : ""}>{f.failed}</td>
+                    <td>{f.missing}</td>
+                    <td>{f.total}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty title="No test evidence for this frequency">
+            Completed evaluations will show which checks need work.
+          </Empty>
+        )}
+        <p className="section-note">
+          These are diagnostic counts across related strategies, not independent
+          experiments or a statistical confidence level. Use fresh forward
+          observations to evaluate a revised hypothesis.
+        </p>
+      </section>
+      <section className="panel">
+        <Heading
+          kicker="LATEST TRAINING-SELECTED TESTS"
+          title="One current result per fund"
+        >
+          <span className="quiet">{period} · duplicates collapsed</span>
+        </Heading>
+        <EvaluationTable entries={recent} openStrategy={openStrategy} />
+      </section>
+      <section className="panel">
+        <Heading
+          kicker="HOW TO READ THE SCORE"
+          title="Seven checks. Fixed weights."
+        />
+        <p className="section-note">
+          Training resilience 15, sufficient test trades 15, buy-and-hold
+          comparison 20, test consistency 15, drawdown 10, higher-cost
+          resilience 10 and final stress test 15. The score is a heuristic
+          checklist, not a calibrated forecast. It does not correct for testing
+          many strategies.
+        </p>
+        <p className="section-note">
+          Only training-selected candidates receive bootstrap tests. An
+          unselected variant can have useful diagnostics while its final stress
+          check remains missing. A 200-scenario screen does not earn the
+          10,000-scenario finalist points.
+        </p>
+      </section>
+    </>
+  );
+}
+function EvaluationTable({ entries = [], openStrategy }) {
+  if (!entries.length)
+    return (
+      <Empty title="No saved evaluations returned">
+        The API has no recent results for this frequency. The strategy register
+        can still hold older per-variant evidence.
+      </Empty>
+    );
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Fund / selected parameters</th>
+            <th scope="col">Data through</th>
+            <th scope="col">Score / 100</th>
+            <th scope="col">Test return</th>
+            <th scope="col">Stress scenarios</th>
+            <th scope="col">Research gates</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((r) => (
+            <tr key={`${r.symbol}:${r.period}`}>
+              <td>
+                <button className="text-button" onClick={() => openStrategy(r)}><b>{label(r)}</b></button>
+                <small>
+                  {r.period} · training-selected
+                  {r.selection_informative === false ? " reference only" : ""}
+                </small>
+              </td>
+              <td>{when(r.asof)}</td>
+              <td><Score value={assessEvaluation(r).score} /><small>{assessEvaluation(r).status}</small></td>
+              <td className={tone(r.out_of_sample?.total_return)}>
+                {pct(r.out_of_sample?.total_return)}
+              </td>
+              <td>{number(r.robustness?.simulations)}</td>
+              <td>
+                {r.passed_research_gates
+                  ? "Passed"
+                  : r.activity_status === "TOO_FEW_TRADES"
+                    ? "Too few trades"
+                    : r.activity_status === "NO_TRADE"
+                      ? "No trades"
+                      : "Not passed"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+function MarketData({ data }) {
+  const latest = latestEvaluations(data?.research);
+  return (
+    <>
+      <div className="page-intro">
+        <h2>Completed bars, not a streaming quote feed.</h2>
+        <p>
+          Research uses Alpaca IEX observations. IEX is one venue, not the
+          consolidated market. Signals are historical-model outputs, not orders.
+        </p>
+      </div>
+      <section className="panel">
+        <Heading kicker="DATA AUDIT" title="Last observations used" />
+        <p className="section-note">
+          Broker market clock: {data?.market_status || "unknown"}. A responding
+          dashboard does not prove fresh prices.
+        </p>
+        {latest.length ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Fund</th>
+                  <th scope="col">Test frequency</th>
+                  <th scope="col">Last complete bar, ET</th>
+                  <th scope="col">Bars in test</th>
+                  <th scope="col">Model signal</th>
+                </tr>
+              </thead>
+              <tbody>
+                {latest.map((r) => (
+                  <tr key={`${r.symbol}:${r.period}`}>
+                    <td>
+                      <b>{r.symbol}</b>
+                    </td>
+                    <td>{r.period}</td>
+                    <td>{when(r.asof, true)}</td>
+                    <td>{number(r.bars)}</td>
+                    <td>
+                      {Number.isFinite(r.signal)
+                        ? r.signal > 0
+                          ? "Long"
+                          : "Cash"
+                        : "Not available"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty title="No verified observations returned">
+            Check the research job and data connection before interpreting
+            results.
+          </Empty>
+        )}
+      </section>
+    </>
+  );
+}
+function System({ data }) {
+  const jobs = data?.jobs || [],
+    h = data?.research_health;
+  return (
+    <>
+      <section className="panel">
+        <Heading kicker="OPERATIONS" title="Connection is not execution" />
+        <dl className="fact-list">
+          <div>
+            <dt>Research API</dt>
+            <dd>{data?.connected ? "Responding" : "Not connected"}</dd>
+          </div>
+          <div>
+            <dt>Research storage</dt>
+            <dd>{data?.research_ready ? "Connected" : "Not verified"}</dd>
+          </div>
+          <div>
+            <dt>Alpaca paper account</dt>
+            <dd>{data?.broker_status || "Not verified"}</dd>
+          </div>
+          <div>
+            <dt>Last scheduler heartbeat, ET</dt>
+            <dd>{when(h?.last_tick, true)}</dd>
+          </div>
+          <div>
+            <dt>Paper execution opt-ins</dt>
+            <dd>
+              {data?.paper_execution_enabled ? "Both enabled" : "Disabled"}
+            </dd>
+          </div>
+          <div>
+            <dt>Drawdown controls</dt>
+            <dd>Pause entries at 8% · stop at 10%</dd>
+          </div>
+          <div>
+            <dt>Live money, shorting and margin</dt>
+            <dd>Prohibited</dd>
+          </div>
+        </dl>
+        <p className="quiet">
+          Research runs in bounded jobs. Dashboard polling does not keep the
+          engine continuously running. Both execution opt-ins, the $1,000 paper
+          sleeve cap, research qualification and 60 forward sessions still
+          apply.
+        </p>
+      </section>
+      <section className="panel">
+        <Heading kicker="AUDIT LOG" title="Recent research jobs" />
+        {jobs.length ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Job</th>
+                  <th scope="col">Started, ET</th>
+                  <th scope="col">Outcome</th>
+                </tr>
+              </thead>
+              <tbody>
+                {jobs.slice(0, 10).map((j) => (
+                  <tr key={j.key}>
+                    <td>{j.key}</td>
+                    <td>{when(j.started_at, true)}</td>
+                    <td className={j.status === "failed" ? "negative" : ""}>
+                      {j.status}
+                      {j.result?.errors?.length
+                        ? ` · ${j.result.errors.length} data warnings`
+                        : ""}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty title="No job records returned">
+            API connectivity alone does not verify that research is running.
+          </Empty>
+        )}
+      </section>
+      <Account data={data} />
+    </>
+  );
+}
+export default function Home() {
+  const [tab, setTab] = useState("Overview"),
+    [data, setData] = useState(null),
+    [state, setState] = useState("loading"),
+    [updated, setUpdated] = useState(null),
+    [busy, setBusy] = useState(false),
+    [initial, setInitial] = useState(null);
+  const running = useRef(false);
+  const refresh = useCallback(async () => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/overview", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(60000),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.connected) {
+        setState(payload.state || "offline");
+        return;
+      }
+      setData(payload);
+      setUpdated(payload.timestamp || new Date().toISOString());
+      setState("connected");
+    } catch {
+      setState("offline");
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    refresh();
+    const timer = setInterval(refresh, 30000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+  const rows = strategyRows(data),
+    title = tab === "Overview" ? "Strategy review" : tab;
+  const openStrategy = (row, symbol) => {
+    setInitial({ key: row?.key || row?.strategy_key, symbol: symbol || row?.symbol || "all", period: row?.period || "daily" });
+    setTab("Strategies");
+  };
+  const navigate = (name) => {
+    setInitial(null);
+    setTab(name);
+  };
+  return (
+    <div className="workspace">
+      <aside className="sidebar">
+        <a className="wordmark" href="/" aria-label="Midas overview">
+          <span>M.</span>
+          <div>
+            MIDAS<small>QUANT RESEARCH</small>
+          </div>
+        </a>
+        <p className="nav-label">WORKSPACE</p>
+        <nav aria-label="Workspace">
+          {NAV.map((name, i) => (
+            <button
+              key={name}
+              className={tab === name ? "active" : ""}
+              onClick={() => navigate(name)}
+              aria-current={tab === name ? "page" : undefined}
+            >
+              <span className="nav-number">0{i + 1}</span>
+              {name}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-foot">
+          <span className="dot good" />
+          Paper research only<p>No live-money trading</p>
+          <small>Research workspace v2</small>
+        </div>
+      </aside>
+      <main>
+        <header className="topbar">
+          <div>
+            <span className="quiet">Workspace / </span>
+            {title}
+          </div>
+          <div className="connection">
+            <span className={"dot " + (state === "connected" ? "good" : "")} />
+            <span>
+              {state === "connected"
+                ? "API connected"
+                : state === "loading"
+                  ? "Connecting"
+                  : "Not connected"}
+            </span>
+            <button
+              className="button secondary"
+              onClick={refresh}
+              disabled={busy}
+              aria-label="Refresh research data"
+            >
+              {busy ? "Refreshing…" : "Refresh"}
+            </button>
+          </div>
+        </header>
+        <div className="content">
+          <div className="page-heading">
+            <div>
+              <p className="eyebrow">MIDAS / RESEARCH WORKSPACE</p>
+              <h1>{title}</h1>
+            </div>
+            <p className="quiet">
+              Data fetched {updated ? `${when(updated, true)} ET` : "not yet"}
+              <br />
+              Historical scores do not place orders
+            </p>
+          </div>
+          {state !== "connected" && (
+            <div className="connection-banner" role="status">
+              <b>
+                {state === "loading"
+                  ? "Loading saved research"
+                  : state === "setup_required"
+                    ? "Research connection needs setup"
+                    : "Research connection unavailable"}
+              </b>
+              <p>
+                {data
+                  ? `Showing the last successful response from ${when(updated, true)} ET. Refresh failed, so these figures may be stale.`
+                  : state === "loading"
+                    ? "Retrieving verified results from the engine."
+                    : "No results are fabricated. Check the existing backend and dashboard configuration."}
+              </p>
+            </div>
+          )}
+          <StatusStrip data={data} />
+          {tab === "Overview" ? (
+            <Overview data={data} rows={rows} openStrategy={openStrategy} />
+          ) : tab === "Strategies" ? (
+            <Strategies
+              key={initial?.key || initial?.symbol || "all"}
+              rows={rows}
+              initial={initial}
+            />
+          ) : tab === "Research lab" ? (
+            <ResearchLab data={data} rows={rows} openStrategy={openStrategy} />
+          ) : tab === "Market data" ? (
+            <MarketData data={data} />
+          ) : (
+            <System data={data} />
+          )}
+          <footer>
+            <b>M.</b>
+            <span>
+              Research evidence, modeled shadow returns and broker balances are
+              different records.
+            </span>
+            <span>Paper only</span>
+          </footer>
+        </div>
+      </main>
+    </div>
+  );
+}

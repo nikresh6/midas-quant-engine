@@ -1,0 +1,89 @@
+{
+  "source": "Previously retrieved Alpaca IEX daily export",
+  "source_sha256": "4160b2a07fad62c112f789c533133b97cdae56fd63a952e2df07c593028c9bf3",
+  "request": {
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "TLT",
+      "GLD"
+    ],
+    "days": 5,
+    "hours": 0,
+    "minutes": 30,
+    "timeframe": "1Day",
+    "limit": 10000,
+    "start": "2023-01-01T00:00:00Z",
+    "end": "2026-10-20T00:00:00Z",
+    "sort": "asc",
+    "feed": "iex",
+    "currency": null,
+    "asof": null,
+    "tz": "America/New_York"
+  },
+  "results": [
+    {
+      "symbol": "SPY",
+      "bars": 952,
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-19T04:00:00+00:00",
+      "selected": "SPY:momentum:40:120",
+      "holdout_entries": 15,
+      "simulations": 10000,
+      "passed_research_gates": false,
+      "diagnostic_variants": 18,
+      "seconds": 1.95
+    },
+    {
+      "symbol": "QQQ",
+      "bars": 952,
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-19T04:00:00+00:00",
+      "selected": "QQQ:breakout:10:60",
+      "holdout_entries": 40,
+      "simulations": 10000,
+      "passed_research_gates": false,
+      "diagnostic_variants": 18,
+      "seconds": 2.24
+    },
+    {
+      "symbol": "IWM",
+      "bars": 952,
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-19T04:00:00+00:00",
+      "selected": "IWM:volatility:10:60",
+      "holdout_entries": 40,
+      "simulations": 10000,
+      "passed_research_gates": false,
+      "diagnostic_variants": 18,
+      "seconds": 3.65
+    },
+    {
+      "symbol": "TLT",
+      "bars": 952,
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-19T04:00:00+00:00",
+      "selected": "TLT:volatility:20:90",
+      "holdout_entries": 25,
+      "simulations": 10000,
+      "passed_research_gates": false,
+      "diagnostic_variants": 18,
+      "seconds": 2.03
+    },
+    {
+      "symbol": "GLD",
+      "bars": 952,
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_bar": "2026-10-19T04:00:00+00:00",
+      "selected": "GLD:trend:10:60",
+      "holdout_entries": 2,
+      "simulations": 0,
+      "passed_research_gates": false,
+      "diagnostic_variants": 18,
+      "seconds": 0.77
+    }
+  ],
+  "forward_sessions_created": 0,
+  "orders_submitted": 0
+}
