@@ -20,6 +20,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'Positive drift with statistically detectable return persistence',
         ((2, 126), (4, 126), (8, 126)),
     ),
+    '2026-10-21': (
+        'volatility_managed_trend',
+        'Positive six-month trend scaled to a fixed 10% annual volatility target',
+        ((20, 126), (40, 126), (60, 126)),
+    ),
 })
 
 def daily_idea(on_date:date):
@@ -99,3 +104,4 @@ def all_candidates():
                 seen.add(key)
                 pool.append(s)
     return pool
+
