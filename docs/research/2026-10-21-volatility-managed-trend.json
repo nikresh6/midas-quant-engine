@@ -1,0 +1,17 @@
+{
+  "research_date": "2026-10-21",
+  "status": "REJECTED_RESEARCH_ONLY",
+  "source": "Alpaca IEX completed daily bars",
+  "source_sha256": "bfb9e7abcb697a38b1f8751d5e4fa2702c7446dfb0b6080d1b5ccf7aa85142f7",
+  "period": {"from": "2023-01-03", "through": "2026-10-20", "bars_per_asset": 953},
+  "training_share": 0.55,
+  "candidate_parameters_predeclared": [[20, 126], [40, 126], [60, 126]],
+  "qualified_assets": [],
+  "assets": {
+    "SPY": {"selected": [20,126], "train_sharpe": 1.139949391398687, "holdout_return": 0.06143600717683095, "holdout_sharpe": 0.42637912632489494, "holdout_drawdown": -0.11134269462503621, "holdout_entries": 7, "stress_simulations": 10000, "stress_sharpe_p05": -0.842729419692517, "passed": false},
+    "QQQ": {"selected": [20,126], "train_sharpe": 1.0633757428141077, "holdout_return": 0.10109578816034959, "holdout_sharpe": 0.6162429485426318, "holdout_drawdown": -0.08887389991103367, "holdout_entries": 8, "stress_simulations": 10000, "stress_sharpe_p05": -0.5985824219433338, "passed": false},
+    "IWM": {"selected": [40,126], "train_sharpe": 0.1887599003466364, "holdout_return": -0.008651116253193925, "holdout_sharpe": -0.016704300295415152, "holdout_drawdown": -0.08527380641366655, "holdout_entries": 6, "stress_simulations": 10000, "stress_sharpe_p05": -1.2712151544164398, "passed": false},
+    "TLT": {"selected": [60,126], "train_sharpe": -1.1888365784661155, "holdout_return": -0.06657216255544673, "holdout_sharpe": -0.9157531420586853, "holdout_drawdown": -0.07762930334509854, "holdout_entries": 12, "stress_simulations": 10000, "stress_sharpe_p05": -2.590049433714067, "passed": false},
+    "GLD": {"selected": [20,126], "train_sharpe": 1.5391868497832888, "holdout_return": 0.26708451649166576, "holdout_sharpe": 1.3285708642500995, "holdout_drawdown": -0.14230162666415547, "holdout_entries": 1, "stress_simulations": 0, "stress_sharpe_p05": null, "passed": false, "reason": "insufficient holdout trades"}
+  }
+}

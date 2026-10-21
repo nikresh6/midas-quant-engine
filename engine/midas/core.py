@@ -12,6 +12,7 @@ import numpy as np
 TRADING_DAYS = 252
 TRAIN_SHARE = .55
 PERSISTENCE_Z = 1.6448536269514722  # Fixed one-sided 5% asymptotic threshold.
+VOLATILITY_TARGET = .10  # Fixed annual target; this family never leverages.
 
 @dataclass(frozen=True)
 class Strategy:
@@ -28,6 +29,8 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'volatility_managed_trend' and self.fast < 2:
+            raise ValueError('Volatility-managed trend needs at least two returns')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -110,6 +113,16 @@ def signal(strategy: Strategy, prices):
         elif strategy.family == 'variance_ratio':
             _, z, drift = variance_ratio_statistic(p[t-strategy.slow+1:t+1], strategy.fast)
             pos[t] = float(drift > 0 and z > PERSISTENCE_Z)
+        elif strategy.family == 'volatility_managed_trend':
+            # A long/cash trend gate with inverse-volatility exposure. The
+            # estimate includes the current completed close, and backtest
+            # applies the resulting weight only to the following bar.
+            window = p[t-strategy.fast:t+1]
+            log_returns = np.diff(np.log(window))
+            annual_vol = float(np.std(log_returns, ddof=1) * sqrt(TRADING_DAYS))
+            positive_trend = p[t] > p[t-strategy.slow+1]
+            if positive_trend and annual_vol > np.finfo(float).eps:
+                pos[t] = min(1.0, VOLATILITY_TARGET / annual_vol)
         else:
             raise ValueError('Unknown strategy family')
     return pos
@@ -214,3 +227,4 @@ def risk_allocation(strategies_with_scores, equity: float, drawdown: float):
     total = sum(score for _, score in eligible)
     return {s.name: round(min(s.max_weight, score / total * .6) * scale, 4)
             for s, score in eligible}
+
