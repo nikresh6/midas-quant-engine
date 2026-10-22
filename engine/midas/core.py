@@ -12,6 +12,7 @@ import numpy as np
 TRADING_DAYS = 252
 TRAIN_SHARE = .55
 PERSISTENCE_Z = 1.6448536269514722  # Fixed one-sided 5% asymptotic threshold.
+SEASONED_PEAK_MIN_AGE = 20  # Completed bars, fixed before research evaluation.
 
 @dataclass(frozen=True)
 class Strategy:
@@ -28,6 +29,10 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'seasoned_peak' and (
+                type(self.fast) is not int or self.fast not in (2, 5, 10) or
+                type(self.slow) is not int or self.slow != 252):
+            raise ValueError('Seasoned peak requires distance percent 2, 5 or 10 and 252 closes')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -84,7 +89,7 @@ def signal(strategy: Strategy, prices):
     """
     strategy.validate()
     p = np.asarray(prices, dtype=float)
-    if np.any(~np.isfinite(p)) or np.any(p <= 0):
+    if p.ndim != 1 or np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
     for t in range(strategy.slow - 1, len(p)):
@@ -110,6 +115,15 @@ def signal(strategy: Strategy, prices):
         elif strategy.family == 'variance_ratio':
             _, z, drift = variance_ratio_statistic(p[t-strategy.slow+1:t+1], strategy.fast)
             pos[t] = float(drift > 0 and z > PERSISTENCE_Z)
+        elif strategy.family == 'seasoned_peak':
+            # Proximity to an older closing high, not a new-high breakout.
+            # Reverse argmax selects the MOST RECENT tied peak. A retest resets
+            # age to zero. Bounded window: no hidden state or future prices.
+            window = p[t-strategy.slow+1:t+1]
+            age = int(np.argmax(window[::-1]))
+            peak = window[-1-age]
+            pos[t] = float(age >= SEASONED_PEAK_MIN_AGE and
+                           p[t] >= peak * (1 - strategy.fast / 100))
         else:
             raise ValueError('Unknown strategy family')
     return pos
