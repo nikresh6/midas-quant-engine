@@ -20,6 +20,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'Positive drift with statistically detectable return persistence',
         ((2, 126), (4, 126), (8, 126)),
     ),
+    '2026-10-22': (
+        'seasoned_peak',
+        'Near a 252-close high last touched at least 20 bars ago; distance percent / closes',
+        ((2, 252), (5, 252), (10, 252)),
+    ),
 })
 
 def daily_idea(on_date:date):
