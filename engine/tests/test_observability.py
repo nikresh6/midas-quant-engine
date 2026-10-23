@@ -153,7 +153,11 @@ def test_authenticated_overview_returns_all_registered_variants(tmp_path, monkey
     from midas import api
     from midas.research import all_candidates
     candidates = all_candidates()
-    store.observe_shadow('SPY', make_bars(500), candidates)
+    synthetic_bars = make_bars(500)
+    # This synthetic API fixture now needs opens for the full registry.
+    for bar in synthetic_bars:
+        bar['o'] = bar['c'] * 1.001
+    store.observe_shadow('SPY', synthetic_bars, candidates)
     class TestBroker:
         def account(self): return {'equity':'100000','cash':'100000'}
         def positions(self): return []

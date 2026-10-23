@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from math import sqrt
+from zoneinfo import ZoneInfo
 import numpy as np
 
 TRADING_DAYS = 252
@@ -28,6 +29,10 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'overnight_pressure' and (
+                type(self.fast) is not int or self.fast not in (3, 5, 7) or
+                type(self.slow) is not int or self.slow != 20):
+            raise ValueError('Overnight pressure requires count threshold 3/5/7 and 20 sessions')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -76,7 +81,25 @@ def variance_ratio_statistic(prices, q):
     return ratio, float(z), drift
 
 
-def signal(strategy: Strategy, prices):
+def daily_open_prices(bars):
+    """Validate provider opens and distinct ordered session dates, never impute."""
+    dates = []
+    opens = []
+    for bar in bars:
+        stamp = datetime.fromisoformat(bar['t'].replace('Z', '+00:00'))
+        if stamp.tzinfo is None:
+            raise ValueError('Daily opens require timezone-aware session timestamps')
+        dates.append(stamp.astimezone(ZoneInfo('America/New_York')).date())
+        opens.append(float(bar.get('o', float('nan'))))
+    if any(a >= b for a, b in zip(dates, dates[1:])):
+        raise ValueError('Daily opens require distinct increasing session dates')
+    result = np.asarray(opens, dtype=float)
+    if not np.isfinite(result).all() or (result <= 0).any():
+        raise ValueError('Daily opens must be finite positive provider observations')
+    return result
+
+
+def signal(strategy: Strategy, prices, *, opens=None):
     """Long-only signal, with current-close information traded at the next bar.
 
     Produces one position per observed close. Positions are then shifted once
@@ -84,9 +107,20 @@ def signal(strategy: Strategy, prices):
     """
     strategy.validate()
     p = np.asarray(prices, dtype=float)
-    if np.any(~np.isfinite(p)) or np.any(p <= 0):
+    if p.ndim != 1 or np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'overnight_pressure':
+        o = np.asarray(opens, dtype=float)
+        if o.ndim != 1 or o.shape != p.shape or not np.isfinite(o).all() or (o <= 0).any():
+            raise ValueError('Overnight pressure requires aligned finite positive daily opens')
+        # Comparisons avoid rounding from log-return sign thresholds. Session i
+        # uses only its known open/close and the prior close; ties count zero.
+        events = ((o[1:] > p[:-1]) & (p[1:] < o[1:])).astype(int)
+        events -= ((o[1:] < p[:-1]) & (p[1:] > o[1:])).astype(int)
+        for t in range(strategy.slow, len(p)):
+            pos[t] = float(events[t-strategy.slow:t].sum() >= strategy.fast)
+        return pos
     for t in range(strategy.slow - 1, len(p)):
         fast_mean = float(np.mean(p[t - strategy.fast + 1 : t + 1]))
         slow_mean = float(np.mean(p[t - strategy.slow + 1 : t + 1]))
@@ -115,11 +149,12 @@ def signal(strategy: Strategy, prices):
     return pos
 
 
-def backtest(strategy: Strategy, prices, cost_bps=8.0):
+def backtest(strategy: Strategy, prices, cost_bps=8.0, *, opens=None):
     p = np.asarray(prices, dtype=float)
     if len(p) < strategy.slow + 80:
         raise ValueError('Insufficient historical data for meaningful test')
-    positions = signal(strategy, p)
+    inputs = {'opens': opens} if strategy.family == 'overnight_pressure' else {}
+    positions = signal(strategy, p, **inputs)
     daily = to_returns(p)
     held = positions[:-1]
     costs = np.abs(np.diff(np.r_[0.0, held])) * cost_bps / 10000
@@ -147,7 +182,7 @@ def metrics(returns):
             'observations': len(r)}
 
 
-def training_result(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bps=8):
+def training_result(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bps=8, *, opens=None):
     """Score a candidate using only the initial training prefix."""
     arr = np.asarray(prices, dtype=float)
     boundary = int(len(arr) * train_share)
@@ -155,10 +190,16 @@ def training_result(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bp
         raise ValueError('Training may use at most the first 55% of prices')
     if boundary < strategy.slow + 80 or len(arr) - boundary < 90:
         raise ValueError('Insufficient train or holdout history')
-    return metrics(backtest(strategy, arr[:boundary], cost_bps))
+    inputs = {}
+    if strategy.family == 'overnight_pressure':
+        o = np.asarray(opens, dtype=float)
+        if o.shape != arr.shape:
+            raise ValueError('Open and close histories must be aligned')
+        inputs = {'opens': o[:boundary]}
+    return metrics(backtest(strategy, arr[:boundary], cost_bps, **inputs))
 
 
-def split_backtest(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bps=8):
+def split_backtest(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bps=8, *, opens=None):
     """Walk-forward research starter: train parameters on first period, holdout unseen.
 
     Train result is used for shortlisting only. Never optimize parameters on
@@ -171,7 +212,8 @@ def split_backtest(strategy: Strategy, prices, train_share=TRAIN_SHARE, cost_bps
         raise ValueError('Training may use at most the first 55% of prices')
     if boundary < strategy.slow + 80 or len(arr) - boundary < 90:
         raise ValueError('Insufficient train or holdout history')
-    r = backtest(strategy, arr, cost_bps)
+    inputs = {'opens': opens} if strategy.family == 'overnight_pressure' else {}
+    r = backtest(strategy, arr, cost_bps, **inputs)
     train = r[:boundary - 1]
     test = r[boundary - 1:]
     return {'train': metrics(train), 'test': metrics(test), 'test_returns': test}

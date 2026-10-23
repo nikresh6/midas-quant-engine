@@ -59,7 +59,7 @@ def entry_indices(held):
 
 
 
-def walk_forward_optimize(candidates, prices):
+def walk_forward_optimize(candidates, prices, *, opens=None):
     """Select parameters on two NON-overlapping validation folds within train.
 
     The first 65% of the training window precedes the validation folds.
@@ -75,6 +75,13 @@ def walk_forward_optimize(candidates, prices):
 
     training_prices = int(len(p) * TRAIN_SHARE)
     training = p[:training_prices].copy()
+    training_opens = None
+    if any(s.family == 'overnight_pressure' for s in candidates):
+        o = np.asarray(opens, dtype=float)
+        if o.ndim != 1 or len(o) != len(p):
+            raise ValueError('Open and close histories must be aligned')
+        # No holdout OPEN values enter signal calculation or selection either.
+        training_opens = o[:training_prices].copy()
     count = training_prices - 1
     a, b = int(count * .65), int(count * .825)
     if min(b - a, count - b) < 30:
@@ -82,10 +89,11 @@ def walk_forward_optimize(candidates, prices):
 
     trials = []
     for candidate in candidates:
-        net = backtest(candidate, training)
+        inputs = {'opens': training_opens} if candidate.family == 'overnight_pressure' else {}
+        net = backtest(candidate, training, **inputs)
         folds = [metrics(net[a:b]), metrics(net[b:count])]
         whole = metrics(net)
-        held = signal(candidate, training)[:-1]
+        held = signal(candidate, training, **inputs)[:-1]
         active_by_fold = [int(np.count_nonzero(held[a:b])),
                           int(np.count_nonzero(held[b:count]))]
         active_total = int(np.count_nonzero(held))
