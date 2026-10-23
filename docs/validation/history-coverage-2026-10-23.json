@@ -1,0 +1,161 @@
+{
+  "date": "2026-10-23",
+  "results": [
+    {
+      "symbol": "SPY",
+      "bars": 2717,
+      "first": "2016-01-04T05:00:00+00:00",
+      "last": "2026-10-22T04:00:00+00:00",
+      "feed": "sip",
+      "adjustment": "connector default, not independently verified",
+      "request": {
+        "symbols": [
+          "SPY"
+        ],
+        "days": 5,
+        "hours": 0,
+        "minutes": 30,
+        "timeframe": "1Day",
+        "limit": 10000,
+        "start": "2016-01-01T00:00:00Z",
+        "end": "2026-10-23T00:00:00Z",
+        "sort": "asc",
+        "feed": "sip",
+        "currency": null,
+        "asof": null,
+        "tz": "America/New_York"
+      },
+      "sha256_of_response": "47105d44d383a2d10a6ea0ec5af1ee8decdf6c813af252e170800af865b7b6b3",
+      "coverage_validation": "passed",
+      "long_series_selection_smoke": "passed",
+      "training_bars": 1494,
+      "variants_checked": 18,
+      "historical_checks": 1800
+    },
+    {
+      "symbol": "QQQ",
+      "bars": 2717,
+      "first": "2016-01-04T05:00:00+00:00",
+      "last": "2026-10-22T04:00:00+00:00",
+      "feed": "sip",
+      "adjustment": "connector default, not independently verified",
+      "request": {
+        "symbols": [
+          "QQQ"
+        ],
+        "days": 5,
+        "hours": 0,
+        "minutes": 30,
+        "timeframe": "1Day",
+        "limit": 10000,
+        "start": "2016-01-01T00:00:00Z",
+        "end": "2026-10-23T00:00:00Z",
+        "sort": "asc",
+        "feed": "sip",
+        "currency": null,
+        "asof": null,
+        "tz": "America/New_York"
+      },
+      "sha256_of_response": "15f2d7156f22fa81d56430d4289308bdb67decfd50bf994bd89c88706f9b2abf",
+      "coverage_validation": "passed",
+      "long_series_selection_smoke": "passed",
+      "training_bars": 1494,
+      "variants_checked": 18,
+      "historical_checks": 1800
+    },
+    {
+      "symbol": "IWM",
+      "bars": 2717,
+      "first": "2016-01-04T05:00:00+00:00",
+      "last": "2026-10-22T04:00:00+00:00",
+      "feed": "sip",
+      "adjustment": "connector default, not independently verified",
+      "request": {
+        "symbols": [
+          "IWM"
+        ],
+        "days": 5,
+        "hours": 0,
+        "minutes": 30,
+        "timeframe": "1Day",
+        "limit": 10000,
+        "start": "2016-01-01T00:00:00Z",
+        "end": "2026-10-23T00:00:00Z",
+        "sort": "asc",
+        "feed": "sip",
+        "currency": null,
+        "asof": null,
+        "tz": "America/New_York"
+      },
+      "sha256_of_response": "e5f9cac1276f0f87e40337dd70e95fc91665881ffc15bff96950add8387f89f1",
+      "coverage_validation": "passed",
+      "long_series_selection_smoke": "passed",
+      "training_bars": 1494,
+      "variants_checked": 18,
+      "historical_checks": 1800
+    },
+    {
+      "symbol": "TLT",
+      "bars": 2717,
+      "first": "2016-01-04T05:00:00+00:00",
+      "last": "2026-10-22T04:00:00+00:00",
+      "feed": "sip",
+      "adjustment": "connector default, not independently verified",
+      "request": {
+        "symbols": [
+          "TLT"
+        ],
+        "days": 5,
+        "hours": 0,
+        "minutes": 30,
+        "timeframe": "1Day",
+        "limit": 10000,
+        "start": "2016-01-01T00:00:00Z",
+        "end": "2026-10-23T00:00:00Z",
+        "sort": "asc",
+        "feed": "sip",
+        "currency": null,
+        "asof": null,
+        "tz": "America/New_York"
+      },
+      "sha256_of_response": "d484f70e7e88fac6d4e44b5ce37e9cb9cca181d68e38d6f2502f40045d9ea96c",
+      "coverage_validation": "passed",
+      "long_series_selection_smoke": "passed",
+      "training_bars": 1494,
+      "variants_checked": 18,
+      "historical_checks": 1800
+    },
+    {
+      "symbol": "GLD",
+      "bars": 2717,
+      "first": "2016-01-04T05:00:00+00:00",
+      "last": "2026-10-22T04:00:00+00:00",
+      "feed": "sip",
+      "adjustment": "connector default, not independently verified",
+      "request": {
+        "symbols": [
+          "GLD"
+        ],
+        "days": 5,
+        "hours": 0,
+        "minutes": 30,
+        "timeframe": "1Day",
+        "limit": 10000,
+        "start": "2016-01-01T00:00:00Z",
+        "end": "2026-10-23T00:00:00Z",
+        "sort": "asc",
+        "feed": "sip",
+        "currency": null,
+        "asof": null,
+        "tz": "America/New_York"
+      },
+      "sha256_of_response": "10f58d6580f7d8c19be0afbab7ba4c8e89707beddb359ed1ea23501bafdd7406",
+      "coverage_validation": "passed",
+      "long_series_selection_smoke": "passed",
+      "training_bars": 1494,
+      "variants_checked": 18,
+      "historical_checks": 1800
+    }
+  ],
+  "performance_qualification": "Not performed on connector prices because adjustment was not exposed. Production adapter explicitly requests adjustment=all. No orders or promotions."
+}

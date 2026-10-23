@@ -8,6 +8,8 @@ from .research import daily_idea, latest_dated_idea, diversified_idea, all_candi
 from .learning import (walk_forward_optimize, entry_indices, MIN_HOLDOUT_ENTRIES,
                        MIN_HOLDOUT_ACTIVE_BARS)
 from .storage import Storage
+from .history import daily_history, coverage
+from .periods import period_diagnostics
 from .paper import paper_cycle
 from .evidence import comparisons, data_fingerprint, EVIDENCE_VERSION
 
@@ -36,6 +38,8 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
         trial["holdout_active_bars"] = int(np.count_nonzero(diagnostic_held[lower:]))
         trial["holdout_reporting_only"] = True
         trial["diagnostics"] = comparisons(prices, diagnostic_held, lower)
+        if timeframe != "hourly":
+            trial["period_diagnostics"] = period_diagnostics(bars, diagnostic_returns, lower)
     held = signal(chosen, prices)[:-1]
     holdout_active_bars = int(np.count_nonzero(held[lower:]))
     holdout_entries = int(np.count_nonzero(entry_indices(held) >= lower))
@@ -60,13 +64,15 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
                         (chosen.family, chosen.fast, chosen.slow))
     return {"name": chosen.name, "date": bars[-1]["t"][:10], "asof": bars[-1]["t"],
             "evaluation_version": EVIDENCE_VERSION,
+            "data_coverage": coverage(bars, optimization["training_prices"], timeframe),
+            "period_diagnostics": chosen_trial.get("period_diagnostics"),
             "data_fingerprint": data_fingerprint(bars),
             "holdout_start": bars[lower + 1]["t"],
             "diagnostics": chosen_trial["diagnostics"],
             "strategy_key": f"{symbol}:{chosen.family}:{chosen.fast}:{chosen.slow}",
             "symbol": symbol, "family": chosen.family, "fast": chosen.fast,
             "slow": chosen.slow, "period": timeframe, "bars": len(prices),
-            "source": "Alpaca IEX completed bars", "origin": "code strategy registry",
+            "source": "Alpaca IEX completed bars" if timeframe == "hourly" else "Alpaca SIP adjusted completed daily bars", "origin": "code strategy registry",
             "status": "RESEARCH_ONLY", "selection_score_train": score,
             "selection_informative": optimization["selection_informative"],
             "selection_status": optimization["selection_status"],
@@ -94,7 +100,7 @@ def run_research(period, now=None, record_forward=True):
         # A complete, predeclared registry audit provides stats for every
         # variant. The historical holdout remains reporting-only.
         idea = {**idea, "candidates": all_candidates()}
-    data = broker.hourly_bars(SYMBOLS, 210) if period == "hourly" else broker.daily_bars(SYMBOLS, 900)
+    data = broker.hourly_bars(SYMBOLS, 210) if period == "hourly" else daily_history(broker, store, SYMBOLS, now)
     valid, errors = [], []
     shadow_activity = []
     # A missing/stale feed is not a valid zero-return strategy. Record a
@@ -103,11 +109,16 @@ def run_research(period, now=None, record_forward=True):
     for symbol in SYMBOLS:
         bars = data.get(symbol, [])
         data_health[symbol] = {"count":len(bars),
+                               "first":min((b.get("t","") for b in bars), default=None),
+                               "feed":"iex" if period == "hourly" else "sip",
                                "latest":max((b.get("t","") for b in bars), default=None)}
     if period == "daily":
+        # Existing shadow observations were made on IEX. Preserve that stream
+        # instead of resolving an old IEX close against a new SIP close.
+        shadow_data = broker.daily_bars(SYMBOLS, 320)
         for symbol in SYMBOLS:
             try:
-                shadow_activity.append({"symbol": symbol, **store.observe_shadow(symbol, data.get(symbol, []), all_candidates(), record_signals=record_forward)})
+                shadow_activity.append({"symbol": symbol, **store.observe_shadow(symbol, shadow_data.get(symbol, []), all_candidates(), record_signals=record_forward)})
             except (ValueError, TypeError, KeyError, IndexError) as exc:
                 errors.append(f"Shadow {symbol}: {exc}")
     for symbol in SYMBOLS:

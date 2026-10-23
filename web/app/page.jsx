@@ -404,6 +404,8 @@ function StrategyDetail({ row, period }) {
           <dd>{number(a.entries)}</dd>
         </div>
       </dl>
+      <HistoryCoverage coverage={e?.data_coverage ?? e?.result?.data_coverage}
+        periods={e?.trial?.period_diagnostics ?? e?.result?.period_diagnostics} />
       <TrainingReview training={a.training} selected={e?.selected} informative={e?.trial?.informative ?? e?.result?.selection_informative} />
       <details className="disclosure" open>
         <summary>How this score is calculated</summary>
@@ -722,6 +724,34 @@ function Strategies({ rows, initial }) {
       </div>
     </>
   );
+}
+function HistoryCoverage({ coverage, periods }) {
+  if (!coverage) return <p className="section-note">This saved test does not record its full data range. Rerun after the history update to see verified coverage.</p>;
+  const rows = [...(periods?.regimes || []), ...(periods?.rolling_holdout || [])];
+  return <section aria-label="Historical data coverage">
+    <h3>History used in this test</h3>
+    <dl className="fact-list">
+      <div><dt>Actual history</dt><dd>{when(coverage.first_bar)} to {when(coverage.last_bar)}</dd></div>
+      <div><dt>Observed bars</dt><dd>{number(coverage.bars)} · {coverage.timeframe}</dd></div>
+      <div><dt>Price source</dt><dd>Alpaca {coverage.feed?.toUpperCase()} · {coverage.adjustment} adjustments</dd></div>
+      <div><dt>Training, first 55%</dt><dd>{when(coverage.training_start)} to {when(coverage.training_end)}</dd></div>
+      <div><dt>Holdout, final 45%</dt><dd>{when(coverage.holdout_start)} to {when(coverage.last_bar)}</dd></div>
+    </dl>
+    {rows.length > 0 && <details className="disclosure">
+      <summary>Market periods and rolling holdout results</summary>
+      <p className="section-note">These diagnostics use the saved strategy parameters. Training and mixed periods are not out of sample. Rolling windows overlap and do not add forward sessions. Dates show the actual bars available.</p>
+      <div className="table-scroll"><table>
+        <thead><tr><th scope="col">Period</th><th scope="col">Actual dates</th><th scope="col">Evidence</th><th scope="col">Strategy return</th><th scope="col">Buy and hold</th><th scope="col">Drawdown</th></tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={`${r.label}-${i}`}>
+          <td>{r.label}{r.coverage === "partial" ? " (partial)" : ""}</td>
+          <td>{r.start ? `${when(r.start)} to ${when(r.end)}` : "Unavailable"}</td>
+          <td>{r.status === "insufficient" ? "Too few bars" : r.partition}</td>
+          <td>{pct(r.strategy?.total_return)}</td><td>{pct(r.benchmark?.total_return)}</td><td>{pct(r.strategy?.max_drawdown)}</td>
+        </tr>)}</tbody>
+      </table></div>
+      <p className="section-note">Strategy returns include modeled turnover costs and inherit existing positions. Buy and hold pays one entry cost per window. No final liquidation is assumed.</p>
+    </details>}
+  </section>;
 }
 function TrainingReview({ training, selected, informative }) {
   if (!training) return (

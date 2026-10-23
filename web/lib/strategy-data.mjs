@@ -29,6 +29,7 @@ export function strategyRows(data) {
           data_fingerprint: e.data_fingerprint,
           evaluation_version: e.evaluation_version,
           holdout_start: e.holdout_start,
+          data_coverage: e.data_coverage,
           trial,
           selected: key === e.selected,
           out_of_sample: trial.out_of_sample,

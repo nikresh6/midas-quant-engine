@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {strategyRows,rankedStrategies} from '../lib/strategy-data.mjs';
+test('history coverage belongs to its saved evaluation and never fills missing history',()=>{
+ const coverage={first_bar:'2016-01-04',last_bar:'2026-10-22',bars:2717,feed:'sip'};
+ const rows=strategyRows({experiments:[{symbol:'SPY',period:'daily',asof:'2026-10-22',data_coverage:coverage,selected:'SPY:trend:10:60',trials:[{family:'trend',fast:10,slow:60}]}]});
+ assert.deepEqual(rows[0].evaluations.daily.data_coverage,coverage);
+ assert.equal(rows[0].evaluations.hourly,undefined);
+ assert.equal(strategyRows({experiments:[{symbol:'SPY',period:'daily',asof:'2026-10-21',trials:[{family:'trend',fast:10,slow:60}]}]})[0].evaluations.daily.data_coverage,undefined);
+});
 test('old backend exposes every saved trial without sharing OOS results',()=>{
  const data={experiments:[{symbol:'SPY',period:'daily',asof:'2026-10-16',selected:'SPY:trend:10:60',trials:[{family:'trend',fast:10,slow:60,score:1},{family:'trend',fast:20,slow:80,score:2}]}],research:[{strategy_key:'SPY:trend:10:60',period:'daily',asof:'2026-10-16',out_of_sample:{total_return:.1}}]};
  const rows=strategyRows(data);

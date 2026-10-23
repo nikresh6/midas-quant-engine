@@ -47,28 +47,44 @@ class Alpaca:
     def clock(self): return self.get('/v2/clock')
     def orders(self): return self.get('/v2/orders',params={'status':'all','limit':20})
 
-    def daily_bars(self, symbols, days=1000):
-        end = datetime.now(timezone.utc) - timedelta(minutes=20)  # avoid incomplete bars
-        start = end - timedelta(days=int(days*1.55)+14)
+    def daily_bars(self, symbols, days=1000, *, start=None, now=None, feed='iex'):
+        now = now or datetime.now(timezone.utc)
+        if now.tzinfo is None:
+            raise ValueError('Daily history needs timezone-aware time')
+        end = now - timedelta(minutes=20)
+        start = (datetime.fromisoformat(start.replace('Z', '+00:00')) if start
+                 else end - timedelta(days=int(days*1.55)+14))
+        if start.tzinfo is None or start >= end:
+            raise ValueError('Invalid daily history range')
+        if feed not in ('iex', 'sip'):
+            raise ValueError('Unsupported daily history feed')
         symbols = list(dict.fromkeys(symbols))
         if not symbols or len(symbols) > 30: raise ValueError('Pass 1–30 tickers per request')
         results = {s: [] for s in symbols}
         token = None
+        seen_tokens = set()
         for _ in range(30):
             params = {'symbols':','.join(symbols), 'timeframe':'1Day',
                  'start':start.isoformat(), 'end':end.isoformat(),
-                 'adjustment':'all', 'feed':'iex','limit':10000}
+                 'adjustment':'all', 'feed':feed,'limit':10000, 'sort':'asc'}
             if token:params['page_token']=token
             response = self.get('/v2/stocks/bars',data=True,params=params)
             for symbol, bars in response.get('bars',{}).items():
                 if symbol in results: results[symbol].extend(bars)
             token = response.get('next_page_token')
             if not token: break
+            if token in seen_tokens:
+                raise AlpacaError('Repeated daily history pagination token')
+            seen_tokens.add(token)
+        else:
+            raise AlpacaError('Daily history pagination exhausted; refusing partial data')
         # Daily bars can be present while the trading session is still open.
         # Backtests and research use completed trading sessions only.
-        eastern = datetime.now(ZoneInfo('America/New_York'))
+        eastern = now.astimezone(ZoneInfo('America/New_York'))
         todays_session_complete = (eastern.hour, eastern.minute) >= (16, 30)
         for ticker in results:
+            # A retry or overlapping page must not create duplicate returns.
+            results[ticker] = sorted({b['t']: b for b in results[ticker]}.values(), key=lambda b: b['t'])
             results[ticker] = [b for b in results[ticker] if (
                 datetime.fromisoformat(b['t'].replace('Z', '+00:00'))
                 .astimezone(ZoneInfo('America/New_York')).date() < eastern.date()

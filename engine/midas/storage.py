@@ -186,6 +186,7 @@ class Storage:
                 "evaluation_version":result.get("evaluation_version"),
                 "data_fingerprint":result.get("data_fingerprint"),
                 "holdout_start":result.get("holdout_start"),
+                "data_coverage":result.get("data_coverage"),
                 "selected":result["strategy_key"],
                 "training_prices":optimization["training_prices"],
                 "validation_return_boundaries":optimization["validation_return_boundaries"],
@@ -382,6 +383,7 @@ class Storage:
                         'evaluation_version': e.get('evaluation_version'),
                         'data_fingerprint': e.get('data_fingerprint'),
                         'holdout_start': e.get('holdout_start'),
+                        'data_coverage': e.get('data_coverage'),
                         'selected': key == e['selected'], 'out_of_sample': trial.get('out_of_sample')})
         for result in research:
             key, period = result.get('strategy_key'), result.get('period')

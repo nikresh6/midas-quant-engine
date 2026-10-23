@@ -70,6 +70,21 @@ def test_versioned_evidence_is_idempotent_and_preserves_old_experiment(tmp_path,
     assert row['trial']['diagnostics'] == result['diagnostics']
     assert row['data_fingerprint'] == result['data_fingerprint']
     assert row['result']['data_fingerprint'] == row['data_fingerprint']
+    assert row['data_coverage'] == result['data_coverage']
+    assert row['trial']['period_diagnostics'] == result['period_diagnostics']
+    assert row['data_coverage']['bars'] == 710
+    # The actual overview route must retain coverage while compacting checks.
+    from midas import api
+    from midas.alpaca import AlpacaError
+    monkeypatch.setenv('MIDAS_API_TOKEN', 'unit-test-only')
+    monkeypatch.setattr(api, 'Storage', lambda:store)
+    def unavailable(): raise AlpacaError('No test brokerage')
+    monkeypatch.setattr(api, 'Alpaca', unavailable)
+    overview = api.overview('unit-test-only')
+    view = next(r for r in overview['strategies'] if r['key'] == 'SPY:trend:10:60')['evaluations']['daily']
+    assert view['data_coverage']['bars'] == 710
+    assert 'checks' not in view['trial']['training_robustness']['historical_checks']['scenarios']['base_8bps']
+    assert 'checks' in store.recent_experiments()[0]['trials'][0]['training_robustness']['historical_checks']['scenarios']['base_8bps']
 
 
 def test_fingerprint_does_not_depend_on_unused_bar_fields():

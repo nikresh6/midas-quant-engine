@@ -74,6 +74,7 @@ def test_midday_research_scores_five_symbols_and_saves_experiments(monkeypatch):
     monkeypatch.setattr(pipeline,"Alpaca",Broker)
     monkeypatch.setattr(pipeline,"Storage",Store)
     monkeypatch.setattr(pipeline,"evaluate",evaluated)
+    monkeypatch.setattr(pipeline,"daily_history",lambda broker,store,symbols,now: {s:[] for s in symbols})
     result=pipeline.run_research("midday",datetime(2026,10,19,17,tzinfo=timezone.utc))
     assert result["scored"]==5
     assert set(scored)==set(pipeline.SYMBOLS)
