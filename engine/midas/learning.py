@@ -6,13 +6,14 @@ These fixed-parameter walk-forward checks are NOT incremental ML training.
 """
 import numpy as np
 from .core import TRAIN_SHARE, backtest, metrics, signal
+from .historical import historical_checks
 
 # Conservative research screening thresholds; not proof of profitability.
 MIN_TRAIN_ENTRIES = 3
 MIN_VALIDATION_FOLD_ENTRIES = 1
 MIN_HOLDOUT_ENTRIES = 5
 MIN_HOLDOUT_ACTIVE_BARS = 20
-SELECTION_METHOD = 'train_only_cost_timing_v2'
+SELECTION_METHOD = 'train_only_windows_v3'
 
 
 def training_scenarios(training, held, bounds):
@@ -108,6 +109,10 @@ def walk_forward_optimize(candidates, prices):
                       - 2 * max(0., -.10 - min(f["max_drawdown"] for f in folds))
                       - .25 * sum(f["total_return"] <= 0 for f in folds))
         robustness = training_scenarios(training, held, (a, b, count))
+        coverage = historical_checks(training, held, a)
+        robustness['historical_checks'] = coverage
+        robustness['score'] = min(robustness['score'], coverage['score']) if coverage['score'] is not None else robustness['score']
+        robustness['passed'] = robustness['passed'] and coverage['passed']
         score = robustness['score']
         trials.append({"name": candidate.name, "family":candidate.family,
                        "fast":candidate.fast, "slow":candidate.slow,

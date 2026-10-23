@@ -223,6 +223,7 @@ def test_daily_finalist_still_gets_10000_simulations(monkeypatch):
     monkeypatch.setattr(pipeline,'Alpaca',Broker)
     monkeypatch.setattr(pipeline,'Storage',Store)
     monkeypatch.setattr(pipeline,'evaluate',evaluated)
+    monkeypatch.setattr(pipeline,'daily_history',lambda broker,store,symbols,now: {s:[] for s in symbols})
     pipeline.run_research('daily',datetime(2026,10,16,16,tzinfo=timezone.utc))
     assert [n for _,n in calls]==[200]*5+[10000]
 

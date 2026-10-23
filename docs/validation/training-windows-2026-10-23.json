@@ -1,0 +1,187 @@
+{
+  "source": "Previously retrieved real Alpaca IEX bars; no new fetch in this validation",
+  "results": [
+    {
+      "symbol": "SPY",
+      "bars": 955,
+      "through": "2026-10-22T04:00:00+00:00",
+      "selected": "SPY:momentum:60:200",
+      "elapsed_seconds": 0.609,
+      "checks": 100,
+      "profitable_checks": 75,
+      "passed_research_gates": false,
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": true,
+        "active_validation": true,
+        "robust_training": true,
+        "min_holdout_trades": false
+      },
+      "holdout": {
+        "cagr": 0.134345360239156,
+        "sharpe": 1.3153207529122242,
+        "max_drawdown": -0.05077002538864983,
+        "volatility": 0.09962867058658592,
+        "total_return": 0.23997976348788508,
+        "observations": 430
+      },
+      "stress": {
+        "simulations": 0,
+        "status": "INSUFFICIENT_HOLDOUT_TRADES",
+        "sharpe_p05": null,
+        "cagr_p05": null,
+        "drawdown_p05": null
+      }
+    },
+    {
+      "symbol": "QQQ",
+      "bars": 955,
+      "through": "2026-10-22T04:00:00+00:00",
+      "selected": "QQQ:trend:20:80",
+      "elapsed_seconds": 0.603,
+      "checks": 100,
+      "profitable_checks": 80,
+      "passed_research_gates": false,
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "robust_training": true,
+        "min_holdout_trades": false
+      },
+      "holdout": {
+        "cagr": 0.03959294264712154,
+        "sharpe": 0.3236038473519429,
+        "max_drawdown": -0.14275588488257285,
+        "volatility": 0.15916495459415744,
+        "total_return": 0.0685004690173725,
+        "observations": 430
+      },
+      "stress": {
+        "simulations": 0,
+        "status": "INSUFFICIENT_HOLDOUT_TRADES",
+        "sharpe_p05": null,
+        "cagr_p05": null,
+        "drawdown_p05": null
+      }
+    },
+    {
+      "symbol": "IWM",
+      "bars": 955,
+      "through": "2026-10-22T04:00:00+00:00",
+      "selected": "IWM:volatility:10:60",
+      "elapsed_seconds": 1.283,
+      "checks": 100,
+      "profitable_checks": 74,
+      "passed_research_gates": false,
+      "gates": {
+        "positive_oos": false,
+        "stress_positive": false,
+        "two_folds_positive": false,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "robust_training": false,
+        "min_holdout_trades": true
+      },
+      "holdout": {
+        "cagr": -0.03755712625692931,
+        "sharpe": -0.5344854052264886,
+        "max_drawdown": -0.1171022364542974,
+        "volatility": 0.0673828476401106,
+        "total_return": -0.06323236366084528,
+        "observations": 430
+      },
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.04879463073322807,
+        "cagr_p05": -0.12291081218813905,
+        "sharpe_mean": -0.7685222580285673,
+        "sharpe_p05": -2.077405273043732,
+        "drawdown_p05": -0.21677766689113567
+      }
+    },
+    {
+      "symbol": "TLT",
+      "bars": 955,
+      "through": "2026-10-22T04:00:00+00:00",
+      "selected": "TLT:volatility:20:90",
+      "elapsed_seconds": 1.29,
+      "checks": 100,
+      "profitable_checks": 48,
+      "passed_research_gates": false,
+      "gates": {
+        "positive_oos": false,
+        "stress_positive": false,
+        "two_folds_positive": false,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "robust_training": false,
+        "min_holdout_trades": true
+      },
+      "holdout": {
+        "cagr": -0.0612955473359178,
+        "sharpe": -1.6893384298447227,
+        "max_drawdown": -0.1059632844237246,
+        "volatility": 0.037029813441120454,
+        "total_return": -0.10231354424072048,
+        "observations": 430
+      },
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.07590480595609055,
+        "cagr_p05": -0.11298560116922383,
+        "sharpe_mean": -2.1697601514355265,
+        "sharpe_p05": -3.0463236798449738,
+        "drawdown_p05": -0.18762374176141283
+      }
+    },
+    {
+      "symbol": "GLD",
+      "bars": 955,
+      "through": "2026-10-22T04:00:00+00:00",
+      "selected": "GLD:trend:10:60",
+      "elapsed_seconds": 0.629,
+      "checks": 100,
+      "profitable_checks": 75,
+      "passed_research_gates": false,
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": false,
+        "beats_baseline_sharpe": true,
+        "active_validation": true,
+        "robust_training": true,
+        "min_holdout_trades": false
+      },
+      "holdout": {
+        "cagr": 0.22271810663389568,
+        "sharpe": 1.0225051009606299,
+        "max_drawdown": -0.24018287322511367,
+        "volatility": 0.22074380176228806,
+        "total_return": 0.40931877267567596,
+        "observations": 430
+      },
+      "stress": {
+        "simulations": 0,
+        "status": "INSUFFICIENT_HOLDOUT_TRADES",
+        "sharpe_p05": null,
+        "cagr_p05": null,
+        "drawdown_p05": null
+      }
+    }
+  ],
+  "cache": "CacheInfo(hits=4, misses=86, maxsize=256, currsize=86)"
+}

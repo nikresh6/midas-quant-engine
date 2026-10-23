@@ -6,7 +6,7 @@ from fastapi import FastAPI, Header, HTTPException, BackgroundTasks
 from .pipeline import tick, run_research, CT
 from .research import latest_dated_idea, all_candidates
 from .pipeline import SYMBOLS
-from .diagnostics import research_health
+from .diagnostics import research_health, dashboard_payload
 from fastapi.middleware.cors import CORSMiddleware
 from .alpaca import Alpaca, AlpacaError
 from .storage import Storage
@@ -81,7 +81,7 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['research_health']={'status':'storage_unavailable'}
         result['paper_execution_enabled']=False
         result['errors'].append('Research storage unavailable: '+type(err).__name__)
-    return result
+    return dashboard_payload(result)
 
 
 @app.post('/v1/jobs/tick', status_code=202)

@@ -250,8 +250,8 @@ function Overview({ data, rows, openStrategy }) {
               <b>Select for resilience</b>
               <span>
                 The first 55% of prices test each candidate at base cost,
-                higher cost and delayed execution. Its weakest validation
-                result determines its training rank.
+                higher cost and delayed execution across up to 100 historical
+                checks. Weak periods reduce its training rank.
               </span>
             </li>
             <li>
@@ -404,6 +404,8 @@ function StrategyDetail({ row, period }) {
           <dd>{number(a.entries)}</dd>
         </div>
       </dl>
+      <HistoryCoverage coverage={e?.data_coverage ?? e?.result?.data_coverage}
+        periods={e?.trial?.period_diagnostics ?? e?.result?.period_diagnostics} />
       <TrainingReview training={a.training} selected={e?.selected} informative={e?.trial?.informative ?? e?.result?.selection_informative} />
       <details className="disclosure" open>
         <summary>How this score is calculated</summary>
@@ -723,6 +725,34 @@ function Strategies({ rows, initial }) {
     </>
   );
 }
+function HistoryCoverage({ coverage, periods }) {
+  if (!coverage) return <p className="section-note">This saved test does not record its full data range. Rerun after the history update to see verified coverage.</p>;
+  const rows = [...(periods?.regimes || []), ...(periods?.rolling_holdout || [])];
+  return <section aria-label="Historical data coverage">
+    <h3>History used in this test</h3>
+    <dl className="fact-list">
+      <div><dt>Actual history</dt><dd>{when(coverage.first_bar)} to {when(coverage.last_bar)}</dd></div>
+      <div><dt>Observed bars</dt><dd>{number(coverage.bars)} · {coverage.timeframe}</dd></div>
+      <div><dt>Price source</dt><dd>Alpaca {coverage.feed?.toUpperCase()} · {coverage.adjustment} adjustments</dd></div>
+      <div><dt>Training, first 55%</dt><dd>{when(coverage.training_start)} to {when(coverage.training_end)}</dd></div>
+      <div><dt>Holdout, final 45%</dt><dd>{when(coverage.holdout_start)} to {when(coverage.last_bar)}</dd></div>
+    </dl>
+    {rows.length > 0 && <details className="disclosure">
+      <summary>Market periods and rolling holdout results</summary>
+      <p className="section-note">These diagnostics use the saved strategy parameters. Training and mixed periods are not out of sample. Rolling windows overlap and do not add forward sessions. Dates show the actual bars available.</p>
+      <div className="table-scroll"><table>
+        <thead><tr><th scope="col">Period</th><th scope="col">Actual dates</th><th scope="col">Evidence</th><th scope="col">Strategy return</th><th scope="col">Buy and hold</th><th scope="col">Drawdown</th></tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={`${r.label}-${i}`}>
+          <td>{r.label}{r.coverage === "partial" ? " (partial)" : ""}</td>
+          <td>{r.start ? `${when(r.start)} to ${when(r.end)}` : "Unavailable"}</td>
+          <td>{r.status === "insufficient" ? "Too few bars" : r.partition}</td>
+          <td>{pct(r.strategy?.total_return)}</td><td>{pct(r.benchmark?.total_return)}</td><td>{pct(r.strategy?.max_drawdown)}</td>
+        </tr>)}</tbody>
+      </table></div>
+      <p className="section-note">Strategy returns include modeled turnover costs and inherit existing positions. Buy and hold pays one entry cost per window. No final liquidation is assumed.</p>
+    </details>}
+  </section>;
+}
 function TrainingReview({ training, selected, informative }) {
   if (!training) return (
     <p className="section-note">This saved test predates cost and timing checks during selection. A new evaluation will add them.</p>
@@ -735,9 +765,22 @@ function TrainingReview({ training, selected, informative }) {
         {informative === false
           ? "Too few training entries to support a selection. This is a diagnostic reference."
           : training.passed
-            ? "Positive in both training validation periods under every execution scenario."
-            : "At least one training period loses money under a tested execution scenario. This candidate cannot pass the research gates."}
+            ? "Passed the saved training resilience checks."
+            : "Training resilience checks failed. This candidate cannot pass the research gates."}
       </p>
+      {training.historical_checks ? (
+        <section aria-label="Historical training coverage">
+          <h3>Historical checks</h3>
+          <dl className="fact-list">
+            <div><dt>Completed checks</dt><dd>{training.historical_checks.completed_checks} / {training.historical_checks.target_checks}</dd></div>
+            <div><dt>Distinct windows</dt><dd>{training.historical_checks.window_count}</dd></div>
+            <div><dt>Profitable after costs</dt><dd>{training.historical_checks.profitable_checks} / {training.historical_checks.completed_checks}</dd></div>
+            <div><dt>Lower 10% Sharpe</dt><dd>{number(training.historical_checks.sharpe_p10, 2)}</dd></div>
+            <div><dt>Worst window drawdown</dt><dd>{pct(training.historical_checks.worst_drawdown)}</dd></div>
+          </dl>
+          <p className="section-note">Up to 25 overlapping windows of 30, 60, 90 or 126 bars, each checked with four cost and timing assumptions. These are correlated historical checks, not independent forward sessions. Repeating them does not advance the 60-session requirement.</p>
+        </section>
+      ) : <p className="section-note">Historical window coverage is unavailable for this older test.</p>}
       <div className="table-scroll">
         <table className="training-table">
           <thead><tr><th scope="col">Training scenario</th><th scope="col">Period 1</th><th scope="col">Period 2</th></tr></thead>
@@ -748,7 +791,7 @@ function TrainingReview({ training, selected, informative }) {
           ))}</tbody>
         </table>
       </div>
-      <p className="section-note">Training rank {number(training.score, 2)}. Based on the weakest of six risk-adjusted results, with a drawdown penalty. Only the first 55% of prices are used.</p>
+      <p className="section-note">Training rank {number(training.score, 2)}. {training.historical_checks ? "Uses the lower of the original fold score and the historical-check lower 10% score, including drawdown penalties." : "Based on the weakest of six risk-adjusted results, with a drawdown penalty."} Only the first 55% of prices are used.</p>
     </details>
   );
 }
