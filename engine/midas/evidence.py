@@ -12,9 +12,11 @@ from .core import metrics
 EVIDENCE_VERSION = "evidence-v2-robust-training"
 
 
-def data_fingerprint(bars):
-    # Only the inputs actually consumed by close-only strategies are hashed.
-    payload = [(b["t"], float(b["c"])) for b in bars]
+def data_fingerprint(bars, include_opens=False):
+    # Include every input consumed by the candidate pool. Legacy hashes stay
+    # unchanged for close-only pools; revised opens cannot borrow old evidence.
+    payload = ([(b['t'], float(b['c']), float(b['o'])) for b in bars] if include_opens
+               else [(b["t"], float(b["c"])) for b in bars])
     return hashlib.sha256(json.dumps(payload, separators=(",", ":"),
                                     allow_nan=False).encode()).hexdigest()
 

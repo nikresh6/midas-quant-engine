@@ -273,12 +273,16 @@ class Storage:
         completed bar AFTER the signal timestamp. A flat position has zero P&L.
         A held position is conservatively charged 8 bps every observed session.
         """
-        from .core import signal
+        from .core import signal, daily_open_prices
         import numpy as np
         bars = sorted((b for b in bars if b.get('t') and b.get('c')), key=lambda x:x['t'])
         if len(bars) < 200:
             return {'recorded':0,'resolved':0}
         closes = np.asarray([float(b['c']) for b in bars])
+        needs_opens = record_signals and any(s.family == 'overnight_pressure' for s in candidates)
+        # Validate before any writes. Catchup may resolve old signals without
+        # opens, but may not fabricate a new overnight-pressure observation.
+        opens = daily_open_prices(bars) if needs_opens else None
         latest_bar, last_price = bars[-1]['t'], float(closes[-1])
         lookup = {b['t']:i for i,b in enumerate(bars)}
         mark = '%s' if self.host else '?'
@@ -303,7 +307,8 @@ class Storage:
                 if len(closes) < strategy.slow+80:
                     continue
                 key = f'{symbol}:{strategy.family}:{strategy.fast}:{strategy.slow}'
-                next_signal = float(signal(strategy, closes)[-1])
+                inputs = {'opens':opens} if strategy.family == 'overnight_pressure' else {}
+                next_signal = float(signal(strategy, closes, **inputs)[-1])
                 vals = (key,symbol,latest_bar,last_price,next_signal,_utc_naive().isoformat())
                 if self.host:
                     cur.execute('INSERT IGNORE INTO strategy_shadows '+

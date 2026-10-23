@@ -20,6 +20,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'Positive drift with statistically detectable return persistence',
         ((2, 126), (4, 126), (8, 126)),
     ),
+    '2026-10-23': (
+        'overnight_pressure',
+        'Excess overnight-up/daytime-down events; net count threshold / daily sessions',
+        ((3, 20), (5, 20), (7, 20)),
+    ),
 })
 
 def daily_idea(on_date:date):
@@ -68,16 +73,18 @@ def diversified_idea(on_date: date):
     return {"family":"diversified", "title":"Registered hypothesis versus predeclared trend/reversion controls",
             "candidates":candidates[:12], "families":list(dict.fromkeys(x.family for x in candidates[:12]))}
 
-def evaluate_daily_idea(prices, day=None, n_simulations=10_000):
+def evaluate_daily_idea(prices, day=None, n_simulations=10_000, *, opens=None):
     """Choose by train performance, then score untouched holdout once."""
     idea = daily_idea(day or date.today())
     shortlist=[]
     for s in idea['candidates']:
-        train = training_result(s,prices)
+        inputs = {'opens': opens} if s.family == 'overnight_pressure' else {}
+        train = training_result(s,prices, **inputs)
         score = train['sharpe'] - max(0,-train['max_drawdown']-.10)*5
         shortlist.append((score,s))
     _, winner = max(shortlist,key=lambda x:x[0])
-    result = split_backtest(winner,prices)
+    inputs = {'opens': opens} if winner.family == 'overnight_pressure' else {}
+    result = split_backtest(winner,prices, **inputs)
     # Holdout evaluated once after selection. One filtered point estimate can still be noisy.
     stress = bootstrap_stress(result['test_returns'],n=n_simulations)
     return {'date':str(day or date.today()), 'name':winner.name,

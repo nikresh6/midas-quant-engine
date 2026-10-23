@@ -1,0 +1,5131 @@
+{
+  "date": "2026-10-23",
+  "base_commit": "14c267627d6bfee361a2fb0a43852be1289dc48e",
+  "source": {
+    "prior_input_sha256": "3dd0da676d0578f3674b6e58ea0bd4dbe6ec5500327cfccf42914291aa90a42b",
+    "prior_provenance": {
+      "base_export_request": {
+        "symbols": [
+          "SPY",
+          "QQQ",
+          "IWM",
+          "TLT",
+          "GLD"
+        ],
+        "days": 5,
+        "hours": 0,
+        "minutes": 30,
+        "timeframe": "1Day",
+        "limit": 10000,
+        "start": "2023-01-01T00:00:00Z",
+        "end": "2026-10-20T00:00:00Z",
+        "sort": "asc",
+        "feed": "iex",
+        "currency": null,
+        "asof": null,
+        "tz": "America/New_York"
+      },
+      "base_sha256": "4160b2a07fad62c112f789c533133b97cdae56fd63a952e2df07c593028c9bf3",
+      "previous_append_sha256": "f2347353ef3dcba03b69d3733fe67edf4be04f76c5c3d369fde1681275d7a6f0",
+      "new_append_request": {
+        "symbols": [
+          "SPY",
+          "QQQ",
+          "IWM",
+          "TLT",
+          "GLD"
+        ],
+        "days": 5,
+        "hours": 0,
+        "minutes": 30,
+        "timeframe": "1Day",
+        "limit": 100,
+        "start": "2026-10-21T00:00:00Z",
+        "end": "2026-10-22T00:00:00Z",
+        "sort": "asc",
+        "feed": "iex",
+        "currency": null,
+        "asof": null,
+        "tz": "America/New_York"
+      },
+      "new_append_sha256": "8f6a30bbb7406e8e31308b24c6511ef654a5b6f05e7544758170572fa4c1a040",
+      "new_records": 5,
+      "description": "Cached actual export through October 19, cached October 20 append, fresh October 21 request on October 22. Overlapping reused history, not independent forward observations."
+    },
+    "new_request": {
+      "symbols": [
+        "SPY",
+        "QQQ",
+        "IWM",
+        "TLT",
+        "GLD"
+      ],
+      "days": 5,
+      "hours": 0,
+      "minutes": 30,
+      "timeframe": "1Day",
+      "limit": 100,
+      "start": "2026-10-22T00:00:00Z",
+      "end": "2026-10-23T00:00:00Z",
+      "sort": "asc",
+      "feed": "iex",
+      "currency": null,
+      "asof": null,
+      "tz": "America/New_York"
+    },
+    "new_records": 5,
+    "append_sha256": "5b1d8265d44faf426dd47d31f87fc504c7a70db31f84d43a4928745e110c38ee",
+    "description": "Actual cached Alpaca IEX bars through October 21 plus newly retrieved October 22 bars. Overlapping history, not forward observations."
+  },
+  "results": [
+    {
+      "name": "overnight_pressure \u00b7 3/20",
+      "date": "2026-10-22",
+      "asof": "2026-10-22T04:00:00+00:00",
+      "evaluation_version": "evidence-v2-robust-training",
+      "data_fingerprint": "3a024fa1f91345bbe98122b90a849407ad4c27c4a6c2ac177476989f33e87c61",
+      "holdout_start": "2025-02-06T05:00:00+00:00",
+      "diagnostics": {
+        "version": "evidence-v2-robust-training",
+        "reporting_only": true,
+        "baseline": {
+          "cagr": 0.14698523331173363,
+          "sharpe": 0.9179214038672323,
+          "max_drawdown": -0.18980650634646157,
+          "volatility": 0.16396826419045685,
+          "total_return": 0.2636489774960289,
+          "observations": 430
+        },
+        "baseline_name": "buy_and_hold_8bps_entry",
+        "cost_bps": {
+          "8": {
+            "cagr": 0.08099934626735372,
+            "sharpe": 1.0554252675385973,
+            "max_drawdown": -0.05706853869317463,
+            "volatility": 0.07657370332817826,
+            "total_return": 0.14213646604968333,
+            "observations": 430
+          },
+          "16": {
+            "cagr": 0.06292540169786887,
+            "sharpe": 0.8369048717116735,
+            "max_drawdown": -0.06492100505886678,
+            "volatility": 0.07640017873944001,
+            "total_return": 0.10974451636108529,
+            "observations": 430
+          },
+          "32": {
+            "cagr": 0.02763742962944815,
+            "sharpe": 0.39435038757621266,
+            "max_drawdown": -0.08858049011029134,
+            "volatility": 0.07653955382782335,
+            "total_return": 0.04761818425104014,
+            "observations": 430
+          }
+        },
+        "one_bar_delay": {
+          "cagr": 0.03248334182500945,
+          "sharpe": 0.48881074806561975,
+          "max_drawdown": -0.06306010694534392,
+          "volatility": 0.07047520573127466,
+          "total_return": 0.05606180891985724,
+          "observations": 430
+        },
+        "holdout_folds": [
+          {
+            "cagr": 0.22625686958850189,
+            "sharpe": 2.857824504361031,
+            "max_drawdown": -0.02803240081153957,
+            "volatility": 0.07229920773172085,
+            "total_return": 0.1236161514222549,
+            "observations": 144
+          },
+          {
+            "cagr": 0.0031803875134974735,
+            "sharpe": 0.0799933826864344,
+            "max_drawdown": -0.057068538693173965,
+            "volatility": 0.08872896701121233,
+            "total_return": 0.0018035042473647511,
+            "observations": 143
+          },
+          {
+            "cagr": 0.025965833832274354,
+            "sharpe": 0.4161533675209861,
+            "max_drawdown": -0.0405410480523426,
+            "volatility": 0.06694061316128681,
+            "total_return": 0.0146528464330975,
+            "observations": 143
+          }
+        ],
+        "position_changes": 36,
+        "exposure": 0.4,
+        "annualization_bars": 252
+      },
+      "strategy_key": "SPY:overnight_pressure:3:20",
+      "symbol": "SPY",
+      "family": "overnight_pressure",
+      "fast": 3,
+      "slow": 20,
+      "period": "daily",
+      "bars": 955,
+      "source": "Alpaca IEX completed bars",
+      "origin": "code strategy registry",
+      "status": "RESEARCH_ONLY",
+      "selection_score_train": -0.8698744177511692,
+      "selection_informative": true,
+      "selection_status": "FRAGILE_TRAINING_SELECTION",
+      "training_robustness": {
+        "method": "train_only_cost_timing_v2",
+        "scenarios": {
+          "base_8bps": {
+            "folds": [
+              {
+                "cagr": 0.1206061089388275,
+                "sharpe": 1.0134780196140727,
+                "max_drawdown": -0.08544743362049301,
+                "volatility": 0.11934588160201426,
+                "total_return": 0.042447673932831,
+                "observations": 92
+              },
+              {
+                "cagr": 0.06879329770842535,
+                "sharpe": 1.0068333537203862,
+                "max_drawdown": -0.026378847861720733,
+                "volatility": 0.0683817234534153,
+                "total_return": 0.0245861987033682,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": 1.0068333537203862,
+            "positive_folds": 2
+          },
+          "cost_32bps": {
+            "folds": [
+              {
+                "cagr": 0.02876752244247638,
+                "sharpe": 0.29593109995288225,
+                "max_drawdown": -0.09399133978891083,
+                "volatility": 0.1199385876494185,
+                "total_return": 0.010407990687510527,
+                "observations": 92
+              },
+              {
+                "cagr": -0.03780539390271764,
+                "sharpe": -0.5445879918964135,
+                "max_drawdown": -0.03800685735109366,
+                "volatility": 0.06671760905220456,
+                "total_return": -0.01397111668499773,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": -0.5445879918964135,
+            "positive_folds": 1
+          },
+          "delay_one_bar": {
+            "folds": [
+              {
+                "cagr": 0.0803499013659359,
+                "sharpe": 0.7275557598889106,
+                "max_drawdown": -0.07269474803266252,
+                "volatility": 0.1152989726416368,
+                "total_return": 0.028616965800769112,
+                "observations": 92
+              },
+              {
+                "cagr": -0.05079384385914887,
+                "sharpe": -0.8698744177511692,
+                "max_drawdown": -0.034447395495879274,
+                "volatility": 0.0580015955969485,
+                "total_return": -0.018851368173802507,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": -0.8698744177511692,
+            "positive_folds": 1
+          }
+        },
+        "worst_fold_sharpe": -0.8698744177511692,
+        "score": -0.8698744177511692,
+        "passed": false,
+        "uses_holdout": false
+      },
+      "holdout_active_bars": 172,
+      "holdout_entries": 18,
+      "min_holdout_entries": 5,
+      "activity_status": "ACTIVE",
+      "optimization": {
+        "score": -0.8698744177511692,
+        "selection_informative": true,
+        "selection_robust": false,
+        "selection_status": "FRAGILE_TRAINING_SELECTION",
+        "train": {
+          "cagr": 0.04116129839022653,
+          "sharpe": 0.6177216187094056,
+          "max_drawdown": -0.08544743362049301,
+          "volatility": 0.06917239727440824,
+          "total_return": 0.08749270263954201,
+          "observations": 524
+        },
+        "training_prices": 525,
+        "validation_return_boundaries": [
+          340,
+          432,
+          524
+        ],
+        "trials": [
+          {
+            "name": "overnight_pressure \u00b7 3/20",
+            "family": "overnight_pressure",
+            "fast": 3,
+            "slow": 20,
+            "score": -0.8698744177511692,
+            "legacy_score": 1.0101556866672294,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.1206061089388275,
+                      "sharpe": 1.0134780196140727,
+                      "max_drawdown": -0.08544743362049301,
+                      "volatility": 0.11934588160201426,
+                      "total_return": 0.042447673932831,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.06879329770842535,
+                      "sharpe": 1.0068333537203862,
+                      "max_drawdown": -0.026378847861720733,
+                      "volatility": 0.0683817234534153,
+                      "total_return": 0.0245861987033682,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": 1.0068333537203862,
+                  "positive_folds": 2
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.02876752244247638,
+                      "sharpe": 0.29593109995288225,
+                      "max_drawdown": -0.09399133978891083,
+                      "volatility": 0.1199385876494185,
+                      "total_return": 0.010407990687510527,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.03780539390271764,
+                      "sharpe": -0.5445879918964135,
+                      "max_drawdown": -0.03800685735109366,
+                      "volatility": 0.06671760905220456,
+                      "total_return": -0.01397111668499773,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -0.5445879918964135,
+                  "positive_folds": 1
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": 0.0803499013659359,
+                      "sharpe": 0.7275557598889106,
+                      "max_drawdown": -0.07269474803266252,
+                      "volatility": 0.1152989726416368,
+                      "total_return": 0.028616965800769112,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.05079384385914887,
+                      "sharpe": -0.8698744177511692,
+                      "max_drawdown": -0.034447395495879274,
+                      "volatility": 0.0580015955969485,
+                      "total_return": -0.018851368173802507,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -0.8698744177511692,
+                  "positive_folds": 1
+                }
+              },
+              "worst_fold_sharpe": -0.8698744177511692,
+              "score": -0.8698744177511692,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": 0.04116129839022653,
+              "sharpe": 0.6177216187094056,
+              "max_drawdown": -0.08544743362049301,
+              "volatility": 0.06917239727440824,
+              "total_return": 0.08749270263954201,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.1206061089388275,
+                "sharpe": 1.0134780196140727,
+                "max_drawdown": -0.08544743362049301,
+                "volatility": 0.11934588160201426,
+                "total_return": 0.042447673932831,
+                "observations": 92
+              },
+              {
+                "cagr": 0.06879329770842535,
+                "sharpe": 1.0068333537203862,
+                "max_drawdown": -0.026378847861720733,
+                "volatility": 0.0683817234534153,
+                "total_return": 0.0245861987033682,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 142,
+            "active_validation_bars": 87,
+            "active_validation_by_fold": [
+              52,
+              35
+            ],
+            "training_entries": 20,
+            "validation_entries": 14,
+            "validation_entries_by_fold": [
+              6,
+              8
+            ],
+            "informative": true,
+            "out_of_sample": {
+              "cagr": 0.08099934626735372,
+              "sharpe": 1.0554252675385973,
+              "max_drawdown": -0.05706853869317463,
+              "volatility": 0.07657370332817826,
+              "total_return": 0.14213646604968333,
+              "observations": 430
+            },
+            "holdout_entries": 18,
+            "holdout_active_bars": 172,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": 0.14698523331173363,
+                "sharpe": 0.9179214038672323,
+                "max_drawdown": -0.18980650634646157,
+                "volatility": 0.16396826419045685,
+                "total_return": 0.2636489774960289,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": 0.08099934626735372,
+                  "sharpe": 1.0554252675385973,
+                  "max_drawdown": -0.05706853869317463,
+                  "volatility": 0.07657370332817826,
+                  "total_return": 0.14213646604968333,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": 0.06292540169786887,
+                  "sharpe": 0.8369048717116735,
+                  "max_drawdown": -0.06492100505886678,
+                  "volatility": 0.07640017873944001,
+                  "total_return": 0.10974451636108529,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": 0.02763742962944815,
+                  "sharpe": 0.39435038757621266,
+                  "max_drawdown": -0.08858049011029134,
+                  "volatility": 0.07653955382782335,
+                  "total_return": 0.04761818425104014,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": 0.03248334182500945,
+                "sharpe": 0.48881074806561975,
+                "max_drawdown": -0.06306010694534392,
+                "volatility": 0.07047520573127466,
+                "total_return": 0.05606180891985724,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.22625686958850189,
+                  "sharpe": 2.857824504361031,
+                  "max_drawdown": -0.02803240081153957,
+                  "volatility": 0.07229920773172085,
+                  "total_return": 0.1236161514222549,
+                  "observations": 144
+                },
+                {
+                  "cagr": 0.0031803875134974735,
+                  "sharpe": 0.0799933826864344,
+                  "max_drawdown": -0.057068538693173965,
+                  "volatility": 0.08872896701121233,
+                  "total_return": 0.0018035042473647511,
+                  "observations": 143
+                },
+                {
+                  "cagr": 0.025965833832274354,
+                  "sharpe": 0.4161533675209861,
+                  "max_drawdown": -0.0405410480523426,
+                  "volatility": 0.06694061316128681,
+                  "total_return": 0.0146528464330975,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 36,
+              "exposure": 0.4,
+              "annualization_bars": 252
+            }
+          },
+          {
+            "name": "overnight_pressure \u00b7 5/20",
+            "family": "overnight_pressure",
+            "fast": 5,
+            "slow": 20,
+            "score": -1.5146032961903986,
+            "legacy_score": 0.024837697278567883,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.09922861641976,
+                      "sharpe": 1.0480492049819192,
+                      "max_drawdown": -0.059905154714101405,
+                      "volatility": 0.0945104771112137,
+                      "total_return": 0.0351430972446547,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.016234953696758425,
+                      "sharpe": -0.4983738104247834,
+                      "max_drawdown": -0.024678195577226614,
+                      "volatility": 0.03183269599600975,
+                      "total_return": -0.005957867510173465,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -0.4983738104247834,
+                  "positive_folds": 1
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.06364215716442345,
+                      "sharpe": 0.6963549799703158,
+                      "max_drawdown": -0.059905154714101516,
+                      "volatility": 0.09504070062699814,
+                      "total_return": 0.02278064176510286,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.05443863648439207,
+                      "sharpe": -1.5146032961903986,
+                      "max_drawdown": -0.0317116164482284,
+                      "volatility": 0.03651653234850876,
+                      "total_return": -0.020228465249468197,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.5146032961903986,
+                  "positive_folds": 1
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": 0.15113416838227112,
+                      "sharpe": 1.5363646228437964,
+                      "max_drawdown": -0.059905154714101516,
+                      "volatility": 0.09451701027199397,
+                      "total_return": 0.05272714414830326,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.031071020386416848,
+                      "sharpe": 1.07015854914644,
+                      "max_drawdown": -0.014815775750353422,
+                      "volatility": 0.028983921523051823,
+                      "total_return": 0.011233355981970172,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": 1.07015854914644,
+                  "positive_folds": 2
+                }
+              },
+              "worst_fold_sharpe": -1.5146032961903986,
+              "score": -1.5146032961903986,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": 0.03881336871048191,
+              "sharpe": 0.7761578498246352,
+              "max_drawdown": -0.059905154714101516,
+              "volatility": 0.05071960637751369,
+              "total_return": 0.08239944878885974,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.09922861641976,
+                "sharpe": 1.0480492049819192,
+                "max_drawdown": -0.059905154714101405,
+                "volatility": 0.0945104771112137,
+                "total_return": 0.0351430972446547,
+                "observations": 92
+              },
+              {
+                "cagr": -0.016234953696758425,
+                "sharpe": -0.4983738104247834,
+                "max_drawdown": -0.024678195577226614,
+                "volatility": 0.03183269599600975,
+                "total_return": -0.005957867510173465,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 62,
+            "active_validation_bars": 33,
+            "active_validation_by_fold": [
+              22,
+              11
+            ],
+            "training_entries": 12,
+            "validation_entries": 5,
+            "validation_entries_by_fold": [
+              2,
+              3
+            ],
+            "informative": true,
+            "out_of_sample": {
+              "cagr": -0.012106911622640326,
+              "sharpe": -0.21903224463577584,
+              "max_drawdown": -0.07697756280740775,
+              "volatility": 0.04991990815214274,
+              "total_return": -0.02057018071274752,
+              "observations": 430
+            },
+            "holdout_entries": 14,
+            "holdout_active_bars": 83,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": 0.14698523331173363,
+                "sharpe": 0.9179214038672323,
+                "max_drawdown": -0.18980650634646157,
+                "volatility": 0.16396826419045685,
+                "total_return": 0.2636489774960289,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": -0.012106911622640326,
+                  "sharpe": -0.21903224463577584,
+                  "max_drawdown": -0.07697756280740775,
+                  "volatility": 0.04991990815214274,
+                  "total_return": -0.02057018071274752,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": -0.025008636857488553,
+                  "sharpe": -0.47869267412565464,
+                  "max_drawdown": -0.08947496216133188,
+                  "volatility": 0.05026505040836422,
+                  "total_return": -0.04229562766074357,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": -0.050338849551658904,
+                  "sharpe": -0.9765522065572289,
+                  "max_drawdown": -0.11673674113548704,
+                  "volatility": 0.05152453169232815,
+                  "total_return": -0.0843609184731291,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": 0.007947156768096209,
+                "sharpe": 0.1745457878262268,
+                "max_drawdown": -0.0400595831014936,
+                "volatility": 0.05355736114259425,
+                "total_return": 0.01359865617764111,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.03760611983618811,
+                  "sharpe": 0.8436210470965351,
+                  "max_drawdown": -0.021773320405222507,
+                  "volatility": 0.044948627293078476,
+                  "total_return": 0.02131907354979745,
+                  "observations": 144
+                },
+                {
+                  "cagr": -0.032327667281717765,
+                  "sharpe": -0.47041897578313213,
+                  "max_drawdown": -0.05296801193398892,
+                  "volatility": 0.06532114519590423,
+                  "total_return": -0.018474944771159074,
+                  "observations": 143
+                },
+                {
+                  "cagr": -0.04011350080447962,
+                  "sharpe": -1.158331155454458,
+                  "max_drawdown": -0.03681427579103991,
+                  "volatility": 0.03482177296629215,
+                  "total_return": -0.022964172589791887,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 28,
+              "exposure": 0.1930232558139535,
+              "annualization_bars": 252
+            }
+          },
+          {
+            "name": "overnight_pressure \u00b7 7/20",
+            "family": "overnight_pressure",
+            "fast": 7,
+            "slow": 20,
+            "score": -0.9510072026482566,
+            "legacy_score": -0.814959868697864,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": -0.05250576233149651,
+                      "sharpe": -0.6299197373957279,
+                      "max_drawdown": -0.059905154714101516,
+                      "volatility": 0.08049908467479312,
+                      "total_return": -0.019497756417456324,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -0.6299197373957279,
+                  "positive_folds": 0
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": -0.07713699998500312,
+                      "sharpe": -0.9510072026482566,
+                      "max_drawdown": -0.05990515471410163,
+                      "volatility": 0.0809705901684281,
+                      "total_return": -0.028881285224408915,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -0.9510072026482566,
+                  "positive_folds": 0
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": -0.021309661573807093,
+                      "sharpe": -0.217447853075173,
+                      "max_drawdown": -0.059905154714101516,
+                      "volatility": 0.08323101497622627,
+                      "total_return": -0.007832967201946484,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -0.217447853075173,
+                  "positive_folds": 0
+                }
+              },
+              "worst_fold_sharpe": -0.9510072026482566,
+              "score": -0.9510072026482566,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": 0.010904017057144388,
+              "sharpe": 0.2984988625803689,
+              "max_drawdown": -0.059905154714101516,
+              "volatility": 0.03886439565703895,
+              "total_return": 0.022806897206004262,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.05250576233149651,
+                "sharpe": -0.6299197373957279,
+                "max_drawdown": -0.059905154714101516,
+                "volatility": 0.08049908467479312,
+                "total_return": -0.019497756417456324,
+                "observations": 92
+              },
+              {
+                "cagr": 0.0,
+                "sharpe": 0.0,
+                "max_drawdown": 0.0,
+                "volatility": 0.0,
+                "total_return": 0.0,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 22,
+            "active_validation_bars": 12,
+            "active_validation_by_fold": [
+              12,
+              0
+            ],
+            "training_entries": 4,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              2,
+              0
+            ],
+            "informative": false,
+            "out_of_sample": {
+              "cagr": -0.015098742714743763,
+              "sharpe": -0.3688252527943243,
+              "max_drawdown": -0.04812969607638051,
+              "volatility": 0.03916361690015109,
+              "total_return": -0.02562613872239705,
+              "observations": 430
+            },
+            "holdout_entries": 9,
+            "holdout_active_bars": 37,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": 0.14698523331173363,
+                "sharpe": 0.9179214038672323,
+                "max_drawdown": -0.18980650634646157,
+                "volatility": 0.16396826419045685,
+                "total_return": 0.2636489774960289,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": -0.015098742714743763,
+                  "sharpe": -0.3688252527943243,
+                  "max_drawdown": -0.04812969607638051,
+                  "volatility": 0.03916361690015109,
+                  "total_return": -0.02562613872239705,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": -0.023407250870020935,
+                  "sharpe": -0.5726755158851121,
+                  "max_drawdown": -0.06027413268824722,
+                  "volatility": 0.03995910430291729,
+                  "total_return": -0.03960999598471859,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": -0.03983421473953319,
+                  "sharpe": -0.9473757374649739,
+                  "max_drawdown": -0.08412850243637049,
+                  "volatility": 0.041970401640493725,
+                  "total_return": -0.06701105666449758,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": 0.039895553836703845,
+                "sharpe": 1.1908999136910896,
+                "max_drawdown": -0.02641094522024323,
+                "volatility": 0.033315203495041634,
+                "total_return": 0.0690312421558894,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.007503583766436783,
+                  "sharpe": 0.2138972836815169,
+                  "max_drawdown": -0.016878493432505137,
+                  "volatility": 0.0383663079563091,
+                  "total_return": 0.004280892335898123,
+                  "observations": 144
+                },
+                {
+                  "cagr": -0.030130332944506955,
+                  "sharpe": -0.5335957972221925,
+                  "max_drawdown": -0.02826940573965664,
+                  "volatility": 0.054542070219218454,
+                  "total_return": -0.017210815158574033,
+                  "observations": 143
+                },
+                {
+                  "cagr": -0.02242701685564552,
+                  "sharpe": -1.7158613576833108,
+                  "max_drawdown": -0.01651793852371397,
+                  "volatility": 0.013168325451627941,
+                  "total_return": -0.012788839208549119,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 18,
+              "exposure": 0.08604651162790698,
+              "annualization_bars": 252
+            }
+          }
+        ],
+        "method": "train_only_cost_timing_v2"
+      },
+      "train": {
+        "cagr": 0.04116129839022653,
+        "sharpe": 0.6177216187094056,
+        "max_drawdown": -0.08544743362049301,
+        "volatility": 0.06917239727440824,
+        "total_return": 0.08749270263954201,
+        "observations": 524
+      },
+      "out_of_sample": {
+        "cagr": 0.08099934626735372,
+        "sharpe": 1.0554252675385973,
+        "max_drawdown": -0.05706853869317463,
+        "volatility": 0.07657370332817826,
+        "total_return": 0.14213646604968333,
+        "observations": 430
+      },
+      "folds": [
+        {
+          "cagr": 0.22625686958850189,
+          "sharpe": 2.857824504361031,
+          "max_drawdown": -0.02803240081153957,
+          "volatility": 0.07229920773172085,
+          "total_return": 0.1236161514222549,
+          "observations": 144
+        },
+        {
+          "cagr": 0.0031803875134974735,
+          "sharpe": 0.0799933826864344,
+          "max_drawdown": -0.057068538693173965,
+          "volatility": 0.08872896701121233,
+          "total_return": 0.0018035042473647511,
+          "observations": 143
+        },
+        {
+          "cagr": 0.025965833832274354,
+          "sharpe": 0.4161533675209861,
+          "max_drawdown": -0.0405410480523426,
+          "volatility": 0.06694061316128681,
+          "total_return": 0.0146528464330975,
+          "observations": 143
+        }
+      ],
+      "baseline_oos": {
+        "cagr": 0.1469838490342572,
+        "sharpe": 0.9178816516572156,
+        "max_drawdown": -0.18985807961767154,
+        "volatility": 0.1639753654336972,
+        "total_return": 0.26364637518318146,
+        "observations": 430
+      },
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": 0.06850607396418014,
+        "cagr_p05": -0.012610801552818329,
+        "sharpe_mean": 0.8814588660139391,
+        "sharpe_p05": -0.13495815200406178,
+        "drawdown_p05": -0.10506438432047199
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": true,
+        "active_validation": true,
+        "robust_training": false,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "signal": 1.0,
+      "notes": "Selection on training data only. Three chronological holdout folds. Sparse-trade tests skip bootstrap and cannot qualify. Simulations are not independent backtests.",
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_training_bar": "2025-02-05T05:00:00+00:00",
+      "controls": {
+        "positive_gap_negative_day_count": {
+          "metrics": {
+            "cagr": 0.1565968819762713,
+            "sharpe": 1.1893118168406924,
+            "max_drawdown": -0.11707707307007142,
+            "volatility": 0.1293805610334241,
+            "total_return": 0.2817714231901556,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -0.000289904796765738,
+            "mean_daily_excess_p05": -0.0008568233366233372,
+            "mean_daily_excess_p95": 0.00022586545108335847,
+            "positive_lower_bound": false
+          }
+        },
+        "negative_close_return_count": {
+          "metrics": {
+            "cagr": 0.1475214589492464,
+            "sharpe": 0.9207408446101464,
+            "max_drawdown": -0.18980650634646135,
+            "volatility": 0.1639753654336972,
+            "total_return": 0.2646571986625641,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -0.00027841664739331764,
+            "mean_daily_excess_p05": -0.000943762831831821,
+            "mean_daily_excess_p95": 0.0003620904061836238,
+            "positive_lower_bound": false
+          }
+        },
+        "buy_and_hold": {
+          "metrics": {
+            "cagr": 0.1475214589492464,
+            "sharpe": 0.9207408446101464,
+            "max_drawdown": -0.18980650634646135,
+            "volatility": 0.1639753654336972,
+            "total_return": 0.2646571986625641,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -0.00027841664739331764,
+            "mean_daily_excess_p05": -0.000943762831831821,
+            "mean_daily_excess_p95": 0.0003620904061836238,
+            "positive_lower_bound": false
+          }
+        }
+      },
+      "cost_bps_checks": {
+        "8": {
+          "cagr": 0.08099934626735372,
+          "sharpe": 1.0554252675385973,
+          "max_drawdown": -0.05706853869317463,
+          "volatility": 0.07657370332817826,
+          "total_return": 0.14213646604968333,
+          "observations": 430
+        },
+        "16": {
+          "cagr": 0.06292540169786887,
+          "sharpe": 0.8369048717116735,
+          "max_drawdown": -0.06492100505886678,
+          "volatility": 0.07640017873944001,
+          "total_return": 0.10974451636108529,
+          "observations": 430
+        },
+        "32": {
+          "cagr": 0.02763742962944815,
+          "sharpe": 0.39435038757621266,
+          "max_drawdown": -0.08858049011029134,
+          "volatility": 0.07653955382782335,
+          "total_return": 0.04761818425104014,
+          "observations": 430
+        }
+      },
+      "extra_bar_delay": {
+        "cagr": 0.03248334182500945,
+        "sharpe": 0.48881074806561975,
+        "max_drawdown": -0.06306010694534392,
+        "volatility": 0.07047520573127466,
+        "total_return": 0.05606180891985724,
+        "observations": 430
+      },
+      "next_open_diagnostic": {
+        "metrics": {
+          "cagr": 0.05271719382952189,
+          "sharpe": 0.7358568502635751,
+          "max_drawdown": -0.053711865341050324,
+          "volatility": 0.07349086599582667,
+          "total_return": 0.09139771639752214,
+          "observations": 429
+        },
+        "first_open": "2025-02-06T05:00:00+00:00",
+        "last_open": "2026-10-22T04:00:00+00:00",
+        "note": "Next-open to following-open proxy, not broker fills; one fewer interval"
+      },
+      "demonstrated_incremental_edge": false
+    },
+    {
+      "name": "overnight_pressure \u00b7 3/20",
+      "date": "2026-10-22",
+      "asof": "2026-10-22T04:00:00+00:00",
+      "evaluation_version": "evidence-v2-robust-training",
+      "data_fingerprint": "cfaa245d8a854277d549226208c8e93d63def42bb80426603f9fdfdcf6238cb7",
+      "holdout_start": "2025-02-06T05:00:00+00:00",
+      "diagnostics": {
+        "version": "evidence-v2-robust-training",
+        "reporting_only": true,
+        "baseline": {
+          "cagr": 0.1851798156320108,
+          "sharpe": 0.8759528519486965,
+          "max_drawdown": -0.22837710113234133,
+          "volatility": 0.22185431306564588,
+          "total_return": 0.336292991197886,
+          "observations": 430
+        },
+        "baseline_name": "buy_and_hold_8bps_entry",
+        "cost_bps": {
+          "8": {
+            "cagr": -0.0032379926971680684,
+            "sharpe": 0.01795821097970848,
+            "max_drawdown": -0.11206074953025025,
+            "volatility": 0.10045164749810728,
+            "total_return": -0.005518825835261865,
+            "observations": 430
+          },
+          "16": {
+            "cagr": -0.02498191836771535,
+            "sharpe": -0.2010413732201179,
+            "max_drawdown": -0.12966270648186196,
+            "volatility": 0.10063310170502979,
+            "total_return": -0.04225084450166261,
+            "observations": 430
+          },
+          "32": {
+            "cagr": -0.06710661414328012,
+            "sharpe": -0.6337591028372568,
+            "max_drawdown": -0.16531179584739975,
+            "volatility": 0.10146144543679995,
+            "total_return": -0.11177522842557674,
+            "observations": 430
+          }
+        },
+        "one_bar_delay": {
+          "cagr": 0.026922414040315257,
+          "sharpe": 0.31904628145794367,
+          "max_drawdown": -0.09147779428353109,
+          "volatility": 0.09845430540878618,
+          "total_return": 0.046374701406075136,
+          "observations": 430
+        },
+        "holdout_folds": [
+          {
+            "cagr": 0.16337106391386413,
+            "sharpe": 1.7458564611918377,
+            "max_drawdown": -0.03203615070202981,
+            "volatility": 0.08895027568794328,
+            "total_return": 0.09031827149782323,
+            "observations": 144
+          },
+          {
+            "cagr": -0.08108790721156045,
+            "sharpe": -0.8942452769412153,
+            "max_drawdown": -0.07239571516094634,
+            "volatility": 0.09001641957382653,
+            "total_return": -0.046853991393278616,
+            "observations": 143
+          },
+          {
+            "cagr": -0.07463560427622695,
+            "sharpe": -0.5898035760916758,
+            "max_drawdown": -0.10164931052751469,
+            "volatility": 0.1194621781117727,
+            "total_return": -0.04306190775839647,
+            "observations": 143
+          }
+        ],
+        "position_changes": 47,
+        "exposure": 0.29534883720930233,
+        "annualization_bars": 252
+      },
+      "strategy_key": "QQQ:overnight_pressure:3:20",
+      "symbol": "QQQ",
+      "family": "overnight_pressure",
+      "fast": 3,
+      "slow": 20,
+      "period": "daily",
+      "bars": 955,
+      "source": "Alpaca IEX completed bars",
+      "origin": "code strategy registry",
+      "status": "RESEARCH_ONLY",
+      "selection_score_train": -0.5132062948849637,
+      "selection_informative": true,
+      "selection_status": "FRAGILE_TRAINING_SELECTION",
+      "training_robustness": {
+        "method": "train_only_cost_timing_v2",
+        "scenarios": {
+          "base_8bps": {
+            "folds": [
+              {
+                "cagr": 0.25837401880496036,
+                "sharpe": 1.7088305008854003,
+                "max_drawdown": -0.07658011507186646,
+                "volatility": 0.1402268900092941,
+                "total_return": 0.08752306758566686,
+                "observations": 92
+              },
+              {
+                "cagr": 0.24768800978254646,
+                "sharpe": 3.6743474835391794,
+                "max_drawdown": -0.009731197185791296,
+                "volatility": 0.06074464455547513,
+                "total_return": 0.08414237089907606,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": 1.7088305008854003,
+            "positive_folds": 2
+          },
+          "cost_32bps": {
+            "folds": [
+              {
+                "cagr": 0.15525584285151273,
+                "sharpe": 1.093636528319123,
+                "max_drawdown": -0.0765801150718668,
+                "volatility": 0.1409637600198937,
+                "total_return": 0.05410168572099261,
+                "observations": 92
+              },
+              {
+                "cagr": 0.16092066604095567,
+                "sharpe": 2.620562072920276,
+                "max_drawdown": -0.011442040824867994,
+                "volatility": 0.05757691830382427,
+                "total_return": 0.055985782477480095,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": 1.093636528319123,
+            "positive_folds": 2
+          },
+          "delay_one_bar": {
+            "folds": [
+              {
+                "cagr": 0.23125896207011953,
+                "sharpe": 1.5473965161441459,
+                "max_drawdown": -0.07658011507186646,
+                "volatility": 0.14081900396008856,
+                "total_return": 0.07890872025375661,
+                "observations": 92
+              },
+              {
+                "cagr": -0.02957195070402796,
+                "sharpe": -0.5132062948849637,
+                "max_drawdown": -0.03533263078438886,
+                "volatility": 0.05550878156664681,
+                "total_return": -0.010899127920684926,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": -0.5132062948849637,
+            "positive_folds": 1
+          }
+        },
+        "worst_fold_sharpe": -0.5132062948849637,
+        "score": -0.5132062948849637,
+        "passed": false,
+        "uses_holdout": false
+      },
+      "holdout_active_bars": 127,
+      "holdout_entries": 23,
+      "min_holdout_entries": 5,
+      "activity_status": "ACTIVE",
+      "optimization": {
+        "score": -0.5132062948849637,
+        "selection_informative": true,
+        "selection_robust": false,
+        "selection_status": "FRAGILE_TRAINING_SELECTION",
+        "train": {
+          "cagr": 0.06242470386066579,
+          "sharpe": 0.8068738124488554,
+          "max_drawdown": -0.09056229249890801,
+          "volatility": 0.07889466245073345,
+          "total_return": 0.13418389613540604,
+          "observations": 524
+        },
+        "training_prices": 525,
+        "validation_return_boundaries": [
+          340,
+          432,
+          524
+        ],
+        "trials": [
+          {
+            "name": "overnight_pressure \u00b7 3/20",
+            "family": "overnight_pressure",
+            "fast": 3,
+            "slow": 20,
+            "score": -0.5132062948849637,
+            "legacy_score": 2.69158899221229,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.25837401880496036,
+                      "sharpe": 1.7088305008854003,
+                      "max_drawdown": -0.07658011507186646,
+                      "volatility": 0.1402268900092941,
+                      "total_return": 0.08752306758566686,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.24768800978254646,
+                      "sharpe": 3.6743474835391794,
+                      "max_drawdown": -0.009731197185791296,
+                      "volatility": 0.06074464455547513,
+                      "total_return": 0.08414237089907606,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": 1.7088305008854003,
+                  "positive_folds": 2
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.15525584285151273,
+                      "sharpe": 1.093636528319123,
+                      "max_drawdown": -0.0765801150718668,
+                      "volatility": 0.1409637600198937,
+                      "total_return": 0.05410168572099261,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.16092066604095567,
+                      "sharpe": 2.620562072920276,
+                      "max_drawdown": -0.011442040824867994,
+                      "volatility": 0.05757691830382427,
+                      "total_return": 0.055985782477480095,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": 1.093636528319123,
+                  "positive_folds": 2
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": 0.23125896207011953,
+                      "sharpe": 1.5473965161441459,
+                      "max_drawdown": -0.07658011507186646,
+                      "volatility": 0.14081900396008856,
+                      "total_return": 0.07890872025375661,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.02957195070402796,
+                      "sharpe": -0.5132062948849637,
+                      "max_drawdown": -0.03533263078438886,
+                      "volatility": 0.05550878156664681,
+                      "total_return": -0.010899127920684926,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -0.5132062948849637,
+                  "positive_folds": 1
+                }
+              },
+              "worst_fold_sharpe": -0.5132062948849637,
+              "score": -0.5132062948849637,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": 0.06242470386066579,
+              "sharpe": 0.8068738124488554,
+              "max_drawdown": -0.09056229249890801,
+              "volatility": 0.07889466245073345,
+              "total_return": 0.13418389613540604,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.25837401880496036,
+                "sharpe": 1.7088305008854003,
+                "max_drawdown": -0.07658011507186646,
+                "volatility": 0.1402268900092941,
+                "total_return": 0.08752306758566686,
+                "observations": 92
+              },
+              {
+                "cagr": 0.24768800978254646,
+                "sharpe": 3.6743474835391794,
+                "max_drawdown": -0.009731197185791296,
+                "volatility": 0.06074464455547513,
+                "total_return": 0.08414237089907606,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 102,
+            "active_validation_bars": 49,
+            "active_validation_by_fold": [
+              37,
+              12
+            ],
+            "training_entries": 27,
+            "validation_entries": 12,
+            "validation_entries_by_fold": [
+              6,
+              6
+            ],
+            "informative": true,
+            "out_of_sample": {
+              "cagr": -0.0032379926971680684,
+              "sharpe": 0.01795821097970848,
+              "max_drawdown": -0.11206074953025025,
+              "volatility": 0.10045164749810728,
+              "total_return": -0.005518825835261865,
+              "observations": 430
+            },
+            "holdout_entries": 23,
+            "holdout_active_bars": 127,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": 0.1851798156320108,
+                "sharpe": 0.8759528519486965,
+                "max_drawdown": -0.22837710113234133,
+                "volatility": 0.22185431306564588,
+                "total_return": 0.336292991197886,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": -0.0032379926971680684,
+                  "sharpe": 0.01795821097970848,
+                  "max_drawdown": -0.11206074953025025,
+                  "volatility": 0.10045164749810728,
+                  "total_return": -0.005518825835261865,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": -0.02498191836771535,
+                  "sharpe": -0.2010413732201179,
+                  "max_drawdown": -0.12966270648186196,
+                  "volatility": 0.10063310170502979,
+                  "total_return": -0.04225084450166261,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": -0.06710661414328012,
+                  "sharpe": -0.6337591028372568,
+                  "max_drawdown": -0.16531179584739975,
+                  "volatility": 0.10146144543679995,
+                  "total_return": -0.11177522842557674,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": 0.026922414040315257,
+                "sharpe": 0.31904628145794367,
+                "max_drawdown": -0.09147779428353109,
+                "volatility": 0.09845430540878618,
+                "total_return": 0.046374701406075136,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.16337106391386413,
+                  "sharpe": 1.7458564611918377,
+                  "max_drawdown": -0.03203615070202981,
+                  "volatility": 0.08895027568794328,
+                  "total_return": 0.09031827149782323,
+                  "observations": 144
+                },
+                {
+                  "cagr": -0.08108790721156045,
+                  "sharpe": -0.8942452769412153,
+                  "max_drawdown": -0.07239571516094634,
+                  "volatility": 0.09001641957382653,
+                  "total_return": -0.046853991393278616,
+                  "observations": 143
+                },
+                {
+                  "cagr": -0.07463560427622695,
+                  "sharpe": -0.5898035760916758,
+                  "max_drawdown": -0.10164931052751469,
+                  "volatility": 0.1194621781117727,
+                  "total_return": -0.04306190775839647,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 47,
+              "exposure": 0.29534883720930233,
+              "annualization_bars": 252
+            }
+          },
+          {
+            "name": "overnight_pressure \u00b7 5/20",
+            "family": "overnight_pressure",
+            "fast": 5,
+            "slow": 20,
+            "score": -2.687111292259034,
+            "legacy_score": -1.0820956358281233,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.057682248573309725,
+                      "sharpe": 0.5204143192968842,
+                      "max_drawdown": -0.0765801150718669,
+                      "volatility": 0.12183806335563242,
+                      "total_return": 0.020684657323897238,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.03069224060777964,
+                      "sharpe": -2.184605590953131,
+                      "max_drawdown": -0.011316145330091287,
+                      "volatility": 0.014222531420558423,
+                      "total_return": -0.011316145330091287,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -2.184605590953131,
+                  "positive_folds": 1
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.03035628439583249,
+                      "sharpe": 0.3070795896852002,
+                      "max_drawdown": -0.0765801150718668,
+                      "volatility": 0.12085017004810587,
+                      "total_return": 0.010977384642101518,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.0433875158589061,
+                      "sharpe": -2.687111292259034,
+                      "max_drawdown": -0.0160633734321467,
+                      "volatility": 0.01645575599090312,
+                      "total_return": -0.0160633734321467,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -2.687111292259034,
+                  "positive_folds": 1
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": -0.011366805384001255,
+                      "sharpe": -0.042187979612259084,
+                      "max_drawdown": -0.07658011507186668,
+                      "volatility": 0.11531810435868578,
+                      "total_return": -0.0041648540974988935,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.006925639908363035,
+                      "sharpe": 0.28032744411565413,
+                      "max_drawdown": -0.009090254642925455,
+                      "volatility": 0.025790336284616723,
+                      "total_return": 0.0025228701081749794,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -0.042187979612259084,
+                  "positive_folds": 1
+                }
+              },
+              "worst_fold_sharpe": -2.687111292259034,
+              "score": -2.687111292259034,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": 0.006551874394355561,
+              "sharpe": 0.15116444377261462,
+              "max_drawdown": -0.0765801150718668,
+              "volatility": 0.052153694923662834,
+              "total_return": 0.013671919774162378,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.057682248573309725,
+                "sharpe": 0.5204143192968842,
+                "max_drawdown": -0.0765801150718669,
+                "volatility": 0.12183806335563242,
+                "total_return": 0.020684657323897238,
+                "observations": 92
+              },
+              {
+                "cagr": -0.03069224060777964,
+                "sharpe": -2.184605590953131,
+                "max_drawdown": -0.011316145330091287,
+                "volatility": 0.014222531420558423,
+                "total_return": -0.011316145330091287,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 19,
+            "active_validation_bars": 15,
+            "active_validation_by_fold": [
+              13,
+              2
+            ],
+            "training_entries": 6,
+            "validation_entries": 3,
+            "validation_entries_by_fold": [
+              2,
+              1
+            ],
+            "informative": true,
+            "out_of_sample": {
+              "cagr": -0.044366605273144066,
+              "sharpe": -0.8731314417616203,
+              "max_drawdown": -0.10547308733021865,
+              "volatility": 0.050508069331433515,
+              "total_return": -0.07451346231480183,
+              "observations": 430
+            },
+            "holdout_entries": 8,
+            "holdout_active_bars": 38,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": 0.1851798156320108,
+                "sharpe": 0.8759528519486965,
+                "max_drawdown": -0.22837710113234133,
+                "volatility": 0.22185431306564588,
+                "total_return": 0.336292991197886,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": -0.044366605273144066,
+                  "sharpe": -0.8731314417616203,
+                  "max_drawdown": -0.10547308733021865,
+                  "volatility": 0.050508069331433515,
+                  "total_return": -0.07451346231480183,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": -0.05153813697910914,
+                  "sharpe": -1.0100392876535664,
+                  "max_drawdown": -0.11476526048677338,
+                  "volatility": 0.05108868474281217,
+                  "total_return": -0.08633312811737726,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": -0.0657371331468729,
+                  "sharpe": -1.2671547926164108,
+                  "max_drawdown": -0.13308287774661864,
+                  "volatility": 0.05256214144519622,
+                  "total_return": -0.10954915305468782,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": -0.02113608794074373,
+                "sharpe": -0.4462812693854421,
+                "max_drawdown": -0.08095146214711346,
+                "volatility": 0.04554362290332293,
+                "total_return": -0.03579576650564886,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.023326729503990506,
+                  "sharpe": 0.4657929255286139,
+                  "max_drawdown": -0.02391325384688059,
+                  "volatility": 0.05243816183084455,
+                  "total_return": 0.01326366057558559,
+                  "observations": 144
+                },
+                {
+                  "cagr": 0.0009933305136471393,
+                  "sharpe": 0.47240262243905484,
+                  "max_drawdown": -0.0007999999999999119,
+                  "volatility": 0.0021063411546267765,
+                  "total_return": 0.0005635546130280389,
+                  "observations": 143
+                },
+                {
+                  "cagr": -0.1484295194644626,
+                  "sharpe": -2.270572767600869,
+                  "max_drawdown": -0.08714256197108705,
+                  "volatility": 0.06967410060449675,
+                  "total_return": -0.08714256197108705,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 16,
+              "exposure": 0.08837209302325581,
+              "annualization_bars": 252
+            }
+          },
+          {
+            "name": "overnight_pressure \u00b7 7/20",
+            "family": "overnight_pressure",
+            "fast": 7,
+            "slow": 20,
+            "score": -1.4278379505411523,
+            "legacy_score": -1.157946507467777,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": -0.1187276023643874,
+                      "sharpe": -1.3158930149355543,
+                      "max_drawdown": -0.07733725668558422,
+                      "volatility": 0.0927713846828108,
+                      "total_return": -0.045093488273201365,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.3158930149355543,
+                  "positive_folds": 0
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": -0.1304045241309758,
+                      "sharpe": -1.4278379505411523,
+                      "max_drawdown": -0.0796086815267365,
+                      "volatility": 0.09470615564302384,
+                      "total_return": -0.04973225537431791,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.4278379505411523,
+                  "positive_folds": 0
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": -0.05210442214024036,
+                      "sharpe": -0.5966302385005394,
+                      "max_drawdown": -0.0543485188938182,
+                      "volatility": 0.08383458331782746,
+                      "total_return": -0.019346151403702994,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -0.5966302385005394,
+                  "positive_folds": 0
+                }
+              },
+              "worst_fold_sharpe": -1.4278379505411523,
+              "score": -1.4278379505411523,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": -0.021945954261110567,
+              "sharpe": -0.5522900007713939,
+              "max_drawdown": -0.07733725668558422,
+              "volatility": 0.03880824294721474,
+              "total_return": -0.045093488273201365,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.1187276023643874,
+                "sharpe": -1.3158930149355543,
+                "max_drawdown": -0.07733725668558422,
+                "volatility": 0.0927713846828108,
+                "total_return": -0.045093488273201365,
+                "observations": 92
+              },
+              {
+                "cagr": 0.0,
+                "sharpe": 0.0,
+                "max_drawdown": 0.0,
+                "volatility": 0.0,
+                "total_return": 0.0,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 7,
+            "active_validation_bars": 7,
+            "active_validation_by_fold": [
+              7,
+              0
+            ],
+            "training_entries": 1,
+            "validation_entries": 1,
+            "validation_entries_by_fold": [
+              1,
+              0
+            ],
+            "informative": false,
+            "out_of_sample": {
+              "cagr": -0.007147487233669425,
+              "sharpe": -0.2864324590157996,
+              "max_drawdown": -0.03737648409749339,
+              "volatility": 0.024033893403857136,
+              "total_return": -0.012165300807379209,
+              "observations": 430
+            },
+            "holdout_entries": 3,
+            "holdout_active_bars": 13,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": 0.1851798156320108,
+                "sharpe": 0.8759528519486965,
+                "max_drawdown": -0.22837710113234133,
+                "volatility": 0.22185431306564588,
+                "total_return": 0.336292991197886,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": -0.007147487233669425,
+                  "sharpe": -0.2864324590157996,
+                  "max_drawdown": -0.03737648409749339,
+                  "volatility": 0.024033893403857136,
+                  "total_return": -0.012165300807379209,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": -0.00994598921571499,
+                  "sharpe": -0.39716212666630024,
+                  "max_drawdown": -0.0404754817433669,
+                  "volatility": 0.024415999895558968,
+                  "total_return": -0.016911657881146347,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": -0.015526052912063992,
+                  "sharpe": -0.6026426696555813,
+                  "max_drawdown": -0.0466510239198249,
+                  "volatility": 0.025426604730112577,
+                  "total_return": -0.02634737497892936,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": 0.010317252159853352,
+                "sharpe": 0.5222642908706765,
+                "max_drawdown": -0.009854081103432777,
+                "volatility": 0.02003515896779456,
+                "total_return": 0.017668918814213175,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.010879733877418918,
+                  "sharpe": 0.6450305984038516,
+                  "max_drawdown": -0.006308743517736692,
+                  "volatility": 0.01699725146605408,
+                  "total_return": 0.00620257127081425,
+                  "observations": 144
+                },
+                {
+                  "cagr": 0.0,
+                  "sharpe": 0.0,
+                  "max_drawdown": 0.0,
+                  "volatility": 0.0,
+                  "total_return": 0.0,
+                  "observations": 143
+                },
+                {
+                  "cagr": -0.0319448954220557,
+                  "sharpe": -0.833495518457028,
+                  "max_drawdown": -0.03126498334073968,
+                  "volatility": 0.03808157113618401,
+                  "total_return": -0.01825464633328766,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 6,
+              "exposure": 0.030232558139534883,
+              "annualization_bars": 252
+            }
+          }
+        ],
+        "method": "train_only_cost_timing_v2"
+      },
+      "train": {
+        "cagr": 0.06242470386066579,
+        "sharpe": 0.8068738124488554,
+        "max_drawdown": -0.09056229249890801,
+        "volatility": 0.07889466245073345,
+        "total_return": 0.13418389613540604,
+        "observations": 524
+      },
+      "out_of_sample": {
+        "cagr": -0.0032379926971680684,
+        "sharpe": 0.01795821097970848,
+        "max_drawdown": -0.11206074953025025,
+        "volatility": 0.10045164749810728,
+        "total_return": -0.005518825835261865,
+        "observations": 430
+      },
+      "folds": [
+        {
+          "cagr": 0.16337106391386413,
+          "sharpe": 1.7458564611918377,
+          "max_drawdown": -0.03203615070202981,
+          "volatility": 0.08895027568794328,
+          "total_return": 0.09031827149782323,
+          "observations": 144
+        },
+        {
+          "cagr": -0.08108790721156045,
+          "sharpe": -0.8942452769412153,
+          "max_drawdown": -0.07239571516094634,
+          "volatility": 0.09001641957382653,
+          "total_return": -0.046853991393278616,
+          "observations": 143
+        },
+        {
+          "cagr": -0.07463560427622695,
+          "sharpe": -0.5898035760916758,
+          "max_drawdown": -0.10164931052751469,
+          "volatility": 0.1194621781117727,
+          "total_return": -0.04306190775839647,
+          "observations": 143
+        }
+      ],
+      "baseline_oos": {
+        "cagr": 0.18517751366887247,
+        "sharpe": 0.8759196357916581,
+        "max_drawdown": -0.22842629237924506,
+        "volatility": 0.22186272610652466,
+        "total_return": 0.33628856242483485,
+        "observations": 430
+      },
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.013690351544691396,
+        "cagr_p05": -0.11238836152710434,
+        "sharpe_mean": -0.10449734147853666,
+        "sharpe_p05": -1.1413544376423275,
+        "drawdown_p05": -0.222881461480568
+      },
+      "gates": {
+        "positive_oos": false,
+        "stress_positive": false,
+        "two_folds_positive": false,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "robust_training": false,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "signal": 1.0,
+      "notes": "Selection on training data only. Three chronological holdout folds. Sparse-trade tests skip bootstrap and cannot qualify. Simulations are not independent backtests.",
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_training_bar": "2025-02-05T05:00:00+00:00",
+      "controls": {
+        "positive_gap_negative_day_count": {
+          "metrics": {
+            "cagr": 0.2063338062161877,
+            "sharpe": 1.0884760446013473,
+            "max_drawdown": -0.15762675889080924,
+            "volatility": 0.18874362155571509,
+            "total_return": 0.3772475283053307,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -0.000808091185538365,
+            "mean_daily_excess_p05": -0.0016647050846234415,
+            "mean_daily_excess_p95": -0.00010218884822386771,
+            "positive_lower_bound": false
+          }
+        },
+        "negative_close_return_count": {
+          "metrics": {
+            "cagr": 0.18573297753414497,
+            "sharpe": 0.8780328218032516,
+            "max_drawdown": -0.22837710113234133,
+            "volatility": 0.22186272610652466,
+            "total_return": 0.33735740181842555,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -0.0007658683475287438,
+            "mean_daily_excess_p05": -0.0017044166635439525,
+            "mean_daily_excess_p95": 4.1355205670690466e-05,
+            "positive_lower_bound": false
+          }
+        },
+        "buy_and_hold": {
+          "metrics": {
+            "cagr": 0.18573297753414497,
+            "sharpe": 0.8780328218032516,
+            "max_drawdown": -0.22837710113234133,
+            "volatility": 0.22186272610652466,
+            "total_return": 0.33735740181842555,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -0.0007658683475287438,
+            "mean_daily_excess_p05": -0.0017044166635439525,
+            "mean_daily_excess_p95": 4.1355205670690466e-05,
+            "positive_lower_bound": false
+          }
+        }
+      },
+      "cost_bps_checks": {
+        "8": {
+          "cagr": -0.0032379926971680684,
+          "sharpe": 0.01795821097970848,
+          "max_drawdown": -0.11206074953025025,
+          "volatility": 0.10045164749810728,
+          "total_return": -0.005518825835261865,
+          "observations": 430
+        },
+        "16": {
+          "cagr": -0.02498191836771535,
+          "sharpe": -0.2010413732201179,
+          "max_drawdown": -0.12966270648186196,
+          "volatility": 0.10063310170502979,
+          "total_return": -0.04225084450166261,
+          "observations": 430
+        },
+        "32": {
+          "cagr": -0.06710661414328012,
+          "sharpe": -0.6337591028372568,
+          "max_drawdown": -0.16531179584739975,
+          "volatility": 0.10146144543679995,
+          "total_return": -0.11177522842557674,
+          "observations": 430
+        }
+      },
+      "extra_bar_delay": {
+        "cagr": 0.026922414040315257,
+        "sharpe": 0.31904628145794367,
+        "max_drawdown": -0.09147779428353109,
+        "volatility": 0.09845430540878618,
+        "total_return": 0.046374701406075136,
+        "observations": 430
+      },
+      "next_open_diagnostic": {
+        "metrics": {
+          "cagr": -0.010501836601907844,
+          "sharpe": -0.049445534326818176,
+          "max_drawdown": -0.09272436012985252,
+          "volatility": 0.10406510666506888,
+          "total_return": -0.017812120541250476,
+          "observations": 429
+        },
+        "first_open": "2025-02-06T05:00:00+00:00",
+        "last_open": "2026-10-22T04:00:00+00:00",
+        "note": "Next-open to following-open proxy, not broker fills; one fewer interval"
+      },
+      "demonstrated_incremental_edge": false
+    },
+    {
+      "name": "overnight_pressure \u00b7 5/20",
+      "date": "2026-10-22",
+      "asof": "2026-10-22T04:00:00+00:00",
+      "evaluation_version": "evidence-v2-robust-training",
+      "data_fingerprint": "3902e9441ab644408e7e72a209f46aa824d334417057dbb438aac95e175120cb",
+      "holdout_start": "2025-02-06T05:00:00+00:00",
+      "diagnostics": {
+        "version": "evidence-v2-robust-training",
+        "reporting_only": true,
+        "baseline": {
+          "cagr": 0.11535726043278749,
+          "sharpe": 0.6248584925400272,
+          "max_drawdown": -0.23853902543039895,
+          "volatility": 0.20982281354970483,
+          "total_return": 0.20477192627856833,
+          "observations": 430
+        },
+        "baseline_name": "buy_and_hold_8bps_entry",
+        "cost_bps": {
+          "8": {
+            "cagr": 0.052038530927914106,
+            "sharpe": 0.7291925921923413,
+            "max_drawdown": -0.08348289386855723,
+            "volatility": 0.07322008029506862,
+            "total_return": 0.09041968210561224,
+            "observations": 430
+          },
+          "16": {
+            "cagr": 0.03878747306638464,
+            "sharpe": 0.5543710882706672,
+            "max_drawdown": -0.09806880257420181,
+            "volatility": 0.07347593761931927,
+            "total_return": 0.0670882255046481,
+            "observations": 430
+          },
+          "32": {
+            "cagr": 0.012753076227445703,
+            "sharpe": 0.20728491892006756,
+            "max_drawdown": -0.12658169614864956,
+            "volatility": 0.07436974323900838,
+            "total_return": 0.02185909346319903,
+            "observations": 430
+          }
+        },
+        "one_bar_delay": {
+          "cagr": 0.029106507546556193,
+          "sharpe": 0.41537269563394114,
+          "max_drawdown": -0.06404317174483165,
+          "volatility": 0.07598790382355995,
+          "total_return": 0.050174974157126906,
+          "observations": 430
+        },
+        "holdout_folds": [
+          {
+            "cagr": 0.27435113816482515,
+            "sharpe": 2.680718805414591,
+            "max_drawdown": -0.025381588619362683,
+            "volatility": 0.09202730333205544,
+            "total_return": 0.14859046422700217,
+            "observations": 144
+          },
+          {
+            "cagr": -0.026936232925136805,
+            "sharpe": -0.7356652752258356,
+            "max_drawdown": -0.03321003566034941,
+            "volatility": 0.03622402580764884,
+            "total_return": -0.015375451829375164,
+            "observations": 143
+          },
+          {
+            "cagr": -0.06226029324398197,
+            "sharpe": -0.7821808914103281,
+            "max_drawdown": -0.062462293990716455,
+            "volatility": 0.07827824437136598,
+            "total_return": -0.035820671151498784,
+            "observations": 143
+          }
+        ],
+        "position_changes": 27,
+        "exposure": 0.1558139534883721,
+        "annualization_bars": 252
+      },
+      "strategy_key": "IWM:overnight_pressure:5:20",
+      "symbol": "IWM",
+      "family": "overnight_pressure",
+      "fast": 5,
+      "slow": 20,
+      "period": "daily",
+      "bars": 955,
+      "source": "Alpaca IEX completed bars",
+      "origin": "code strategy registry",
+      "status": "RESEARCH_ONLY",
+      "selection_score_train": -2.077442677128387,
+      "selection_informative": true,
+      "selection_status": "FRAGILE_TRAINING_SELECTION",
+      "training_robustness": {
+        "method": "train_only_cost_timing_v2",
+        "scenarios": {
+          "base_8bps": {
+            "folds": [
+              {
+                "cagr": -0.053340438235642273,
+                "sharpe": -0.9936432205626227,
+                "max_drawdown": -0.022279414540753217,
+                "volatility": 0.05372118982910889,
+                "total_return": -0.019813183277980873,
+                "observations": 92
+              },
+              {
+                "cagr": -0.09950756530731786,
+                "sharpe": -1.5369494395673033,
+                "max_drawdown": -0.04838607344709822,
+                "volatility": 0.06674400645457748,
+                "total_return": -0.03754238652537023,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": -1.5369494395673033,
+            "positive_folds": 0
+          },
+          "cost_32bps": {
+            "folds": [
+              {
+                "cagr": -0.09011055902815401,
+                "sharpe": -1.63875538927606,
+                "max_drawdown": -0.03388774007896267,
+                "volatility": 0.05664248303471764,
+                "total_return": -0.03388774007896267,
+                "observations": 92
+              },
+              {
+                "cagr": -0.1344456917102712,
+                "sharpe": -2.077442677128387,
+                "max_drawdown": -0.058745534137832456,
+                "volatility": 0.06836561275039776,
+                "total_return": -0.05134685455940413,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": -2.077442677128387,
+            "positive_folds": 0
+          },
+          "delay_one_bar": {
+            "folds": [
+              {
+                "cagr": -0.0497542515163123,
+                "sharpe": -1.0205390938201169,
+                "max_drawdown": -0.03439718073280762,
+                "volatility": 0.048846169325972376,
+                "total_return": -0.0184591987961078,
+                "observations": 92
+              },
+              {
+                "cagr": -0.1004461038322878,
+                "sharpe": -1.374115503650759,
+                "max_drawdown": -0.03991219991566375,
+                "volatility": 0.07499050554403162,
+                "total_return": -0.03790872681865842,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": -1.374115503650759,
+            "positive_folds": 0
+          }
+        },
+        "worst_fold_sharpe": -2.077442677128387,
+        "score": -2.077442677128387,
+        "passed": false,
+        "uses_holdout": false
+      },
+      "holdout_active_bars": 67,
+      "holdout_entries": 14,
+      "min_holdout_entries": 5,
+      "activity_status": "ACTIVE",
+      "optimization": {
+        "score": -2.077442677128387,
+        "selection_informative": true,
+        "selection_robust": false,
+        "selection_status": "FRAGILE_TRAINING_SELECTION",
+        "train": {
+          "cagr": -0.06338008272930629,
+          "sharpe": -1.3911263588250669,
+          "max_drawdown": -0.14789301046141856,
+          "volatility": 0.046290252545290865,
+          "total_return": -0.12729009767897548,
+          "observations": 524
+        },
+        "training_prices": 525,
+        "validation_return_boundaries": [
+          340,
+          432,
+          524
+        ],
+        "trials": [
+          {
+            "name": "overnight_pressure \u00b7 3/20",
+            "family": "overnight_pressure",
+            "fast": 3,
+            "slow": 20,
+            "score": -3.330344790761185,
+            "legacy_score": -1.0501220295293794,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.07306302979995194,
+                      "sharpe": 0.5679880643218983,
+                      "max_drawdown": -0.05851053294731767,
+                      "volatility": 0.14166190335739526,
+                      "total_return": 0.026078624533031114,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.23400786783346805,
+                      "sharpe": -2.1682055481989426,
+                      "max_drawdown": -0.10000664379542856,
+                      "volatility": 0.11958762398612299,
+                      "total_return": -0.09273807724818883,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -2.1682055481989426,
+                  "positive_folds": 1
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": -0.04006206563868642,
+                      "sharpe": -0.22490606179237593,
+                      "max_drawdown": -0.06301402087303543,
+                      "volatility": 0.13914365497136885,
+                      "total_return": -0.014816018110598073,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.27792888688126327,
+                      "sharpe": -2.6990871739418076,
+                      "max_drawdown": -0.11353235418006458,
+                      "volatility": 0.11798646975483391,
+                      "total_return": -0.11208689556744034,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -2.6990871739418076,
+                  "positive_folds": 0
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": -0.2155999189355895,
+                      "sharpe": -1.4869486050219485,
+                      "max_drawdown": -0.12676812725377473,
+                      "volatility": 0.1551876900101761,
+                      "total_return": -0.0848382399434594,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.3278871240227518,
+                      "sharpe": -3.234557824613535,
+                      "max_drawdown": -0.14789348307382522,
+                      "volatility": 0.12049362143182589,
+                      "total_return": -0.1350266766708056,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -3.234557824613535,
+                  "positive_folds": 0
+                }
+              },
+              "worst_fold_sharpe": -3.234557824613535,
+              "score": -3.330344790761185,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": -0.000369719833421156,
+              "sharpe": 0.048814826007817995,
+              "max_drawdown": -0.12536038718662157,
+              "volatility": 0.10482469768791756,
+              "total_return": -0.0007686291160616809,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.07306302979995194,
+                "sharpe": 0.5679880643218983,
+                "max_drawdown": -0.05851053294731767,
+                "volatility": 0.14166190335739526,
+                "total_return": 0.026078624533031114,
+                "observations": 92
+              },
+              {
+                "cagr": -0.23400786783346805,
+                "sharpe": -2.1682055481989426,
+                "max_drawdown": -0.10000664379542856,
+                "volatility": 0.11958762398612299,
+                "total_return": -0.09273807724818883,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 139,
+            "active_validation_bars": 82,
+            "active_validation_by_fold": [
+              44,
+              38
+            ],
+            "training_entries": 26,
+            "validation_entries": 13,
+            "validation_entries_by_fold": [
+              9,
+              4
+            ],
+            "informative": true,
+            "out_of_sample": {
+              "cagr": 0.0272687900046511,
+              "sharpe": 0.3008712630810507,
+              "max_drawdown": -0.0897306574073925,
+              "volatility": 0.10909180201872198,
+              "total_return": 0.04697700713048314,
+              "observations": 430
+            },
+            "holdout_entries": 21,
+            "holdout_active_bars": 161,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": 0.11535726043278749,
+                "sharpe": 0.6248584925400272,
+                "max_drawdown": -0.23853902543039895,
+                "volatility": 0.20982281354970483,
+                "total_return": 0.20477192627856833,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": 0.0272687900046511,
+                  "sharpe": 0.3008712630810507,
+                  "max_drawdown": -0.0897306574073925,
+                  "volatility": 0.10909180201872198,
+                  "total_return": 0.04697700713048314,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": 0.007683096841246684,
+                  "sharpe": 0.12437195247841525,
+                  "max_drawdown": -0.09266062962180421,
+                  "volatility": 0.10935152510471177,
+                  "total_return": 0.013145593288763413,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": -0.030420080628311252,
+                  "sharpe": -0.2253475285311627,
+                  "max_drawdown": -0.1351338632744511,
+                  "volatility": 0.11024921658100005,
+                  "total_return": -0.05134793227909329,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": 0.045127052955807434,
+                "sharpe": 0.4508421463553734,
+                "max_drawdown": -0.08194415352996631,
+                "volatility": 0.11166181405181276,
+                "total_return": 0.07822441268403524,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.12297085835476929,
+                  "sharpe": 0.9811748896459257,
+                  "max_drawdown": -0.0795329185260003,
+                  "volatility": 0.12625176082199985,
+                  "total_return": 0.06851836797332544,
+                  "observations": 144
+                },
+                {
+                  "cagr": -0.011291599671400032,
+                  "sharpe": -0.0781911912925521,
+                  "max_drawdown": -0.06668748150196535,
+                  "volatility": 0.09185106426456185,
+                  "total_return": -0.006423267094981644,
+                  "observations": 143
+                },
+                {
+                  "cagr": -0.024235416549624578,
+                  "sharpe": -0.17653814456051142,
+                  "max_drawdown": -0.08973065740739328,
+                  "volatility": 0.1068442129677061,
+                  "total_return": -0.013825566799155142,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 41,
+              "exposure": 0.3744186046511628,
+              "annualization_bars": 252
+            }
+          },
+          {
+            "name": "overnight_pressure \u00b7 5/20",
+            "family": "overnight_pressure",
+            "fast": 5,
+            "slow": 20,
+            "score": -2.077442677128387,
+            "legacy_score": -1.7652963300649631,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": -0.053340438235642273,
+                      "sharpe": -0.9936432205626227,
+                      "max_drawdown": -0.022279414540753217,
+                      "volatility": 0.05372118982910889,
+                      "total_return": -0.019813183277980873,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.09950756530731786,
+                      "sharpe": -1.5369494395673033,
+                      "max_drawdown": -0.04838607344709822,
+                      "volatility": 0.06674400645457748,
+                      "total_return": -0.03754238652537023,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.5369494395673033,
+                  "positive_folds": 0
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": -0.09011055902815401,
+                      "sharpe": -1.63875538927606,
+                      "max_drawdown": -0.03388774007896267,
+                      "volatility": 0.05664248303471764,
+                      "total_return": -0.03388774007896267,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.1344456917102712,
+                      "sharpe": -2.077442677128387,
+                      "max_drawdown": -0.058745534137832456,
+                      "volatility": 0.06836561275039776,
+                      "total_return": -0.05134685455940413,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -2.077442677128387,
+                  "positive_folds": 0
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": -0.0497542515163123,
+                      "sharpe": -1.0205390938201169,
+                      "max_drawdown": -0.03439718073280762,
+                      "volatility": 0.048846169325972376,
+                      "total_return": -0.0184591987961078,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.1004461038322878,
+                      "sharpe": -1.374115503650759,
+                      "max_drawdown": -0.03991219991566375,
+                      "volatility": 0.07499050554403162,
+                      "total_return": -0.03790872681865842,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.374115503650759,
+                  "positive_folds": 0
+                }
+              },
+              "worst_fold_sharpe": -2.077442677128387,
+              "score": -2.077442677128387,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": -0.06338008272930629,
+              "sharpe": -1.3911263588250669,
+              "max_drawdown": -0.14789301046141856,
+              "volatility": 0.046290252545290865,
+              "total_return": -0.12729009767897548,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.053340438235642273,
+                "sharpe": -0.9936432205626227,
+                "max_drawdown": -0.022279414540753217,
+                "volatility": 0.05372118982910889,
+                "total_return": -0.019813183277980873,
+                "observations": 92
+              },
+              {
+                "cagr": -0.09950756530731786,
+                "sharpe": -1.5369494395673033,
+                "max_drawdown": -0.04838607344709822,
+                "volatility": 0.06674400645457748,
+                "total_return": -0.03754238652537023,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 49,
+            "active_validation_bars": 31,
+            "active_validation_by_fold": [
+              11,
+              20
+            ],
+            "training_entries": 10,
+            "validation_entries": 6,
+            "validation_entries_by_fold": [
+              3,
+              3
+            ],
+            "informative": true,
+            "out_of_sample": {
+              "cagr": 0.052038530927914106,
+              "sharpe": 0.7291925921923413,
+              "max_drawdown": -0.08348289386855723,
+              "volatility": 0.07322008029506862,
+              "total_return": 0.09041968210561224,
+              "observations": 430
+            },
+            "holdout_entries": 14,
+            "holdout_active_bars": 67,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": 0.11535726043278749,
+                "sharpe": 0.6248584925400272,
+                "max_drawdown": -0.23853902543039895,
+                "volatility": 0.20982281354970483,
+                "total_return": 0.20477192627856833,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": 0.052038530927914106,
+                  "sharpe": 0.7291925921923413,
+                  "max_drawdown": -0.08348289386855723,
+                  "volatility": 0.07322008029506862,
+                  "total_return": 0.09041968210561224,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": 0.03878747306638464,
+                  "sharpe": 0.5543710882706672,
+                  "max_drawdown": -0.09806880257420181,
+                  "volatility": 0.07347593761931927,
+                  "total_return": 0.0670882255046481,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": 0.012753076227445703,
+                  "sharpe": 0.20728491892006756,
+                  "max_drawdown": -0.12658169614864956,
+                  "volatility": 0.07436974323900838,
+                  "total_return": 0.02185909346319903,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": 0.029106507546556193,
+                "sharpe": 0.41537269563394114,
+                "max_drawdown": -0.06404317174483165,
+                "volatility": 0.07598790382355995,
+                "total_return": 0.050174974157126906,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.27435113816482515,
+                  "sharpe": 2.680718805414591,
+                  "max_drawdown": -0.025381588619362683,
+                  "volatility": 0.09202730333205544,
+                  "total_return": 0.14859046422700217,
+                  "observations": 144
+                },
+                {
+                  "cagr": -0.026936232925136805,
+                  "sharpe": -0.7356652752258356,
+                  "max_drawdown": -0.03321003566034941,
+                  "volatility": 0.03622402580764884,
+                  "total_return": -0.015375451829375164,
+                  "observations": 143
+                },
+                {
+                  "cagr": -0.06226029324398197,
+                  "sharpe": -0.7821808914103281,
+                  "max_drawdown": -0.062462293990716455,
+                  "volatility": 0.07827824437136598,
+                  "total_return": -0.035820671151498784,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 27,
+              "exposure": 0.1558139534883721,
+              "annualization_bars": 252
+            }
+          },
+          {
+            "name": "overnight_pressure \u00b7 7/20",
+            "family": "overnight_pressure",
+            "fast": 7,
+            "slow": 20,
+            "score": -1.8766099060923758,
+            "legacy_score": -1.0226550003967252,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.03328876450331608,
+                      "sharpe": -1.0453100007934502,
+                      "max_drawdown": -0.021214494821314545,
+                      "volatility": 0.03190268805844364,
+                      "total_return": -0.012283854969551311,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.0453100007934502,
+                  "positive_folds": 0
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.05838712268073387,
+                      "sharpe": -1.8616467391789837,
+                      "max_drawdown": -0.02592049553537068,
+                      "volatility": 0.03203822175194305,
+                      "total_return": -0.021724114182184118,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.8616467391789837,
+                  "positive_folds": 0
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.0577723996588162,
+                      "sharpe": -1.8766099060923758,
+                      "max_drawdown": -0.025034873811846214,
+                      "volatility": 0.03144469274631392,
+                      "total_return": -0.02149100158732975,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.8766099060923758,
+                  "positive_folds": 0
+                }
+              },
+              "worst_fold_sharpe": -1.8766099060923758,
+              "score": -1.8766099060923758,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": -0.022606320945628533,
+              "sharpe": -1.0790082843242732,
+              "max_drawdown": -0.05896483526809415,
+              "volatility": 0.02098537864382538,
+              "total_return": -0.046433645108443944,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.0,
+                "sharpe": 0.0,
+                "max_drawdown": 0.0,
+                "volatility": 0.0,
+                "total_return": 0.0,
+                "observations": 92
+              },
+              {
+                "cagr": -0.03328876450331608,
+                "sharpe": -1.0453100007934502,
+                "max_drawdown": -0.021214494821314545,
+                "volatility": 0.03190268805844364,
+                "total_return": -0.012283854969551311,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 10,
+            "active_validation_bars": 5,
+            "active_validation_by_fold": [
+              0,
+              5
+            ],
+            "training_entries": 4,
+            "validation_entries": 2,
+            "validation_entries_by_fold": [
+              0,
+              2
+            ],
+            "informative": false,
+            "out_of_sample": {
+              "cagr": 0.013411691058673014,
+              "sharpe": 0.2951790876994953,
+              "max_drawdown": -0.0481447339259744,
+              "volatility": 0.049170487720881666,
+              "total_return": 0.022993285499924188,
+              "observations": 430
+            },
+            "holdout_entries": 5,
+            "holdout_active_bars": 18,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": 0.11535726043278749,
+                "sharpe": 0.6248584925400272,
+                "max_drawdown": -0.23853902543039895,
+                "volatility": 0.20982281354970483,
+                "total_return": 0.20477192627856833,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": 0.013411691058673014,
+                  "sharpe": 0.2951790876994953,
+                  "max_drawdown": -0.0481447339259744,
+                  "volatility": 0.049170487720881666,
+                  "total_return": 0.022993285499924188,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": 0.008651248212816931,
+                  "sharpe": 0.19819836222287662,
+                  "max_drawdown": -0.05349951402843489,
+                  "volatility": 0.04957522102587642,
+                  "total_return": 0.014807116419776056,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": -0.0008140126371559697,
+                  "sharpe": 0.008874393149848092,
+                  "max_drawdown": -0.064131654960222,
+                  "volatility": 0.05059314147322819,
+                  "total_return": -0.0013885904668194948,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": 0.06475037487835356,
+                "sharpe": 1.3163820541576516,
+                "max_drawdown": -0.02538158861936257,
+                "volatility": 0.04854541530830537,
+                "total_return": 0.1129976945024691,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.11005312037297355,
+                  "sharpe": 1.4222078446339375,
+                  "max_drawdown": -0.025381588619362794,
+                  "volatility": 0.07537655747498756,
+                  "total_return": 0.06147732453317323,
+                  "observations": 144
+                },
+                {
+                  "cagr": 0.020676158395431354,
+                  "sharpe": 1.2738428474651657,
+                  "max_drawdown": -0.0008000000000000229,
+                  "volatility": 0.01616752630632311,
+                  "total_return": 0.011680945801736398,
+                  "observations": 143
+                },
+                {
+                  "cagr": -0.08198586173788514,
+                  "sharpe": -2.4042279921065624,
+                  "max_drawdown": -0.04738264003800474,
+                  "volatility": 0.03531357313304199,
+                  "total_return": -0.04738264003800474,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 10,
+              "exposure": 0.04186046511627907,
+              "annualization_bars": 252
+            }
+          }
+        ],
+        "method": "train_only_cost_timing_v2"
+      },
+      "train": {
+        "cagr": -0.06338008272930629,
+        "sharpe": -1.3911263588250669,
+        "max_drawdown": -0.14789301046141856,
+        "volatility": 0.046290252545290865,
+        "total_return": -0.12729009767897548,
+        "observations": 524
+      },
+      "out_of_sample": {
+        "cagr": 0.052038530927914106,
+        "sharpe": 0.7291925921923413,
+        "max_drawdown": -0.08348289386855723,
+        "volatility": 0.07322008029506862,
+        "total_return": 0.09041968210561224,
+        "observations": 430
+      },
+      "folds": [
+        {
+          "cagr": 0.27435113816482515,
+          "sharpe": 2.680718805414591,
+          "max_drawdown": -0.025381588619362683,
+          "volatility": 0.09202730333205544,
+          "total_return": 0.14859046422700217,
+          "observations": 144
+        },
+        {
+          "cagr": -0.026936232925136805,
+          "sharpe": -0.7356652752258356,
+          "max_drawdown": -0.03321003566034941,
+          "volatility": 0.03622402580764884,
+          "total_return": -0.015375451829375164,
+          "observations": 143
+        },
+        {
+          "cagr": -0.06226029324398197,
+          "sharpe": -0.7821808914103281,
+          "max_drawdown": -0.062462293990716455,
+          "volatility": 0.07827824437136598,
+          "total_return": -0.035820671151498784,
+          "observations": 143
+        }
+      ],
+      "baseline_oos": {
+        "cagr": 0.11535957437146238,
+        "sharpe": 0.6248890575350423,
+        "max_drawdown": -0.23798848556685337,
+        "volatility": 0.20981255055474132,
+        "total_return": 0.20477619119885304,
+        "observations": 430
+      },
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": 0.03604359805333787,
+        "cagr_p05": -0.04008651833465069,
+        "sharpe_mean": 0.47644215348232,
+        "sharpe_p05": -0.6296559338791345,
+        "drawdown_p05": -0.11781440462118344
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": false,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": true,
+        "active_validation": true,
+        "robust_training": false,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "signal": 1.0,
+      "notes": "Selection on training data only. Three chronological holdout folds. Sparse-trade tests skip bootstrap and cannot qualify. Simulations are not independent backtests.",
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_training_bar": "2025-02-05T05:00:00+00:00",
+      "controls": {
+        "positive_gap_negative_day_count": {
+          "metrics": {
+            "cagr": 0.048691759177589056,
+            "sharpe": 0.3791829162218595,
+            "max_drawdown": -0.15425670225946464,
+            "volatility": 0.15833266321825232,
+            "total_return": 0.08450722944520073,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -2.6371035005468036e-05,
+            "mean_daily_excess_p05": -0.0006850405261581374,
+            "mean_daily_excess_p95": 0.0006020116098813601,
+            "positive_lower_bound": false
+          }
+        },
+        "negative_close_return_count": {
+          "metrics": {
+            "cagr": 0.13262703540610343,
+            "sharpe": 0.699305480593488,
+            "max_drawdown": -0.2379271269177129,
+            "volatility": 0.20931765154754928,
+            "total_return": 0.23677637184719513,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -0.000368989844290741,
+            "mean_daily_excess_p05": -0.0013048766440343887,
+            "mean_daily_excess_p95": 0.0005369142554114161,
+            "positive_lower_bound": false
+          }
+        },
+        "buy_and_hold": {
+          "metrics": {
+            "cagr": 0.11588243733739967,
+            "sharpe": 0.6271236102730113,
+            "max_drawdown": -0.2379271269177129,
+            "volatility": 0.20981255055474132,
+            "total_return": 0.20574006276150625,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -0.0003102653334666095,
+            "mean_daily_excess_p05": -0.0012417017028635933,
+            "mean_daily_excess_p95": 0.0005842511462220399,
+            "positive_lower_bound": false
+          }
+        }
+      },
+      "cost_bps_checks": {
+        "8": {
+          "cagr": 0.052038530927914106,
+          "sharpe": 0.7291925921923413,
+          "max_drawdown": -0.08348289386855723,
+          "volatility": 0.07322008029506862,
+          "total_return": 0.09041968210561224,
+          "observations": 430
+        },
+        "16": {
+          "cagr": 0.03878747306638464,
+          "sharpe": 0.5543710882706672,
+          "max_drawdown": -0.09806880257420181,
+          "volatility": 0.07347593761931927,
+          "total_return": 0.0670882255046481,
+          "observations": 430
+        },
+        "32": {
+          "cagr": 0.012753076227445703,
+          "sharpe": 0.20728491892006756,
+          "max_drawdown": -0.12658169614864956,
+          "volatility": 0.07436974323900838,
+          "total_return": 0.02185909346319903,
+          "observations": 430
+        }
+      },
+      "extra_bar_delay": {
+        "cagr": 0.029106507546556193,
+        "sharpe": 0.41537269563394114,
+        "max_drawdown": -0.06404317174483165,
+        "volatility": 0.07598790382355995,
+        "total_return": 0.050174974157126906,
+        "observations": 430
+      },
+      "next_open_diagnostic": {
+        "metrics": {
+          "cagr": 0.03047295507446446,
+          "sharpe": 0.4550096295882866,
+          "max_drawdown": -0.08747646874935722,
+          "volatility": 0.0715748821208458,
+          "total_return": 0.052430089661372525,
+          "observations": 429
+        },
+        "first_open": "2025-02-06T05:00:00+00:00",
+        "last_open": "2026-10-22T04:00:00+00:00",
+        "note": "Next-open to following-open proxy, not broker fills; one fewer interval"
+      },
+      "demonstrated_incremental_edge": false
+    },
+    {
+      "name": "overnight_pressure \u00b7 3/20",
+      "date": "2026-10-22",
+      "asof": "2026-10-22T04:00:00+00:00",
+      "evaluation_version": "evidence-v2-robust-training",
+      "data_fingerprint": "36cb685d0ddcad8e038c6b976be3c3d0f66909dd23c446636998f875eadd8238",
+      "holdout_start": "2025-02-06T05:00:00+00:00",
+      "diagnostics": {
+        "version": "evidence-v2-robust-training",
+        "reporting_only": true,
+        "baseline": {
+          "cagr": -0.05456498152406364,
+          "sharpe": -0.4490719452761125,
+          "max_drawdown": -0.16969958005814523,
+          "volatility": 0.11118205653424108,
+          "total_return": -0.09130289614117504,
+          "observations": 430
+        },
+        "baseline_name": "buy_and_hold_8bps_entry",
+        "cost_bps": {
+          "8": {
+            "cagr": -0.0695580623157167,
+            "sharpe": -1.8082113151882526,
+            "max_drawdown": -0.11575426702062008,
+            "volatility": 0.039435335313626224,
+            "total_return": -0.11575426702062008,
+            "observations": 430
+          },
+          "16": {
+            "cagr": -0.08259787702179389,
+            "sharpe": -2.1062139154010238,
+            "max_drawdown": -0.13679520638361842,
+            "volatility": 0.04053364911662196,
+            "total_return": -0.13679520638361842,
+            "observations": 430
+          },
+          "32": {
+            "cagr": -0.10816217802526817,
+            "sharpe": -2.616641575114722,
+            "max_drawdown": -0.17743474369605494,
+            "volatility": 0.04337727010416962,
+            "total_return": -0.17743474369605494,
+            "observations": 430
+          }
+        },
+        "one_bar_delay": {
+          "cagr": -0.03313061471664547,
+          "sharpe": -0.8412214779600583,
+          "max_drawdown": -0.08456357826641814,
+          "volatility": 0.039140153572232016,
+          "total_return": -0.055868750177851645,
+          "observations": 430
+        },
+        "holdout_folds": [
+          {
+            "cagr": -0.011972200282384104,
+            "sharpe": -1.485888319565255,
+            "max_drawdown": -0.006858909147499648,
+            "volatility": 0.008083770572916685,
+            "total_return": -0.006858909147499648,
+            "observations": 144
+          },
+          {
+            "cagr": -0.02301951134075264,
+            "sharpe": -0.7556297776604874,
+            "max_drawdown": -0.024819183126594813,
+            "volatility": 0.030215202248742606,
+            "total_return": -0.013128415698051787,
+            "observations": 143
+          },
+          {
+            "cagr": -0.16587641804560638,
+            "sharpe": -2.9713229640481065,
+            "max_drawdown": -0.09780300233527883,
+            "volatility": 0.060408723709239484,
+            "total_return": -0.09780300233527883,
+            "observations": 143
+          }
+        ],
+        "position_changes": 30,
+        "exposure": 0.12325581395348838,
+        "annualization_bars": 252
+      },
+      "strategy_key": "TLT:overnight_pressure:3:20",
+      "symbol": "TLT",
+      "family": "overnight_pressure",
+      "fast": 3,
+      "slow": 20,
+      "period": "daily",
+      "bars": 955,
+      "source": "Alpaca IEX completed bars",
+      "origin": "code strategy registry",
+      "status": "RESEARCH_ONLY",
+      "selection_score_train": -2.7818121618619087,
+      "selection_informative": true,
+      "selection_status": "FRAGILE_TRAINING_SELECTION",
+      "training_robustness": {
+        "method": "train_only_cost_timing_v2",
+        "scenarios": {
+          "base_8bps": {
+            "folds": [
+              {
+                "cagr": 0.05898304591081627,
+                "sharpe": 1.0526722542833313,
+                "max_drawdown": -0.037511460917429074,
+                "volatility": 0.05592505819327311,
+                "total_return": 0.021142761040918945,
+                "observations": 92
+              },
+              {
+                "cagr": -0.04630378629820653,
+                "sharpe": -2.3088810341066086,
+                "max_drawdown": -0.01715951580650088,
+                "volatility": 0.020441706858934587,
+                "total_return": -0.01715951580650088,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": -2.3088810341066086,
+            "positive_folds": 1
+          },
+          "cost_32bps": {
+            "folds": [
+              {
+                "cagr": 0.004573973696016642,
+                "sharpe": 0.10698648094229263,
+                "max_drawdown": -0.04448042129343799,
+                "volatility": 0.05869388988315535,
+                "total_return": 0.0016674447050473162,
+                "observations": 92
+              },
+              {
+                "cagr": -0.07119078248117161,
+                "sharpe": -2.7818121618619087,
+                "max_drawdown": -0.026601588719090574,
+                "volatility": 0.02641915311639303,
+                "total_return": -0.026601588719090574,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": -2.7818121618619087,
+            "positive_folds": 1
+          },
+          "delay_one_bar": {
+            "folds": [
+              {
+                "cagr": 0.08431773055771297,
+                "sharpe": 1.624738037556189,
+                "max_drawdown": -0.01586974030095778,
+                "volatility": 0.05061250094332586,
+                "total_return": 0.02999456808697265,
+                "observations": 92
+              },
+              {
+                "cagr": -0.0013378214733535954,
+                "sharpe": -0.5556678775737034,
+                "max_drawdown": -0.0013526348156648327,
+                "volatility": 0.002404052875642216,
+                "total_return": -0.0004886185961597844,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": -0.5556678775737034,
+            "positive_folds": 1
+          }
+        },
+        "worst_fold_sharpe": -2.7818121618619087,
+        "score": -2.7818121618619087,
+        "passed": false,
+        "uses_holdout": false
+      },
+      "holdout_active_bars": 53,
+      "holdout_entries": 15,
+      "min_holdout_entries": 5,
+      "activity_status": "ACTIVE",
+      "optimization": {
+        "score": -2.7818121618619087,
+        "selection_informative": true,
+        "selection_robust": false,
+        "selection_status": "FRAGILE_TRAINING_SELECTION",
+        "train": {
+          "cagr": -0.01709981624338419,
+          "sharpe": -0.4310149095710467,
+          "max_drawdown": -0.044839064543235274,
+          "volatility": 0.03830401770586933,
+          "total_return": -0.03522877520810297,
+          "observations": 524
+        },
+        "training_prices": 525,
+        "validation_return_boundaries": [
+          340,
+          432,
+          524
+        ],
+        "trials": [
+          {
+            "name": "overnight_pressure \u00b7 3/20",
+            "family": "overnight_pressure",
+            "fast": 3,
+            "slow": 20,
+            "score": -2.7818121618619087,
+            "legacy_score": -0.8781043899116386,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.05898304591081627,
+                      "sharpe": 1.0526722542833313,
+                      "max_drawdown": -0.037511460917429074,
+                      "volatility": 0.05592505819327311,
+                      "total_return": 0.021142761040918945,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.04630378629820653,
+                      "sharpe": -2.3088810341066086,
+                      "max_drawdown": -0.01715951580650088,
+                      "volatility": 0.020441706858934587,
+                      "total_return": -0.01715951580650088,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -2.3088810341066086,
+                  "positive_folds": 1
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.004573973696016642,
+                      "sharpe": 0.10698648094229263,
+                      "max_drawdown": -0.04448042129343799,
+                      "volatility": 0.05869388988315535,
+                      "total_return": 0.0016674447050473162,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.07119078248117161,
+                      "sharpe": -2.7818121618619087,
+                      "max_drawdown": -0.026601588719090574,
+                      "volatility": 0.02641915311639303,
+                      "total_return": -0.026601588719090574,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -2.7818121618619087,
+                  "positive_folds": 1
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": 0.08431773055771297,
+                      "sharpe": 1.624738037556189,
+                      "max_drawdown": -0.01586974030095778,
+                      "volatility": 0.05061250094332586,
+                      "total_return": 0.02999456808697265,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.0013378214733535954,
+                      "sharpe": -0.5556678775737034,
+                      "max_drawdown": -0.0013526348156648327,
+                      "volatility": 0.002404052875642216,
+                      "total_return": -0.0004886185961597844,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -0.5556678775737034,
+                  "positive_folds": 1
+                }
+              },
+              "worst_fold_sharpe": -2.7818121618619087,
+              "score": -2.7818121618619087,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": -0.01709981624338419,
+              "sharpe": -0.4310149095710467,
+              "max_drawdown": -0.044839064543235274,
+              "volatility": 0.03830401770586933,
+              "total_return": -0.03522877520810297,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.05898304591081627,
+                "sharpe": 1.0526722542833313,
+                "max_drawdown": -0.037511460917429074,
+                "volatility": 0.05592505819327311,
+                "total_return": 0.021142761040918945,
+                "observations": 92
+              },
+              {
+                "cagr": -0.04630378629820653,
+                "sharpe": -2.3088810341066086,
+                "max_drawdown": -0.01715951580650088,
+                "volatility": 0.020441706858934587,
+                "total_return": -0.01715951580650088,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 33,
+            "active_validation_bars": 18,
+            "active_validation_by_fold": [
+              16,
+              2
+            ],
+            "training_entries": 9,
+            "validation_entries": 6,
+            "validation_entries_by_fold": [
+              4,
+              2
+            ],
+            "informative": true,
+            "out_of_sample": {
+              "cagr": -0.0695580623157167,
+              "sharpe": -1.8082113151882526,
+              "max_drawdown": -0.11575426702062008,
+              "volatility": 0.039435335313626224,
+              "total_return": -0.11575426702062008,
+              "observations": 430
+            },
+            "holdout_entries": 15,
+            "holdout_active_bars": 53,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": -0.05456498152406364,
+                "sharpe": -0.4490719452761125,
+                "max_drawdown": -0.16969958005814523,
+                "volatility": 0.11118205653424108,
+                "total_return": -0.09130289614117504,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": -0.0695580623157167,
+                  "sharpe": -1.8082113151882526,
+                  "max_drawdown": -0.11575426702062008,
+                  "volatility": 0.039435335313626224,
+                  "total_return": -0.11575426702062008,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": -0.08259787702179389,
+                  "sharpe": -2.1062139154010238,
+                  "max_drawdown": -0.13679520638361842,
+                  "volatility": 0.04053364911662196,
+                  "total_return": -0.13679520638361842,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": -0.10816217802526817,
+                  "sharpe": -2.616641575114722,
+                  "max_drawdown": -0.17743474369605494,
+                  "volatility": 0.04337727010416962,
+                  "total_return": -0.17743474369605494,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": -0.03313061471664547,
+                "sharpe": -0.8412214779600583,
+                "max_drawdown": -0.08456357826641814,
+                "volatility": 0.039140153572232016,
+                "total_return": -0.055868750177851645,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": -0.011972200282384104,
+                  "sharpe": -1.485888319565255,
+                  "max_drawdown": -0.006858909147499648,
+                  "volatility": 0.008083770572916685,
+                  "total_return": -0.006858909147499648,
+                  "observations": 144
+                },
+                {
+                  "cagr": -0.02301951134075264,
+                  "sharpe": -0.7556297776604874,
+                  "max_drawdown": -0.024819183126594813,
+                  "volatility": 0.030215202248742606,
+                  "total_return": -0.013128415698051787,
+                  "observations": 143
+                },
+                {
+                  "cagr": -0.16587641804560638,
+                  "sharpe": -2.9713229640481065,
+                  "max_drawdown": -0.09780300233527883,
+                  "volatility": 0.060408723709239484,
+                  "total_return": -0.09780300233527883,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 30,
+              "exposure": 0.12325581395348838,
+              "annualization_bars": 252
+            }
+          },
+          {
+            "name": "overnight_pressure \u00b7 5/20",
+            "family": "overnight_pressure",
+            "fast": 5,
+            "slow": 20,
+            "score": -2.0445854735082514,
+            "legacy_score": -1.3978466683548247,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": -0.02679884654661613,
+                      "sharpe": -1.7956933367096497,
+                      "max_drawdown": -0.009868178961994434,
+                      "volatility": 0.015063884142863502,
+                      "total_return": -0.009868178961994434,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.7956933367096497,
+                  "positive_folds": 0
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": -0.039588788289332766,
+                      "sharpe": -2.0445854735082514,
+                      "max_drawdown": -0.01463871790764204,
+                      "volatility": 0.019660680851012826,
+                      "total_return": -0.01463871790764204,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -2.0445854735082514,
+                  "positive_folds": 0
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": 0.005214227885276035,
+                      "sharpe": 1.1138843784620824,
+                      "max_drawdown": -0.0007999999999999119,
+                      "volatility": 0.004678711310579826,
+                      "total_return": 0.0019004648686515857,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": 0.0,
+                  "positive_folds": 1
+                }
+              },
+              "worst_fold_sharpe": -2.0445854735082514,
+              "score": -2.0445854735082514,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": -0.007844292528858765,
+              "sharpe": -1.0543477529720173,
+              "max_drawdown": -0.01624211024672695,
+              "volatility": 0.007442804424176963,
+              "total_return": -0.01624211024672695,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.02679884654661613,
+                "sharpe": -1.7956933367096497,
+                "max_drawdown": -0.009868178961994434,
+                "volatility": 0.015063884142863502,
+                "total_return": -0.009868178961994434,
+                "observations": 92
+              },
+              {
+                "cagr": 0.0,
+                "sharpe": 0.0,
+                "max_drawdown": 0.0,
+                "volatility": 0.0,
+                "total_return": 0.0,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 2,
+            "active_validation_bars": 1,
+            "active_validation_by_fold": [
+              1,
+              0
+            ],
+            "training_entries": 2,
+            "validation_entries": 1,
+            "validation_entries_by_fold": [
+              1,
+              0
+            ],
+            "informative": false,
+            "out_of_sample": {
+              "cagr": -0.011506906483541357,
+              "sharpe": -0.9977755908725936,
+              "max_drawdown": -0.022218713890083452,
+              "volatility": 0.011532412614520492,
+              "total_return": -0.019554915741457846,
+              "observations": 430
+            },
+            "holdout_entries": 3,
+            "holdout_active_bars": 9,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": -0.05456498152406364,
+                "sharpe": -0.4490719452761125,
+                "max_drawdown": -0.16969958005814523,
+                "volatility": 0.11118205653424108,
+                "total_return": -0.09130289614117504,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": -0.011506906483541357,
+                  "sharpe": -0.9977755908725936,
+                  "max_drawdown": -0.022218713890083452,
+                  "volatility": 0.011532412614520492,
+                  "total_return": -0.019554915741457846,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": -0.014290872656238185,
+                  "sharpe": -1.179939001276299,
+                  "max_drawdown": -0.026136004785045186,
+                  "volatility": 0.012136036736614758,
+                  "total_return": -0.024261969822720553,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": -0.01984196582438902,
+                  "sharpe": -1.4500700698249536,
+                  "max_drawdown": -0.03393292141628579,
+                  "volatility": 0.01375507983589329,
+                  "total_return": -0.03361959761435496,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": -0.010673029641988574,
+                "sharpe": -0.9002120418626115,
+                "max_drawdown": -0.018143194913644023,
+                "volatility": 0.01184160410455324,
+                "total_return": -0.018143194913644023,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.0,
+                  "sharpe": 0.0,
+                  "max_drawdown": 0.0,
+                  "volatility": 0.0,
+                  "total_return": 0.0,
+                  "observations": 144
+                },
+                {
+                  "cagr": -0.005607044803192962,
+                  "sharpe": -0.35937393103753856,
+                  "max_drawdown": -0.010422567123598125,
+                  "volatility": 0.015320604946651285,
+                  "total_return": -0.0031856441210920128,
+                  "observations": 143
+                },
+                {
+                  "cagr": -0.028757384895434113,
+                  "sharpe": -2.2639010486964204,
+                  "max_drawdown": -0.01642158494590773,
+                  "volatility": 0.01285167488876946,
+                  "total_return": -0.01642158494590773,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 6,
+              "exposure": 0.020930232558139535,
+              "annualization_bars": 252
+            }
+          },
+          {
+            "name": "overnight_pressure \u00b7 7/20",
+            "family": "overnight_pressure",
+            "fast": 7,
+            "slow": 20,
+            "score": 0.0,
+            "legacy_score": -0.5,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": 0.0,
+                  "positive_folds": 0
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": 0.0,
+                  "positive_folds": 0
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": 0.0,
+                  "positive_folds": 0
+                }
+              },
+              "worst_fold_sharpe": 0.0,
+              "score": 0.0,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": 0.0,
+              "sharpe": 0.0,
+              "max_drawdown": 0.0,
+              "volatility": 0.0,
+              "total_return": 0.0,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.0,
+                "sharpe": 0.0,
+                "max_drawdown": 0.0,
+                "volatility": 0.0,
+                "total_return": 0.0,
+                "observations": 92
+              },
+              {
+                "cagr": 0.0,
+                "sharpe": 0.0,
+                "max_drawdown": 0.0,
+                "volatility": 0.0,
+                "total_return": 0.0,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 0,
+            "active_validation_bars": 0,
+            "active_validation_by_fold": [
+              0,
+              0
+            ],
+            "training_entries": 0,
+            "validation_entries": 0,
+            "validation_entries_by_fold": [
+              0,
+              0
+            ],
+            "informative": false,
+            "out_of_sample": {
+              "cagr": 0.0,
+              "sharpe": 0.0,
+              "max_drawdown": 0.0,
+              "volatility": 0.0,
+              "total_return": 0.0,
+              "observations": 430
+            },
+            "holdout_entries": 0,
+            "holdout_active_bars": 0,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": -0.05456498152406364,
+                "sharpe": -0.4490719452761125,
+                "max_drawdown": -0.16969958005814523,
+                "volatility": 0.11118205653424108,
+                "total_return": -0.09130289614117504,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": 0.0,
+                  "sharpe": 0.0,
+                  "max_drawdown": 0.0,
+                  "volatility": 0.0,
+                  "total_return": 0.0,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": 0.0,
+                  "sharpe": 0.0,
+                  "max_drawdown": 0.0,
+                  "volatility": 0.0,
+                  "total_return": 0.0,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": 0.0,
+                  "sharpe": 0.0,
+                  "max_drawdown": 0.0,
+                  "volatility": 0.0,
+                  "total_return": 0.0,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": 0.0,
+                "sharpe": 0.0,
+                "max_drawdown": 0.0,
+                "volatility": 0.0,
+                "total_return": 0.0,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.0,
+                  "sharpe": 0.0,
+                  "max_drawdown": 0.0,
+                  "volatility": 0.0,
+                  "total_return": 0.0,
+                  "observations": 144
+                },
+                {
+                  "cagr": 0.0,
+                  "sharpe": 0.0,
+                  "max_drawdown": 0.0,
+                  "volatility": 0.0,
+                  "total_return": 0.0,
+                  "observations": 143
+                },
+                {
+                  "cagr": 0.0,
+                  "sharpe": 0.0,
+                  "max_drawdown": 0.0,
+                  "volatility": 0.0,
+                  "total_return": 0.0,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 0,
+              "exposure": 0.0,
+              "annualization_bars": 252
+            }
+          }
+        ],
+        "method": "train_only_cost_timing_v2"
+      },
+      "train": {
+        "cagr": -0.01709981624338419,
+        "sharpe": -0.4310149095710467,
+        "max_drawdown": -0.044839064543235274,
+        "volatility": 0.03830401770586933,
+        "total_return": -0.03522877520810297,
+        "observations": 524
+      },
+      "out_of_sample": {
+        "cagr": -0.0695580623157167,
+        "sharpe": -1.8082113151882526,
+        "max_drawdown": -0.11575426702062008,
+        "volatility": 0.039435335313626224,
+        "total_return": -0.11575426702062008,
+        "observations": 430
+      },
+      "folds": [
+        {
+          "cagr": -0.011972200282384104,
+          "sharpe": -1.485888319565255,
+          "max_drawdown": -0.006858909147499648,
+          "volatility": 0.008083770572916685,
+          "total_return": -0.006858909147499648,
+          "observations": 144
+        },
+        {
+          "cagr": -0.02301951134075264,
+          "sharpe": -0.7556297776604874,
+          "max_drawdown": -0.024819183126594813,
+          "volatility": 0.030215202248742606,
+          "total_return": -0.013128415698051787,
+          "observations": 143
+        },
+        {
+          "cagr": -0.16587641804560638,
+          "sharpe": -2.9713229640481065,
+          "max_drawdown": -0.09780300233527883,
+          "volatility": 0.060408723709239484,
+          "total_return": -0.09780300233527883,
+          "observations": 143
+        }
+      ],
+      "baseline_oos": {
+        "cagr": -0.05456486393400428,
+        "sharpe": -0.44907730715432276,
+        "max_drawdown": -0.17028050231878034,
+        "volatility": 0.11118072904644156,
+        "total_return": -0.09130270328835088,
+        "observations": 430
+      },
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.08382178225451241,
+        "cagr_p05": -0.1423329747403262,
+        "sharpe_mean": -2.229795829631339,
+        "sharpe_p05": -3.5916906022274784,
+        "drawdown_p05": -0.23447884081088363
+      },
+      "gates": {
+        "positive_oos": false,
+        "stress_positive": false,
+        "two_folds_positive": false,
+        "drawdown_limit": true,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "robust_training": false,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "signal": 0.0,
+      "notes": "Selection on training data only. Three chronological holdout folds. Sparse-trade tests skip bootstrap and cannot qualify. Simulations are not independent backtests.",
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_training_bar": "2025-02-05T05:00:00+00:00",
+      "controls": {
+        "positive_gap_negative_day_count": {
+          "metrics": {
+            "cagr": -0.041960994128220075,
+            "sharpe": -0.3565904526258834,
+            "max_drawdown": -0.17291036254880077,
+            "volatility": 0.10481149556057685,
+            "total_return": -0.07053460861576022,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -0.00013465333686507917,
+            "mean_daily_excess_p05": -0.0005442914191920847,
+            "mean_daily_excess_p95": 0.0003633132125917709,
+            "positive_lower_bound": false
+          }
+        },
+        "negative_close_return_count": {
+          "metrics": {
+            "cagr": -0.05412139561511209,
+            "sharpe": -0.4448604144128972,
+            "max_drawdown": -0.16969958005814578,
+            "volatility": 0.11118072904644156,
+            "total_return": -0.09057527539779697,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -8.669648545243568e-05,
+            "mean_daily_excess_p05": -0.0005202211922694945,
+            "mean_daily_excess_p95": 0.00042149828022046453,
+            "positive_lower_bound": false
+          }
+        },
+        "buy_and_hold": {
+          "metrics": {
+            "cagr": -0.05412139561511209,
+            "sharpe": -0.4448604144128972,
+            "max_drawdown": -0.16969958005814578,
+            "volatility": 0.11118072904644156,
+            "total_return": -0.09057527539779697,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -8.669648545243568e-05,
+            "mean_daily_excess_p05": -0.0005202211922694945,
+            "mean_daily_excess_p95": 0.00042149828022046453,
+            "positive_lower_bound": false
+          }
+        }
+      },
+      "cost_bps_checks": {
+        "8": {
+          "cagr": -0.0695580623157167,
+          "sharpe": -1.8082113151882526,
+          "max_drawdown": -0.11575426702062008,
+          "volatility": 0.039435335313626224,
+          "total_return": -0.11575426702062008,
+          "observations": 430
+        },
+        "16": {
+          "cagr": -0.08259787702179389,
+          "sharpe": -2.1062139154010238,
+          "max_drawdown": -0.13679520638361842,
+          "volatility": 0.04053364911662196,
+          "total_return": -0.13679520638361842,
+          "observations": 430
+        },
+        "32": {
+          "cagr": -0.10816217802526817,
+          "sharpe": -2.616641575114722,
+          "max_drawdown": -0.17743474369605494,
+          "volatility": 0.04337727010416962,
+          "total_return": -0.17743474369605494,
+          "observations": 430
+        }
+      },
+      "extra_bar_delay": {
+        "cagr": -0.03313061471664547,
+        "sharpe": -0.8412214779600583,
+        "max_drawdown": -0.08456357826641814,
+        "volatility": 0.039140153572232016,
+        "total_return": -0.055868750177851645,
+        "observations": 430
+      },
+      "next_open_diagnostic": {
+        "metrics": {
+          "cagr": -0.04594878944705216,
+          "sharpe": -1.0805963616149827,
+          "max_drawdown": -0.09611128598059981,
+          "volatility": 0.04268267319845616,
+          "total_return": -0.07695424588942079,
+          "observations": 429
+        },
+        "first_open": "2025-02-06T05:00:00+00:00",
+        "last_open": "2026-10-22T04:00:00+00:00",
+        "note": "Next-open to following-open proxy, not broker fills; one fewer interval"
+      },
+      "demonstrated_incremental_edge": false
+    },
+    {
+      "name": "overnight_pressure \u00b7 3/20",
+      "date": "2026-10-22",
+      "asof": "2026-10-22T04:00:00+00:00",
+      "evaluation_version": "evidence-v2-robust-training",
+      "data_fingerprint": "1b1bfbd88b2df645cbb56ead51a99e1e19aa414b402c60072dfc4c92e7ed2ff4",
+      "holdout_start": "2025-02-06T05:00:00+00:00",
+      "diagnostics": {
+        "version": "evidence-v2-robust-training",
+        "reporting_only": true,
+        "baseline": {
+          "cagr": 0.2159649170460689,
+          "sharpe": 0.895495507327491,
+          "max_drawdown": -0.2639603121785956,
+          "volatility": 0.25493547096517827,
+          "total_return": 0.3960628085189599,
+          "observations": 430
+        },
+        "baseline_name": "buy_and_hold_8bps_entry",
+        "cost_bps": {
+          "8": {
+            "cagr": 0.052086855218768546,
+            "sharpe": 0.37508316772897976,
+            "max_drawdown": -0.18981868287020776,
+            "volatility": 0.17834243887737866,
+            "total_return": 0.09050514989782821,
+            "observations": 430
+          },
+          "16": {
+            "cagr": 0.03637742254716003,
+            "sharpe": 0.29055892313522996,
+            "max_drawdown": -0.20019583837368926,
+            "volatility": 0.17858841042308718,
+            "total_return": 0.06286726194090053,
+            "observations": 430
+          },
+          "32": {
+            "cagr": 0.005622297856828329,
+            "sharpe": 0.1220806051515416,
+            "max_drawdown": -0.22244849388567045,
+            "volatility": 0.17926577931400003,
+            "total_return": 0.009612642587072617,
+            "observations": 430
+          }
+        },
+        "one_bar_delay": {
+          "cagr": 0.11271489750077412,
+          "sharpe": 0.665407730003301,
+          "max_drawdown": -0.14403748025050955,
+          "volatility": 0.18709593749983222,
+          "total_return": 0.19990575249928777,
+          "observations": 430
+        },
+        "holdout_folds": [
+          {
+            "cagr": 0.08121168028760972,
+            "sharpe": 0.734799307996431,
+            "max_drawdown": -0.06456662664045965,
+            "volatility": 0.11517578288170602,
+            "total_return": 0.045628854546129194,
+            "observations": 144
+          },
+          {
+            "cagr": 0.19850492641627437,
+            "sharpe": 0.8141220790629038,
+            "max_drawdown": -0.16151872303586656,
+            "volatility": 0.26696632892658556,
+            "total_return": 0.10821743709278153,
+            "observations": 143
+          },
+          {
+            "cagr": -0.10149334033412727,
+            "sharpe": -0.9559622830148273,
+            "max_drawdown": -0.12132202137797088,
+            "volatility": 0.10609055419095548,
+            "total_return": -0.05892295010694182,
+            "observations": 143
+          }
+        ],
+        "position_changes": 32,
+        "exposure": 0.3697674418604651,
+        "annualization_bars": 252
+      },
+      "strategy_key": "GLD:overnight_pressure:3:20",
+      "symbol": "GLD",
+      "family": "overnight_pressure",
+      "fast": 3,
+      "slow": 20,
+      "period": "daily",
+      "bars": 955,
+      "source": "Alpaca IEX completed bars",
+      "origin": "code strategy registry",
+      "status": "RESEARCH_ONLY",
+      "selection_score_train": -1.779618571187431,
+      "selection_informative": true,
+      "selection_status": "FRAGILE_TRAINING_SELECTION",
+      "training_robustness": {
+        "method": "train_only_cost_timing_v2",
+        "scenarios": {
+          "base_8bps": {
+            "folds": [
+              {
+                "cagr": 0.038740082113050134,
+                "sharpe": 0.40716851583584746,
+                "max_drawdown": -0.05832323896039726,
+                "volatility": 0.10744476070783347,
+                "total_return": 0.013972846357611868,
+                "observations": 92
+              },
+              {
+                "cagr": -0.09794767630156953,
+                "sharpe": -1.098978399320097,
+                "max_drawdown": -0.04755485708189855,
+                "volatility": 0.09010020614846573,
+                "total_return": -0.03693405004895067,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": -1.098978399320097,
+            "positive_folds": 1
+          },
+          "cost_32bps": {
+            "folds": [
+              {
+                "cagr": 0.011765785443237808,
+                "sharpe": 0.16217049465998748,
+                "max_drawdown": -0.0628482733381368,
+                "volatility": 0.10761804491269993,
+                "total_return": 0.004279503345885782,
+                "observations": 92
+              },
+              {
+                "cagr": -0.15556742542253543,
+                "sharpe": -1.779618571187431,
+                "max_drawdown": -0.06507098322799187,
+                "volatility": 0.09258012555819853,
+                "total_return": -0.05986463706938372,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": -1.779618571187431,
+            "positive_folds": 1
+          },
+          "delay_one_bar": {
+            "folds": [
+              {
+                "cagr": 0.035838394640406834,
+                "sharpe": 0.37704555873859324,
+                "max_drawdown": -0.04446894635958132,
+                "volatility": 0.10906795328463433,
+                "total_return": 0.01293784025293454,
+                "observations": 92
+              },
+              {
+                "cagr": 0.0007384691803937748,
+                "sharpe": 0.04582745787333813,
+                "max_drawdown": -0.046121342581519786,
+                "volatility": 0.07178535229361518,
+                "total_return": 0.0002695366813809663,
+                "observations": 92
+              }
+            ],
+            "worst_fold_sharpe": 0.04582745787333813,
+            "positive_folds": 2
+          }
+        },
+        "worst_fold_sharpe": -1.779618571187431,
+        "score": -1.779618571187431,
+        "passed": false,
+        "uses_holdout": false
+      },
+      "holdout_active_bars": 159,
+      "holdout_entries": 16,
+      "min_holdout_entries": 5,
+      "activity_status": "ACTIVE",
+      "optimization": {
+        "score": -1.779618571187431,
+        "selection_informative": true,
+        "selection_robust": false,
+        "selection_status": "FRAGILE_TRAINING_SELECTION",
+        "train": {
+          "cagr": -0.0019530651433874446,
+          "sharpe": 0.020569977617991793,
+          "max_drawdown": -0.08759901727871666,
+          "volatility": 0.08646086387911744,
+          "total_return": -0.004056855098607315,
+          "observations": 524
+        },
+        "training_prices": 525,
+        "validation_return_boundaries": [
+          340,
+          432,
+          524
+        ],
+        "trials": [
+          {
+            "name": "overnight_pressure \u00b7 3/20",
+            "family": "overnight_pressure",
+            "fast": 3,
+            "slow": 20,
+            "score": -1.779618571187431,
+            "legacy_score": -0.5959049417421247,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.038740082113050134,
+                      "sharpe": 0.40716851583584746,
+                      "max_drawdown": -0.05832323896039726,
+                      "volatility": 0.10744476070783347,
+                      "total_return": 0.013972846357611868,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.09794767630156953,
+                      "sharpe": -1.098978399320097,
+                      "max_drawdown": -0.04755485708189855,
+                      "volatility": 0.09010020614846573,
+                      "total_return": -0.03693405004895067,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.098978399320097,
+                  "positive_folds": 1
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.011765785443237808,
+                      "sharpe": 0.16217049465998748,
+                      "max_drawdown": -0.0628482733381368,
+                      "volatility": 0.10761804491269993,
+                      "total_return": 0.004279503345885782,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": -0.15556742542253543,
+                      "sharpe": -1.779618571187431,
+                      "max_drawdown": -0.06507098322799187,
+                      "volatility": 0.09258012555819853,
+                      "total_return": -0.05986463706938372,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.779618571187431,
+                  "positive_folds": 1
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": 0.035838394640406834,
+                      "sharpe": 0.37704555873859324,
+                      "max_drawdown": -0.04446894635958132,
+                      "volatility": 0.10906795328463433,
+                      "total_return": 0.01293784025293454,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0007384691803937748,
+                      "sharpe": 0.04582745787333813,
+                      "max_drawdown": -0.046121342581519786,
+                      "volatility": 0.07178535229361518,
+                      "total_return": 0.0002695366813809663,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": 0.04582745787333813,
+                  "positive_folds": 2
+                }
+              },
+              "worst_fold_sharpe": -1.779618571187431,
+              "score": -1.779618571187431,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": -0.0019530651433874446,
+              "sharpe": 0.020569977617991793,
+              "max_drawdown": -0.08759901727871666,
+              "volatility": 0.08646086387911744,
+              "total_return": -0.004056855098607315,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.038740082113050134,
+                "sharpe": 0.40716851583584746,
+                "max_drawdown": -0.05832323896039726,
+                "volatility": 0.10744476070783347,
+                "total_return": 0.013972846357611868,
+                "observations": 92
+              },
+              {
+                "cagr": -0.09794767630156953,
+                "sharpe": -1.098978399320097,
+                "max_drawdown": -0.04755485708189855,
+                "volatility": 0.09010020614846573,
+                "total_return": -0.03693405004895067,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 180,
+            "active_validation_bars": 64,
+            "active_validation_by_fold": [
+              36,
+              28
+            ],
+            "training_entries": 20,
+            "validation_entries": 7,
+            "validation_entries_by_fold": [
+              2,
+              5
+            ],
+            "informative": true,
+            "out_of_sample": {
+              "cagr": 0.052086855218768546,
+              "sharpe": 0.37508316772897976,
+              "max_drawdown": -0.18981868287020776,
+              "volatility": 0.17834243887737866,
+              "total_return": 0.09050514989782821,
+              "observations": 430
+            },
+            "holdout_entries": 16,
+            "holdout_active_bars": 159,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": 0.2159649170460689,
+                "sharpe": 0.895495507327491,
+                "max_drawdown": -0.2639603121785956,
+                "volatility": 0.25493547096517827,
+                "total_return": 0.3960628085189599,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": 0.052086855218768546,
+                  "sharpe": 0.37508316772897976,
+                  "max_drawdown": -0.18981868287020776,
+                  "volatility": 0.17834243887737866,
+                  "total_return": 0.09050514989782821,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": 0.03637742254716003,
+                  "sharpe": 0.29055892313522996,
+                  "max_drawdown": -0.20019583837368926,
+                  "volatility": 0.17858841042308718,
+                  "total_return": 0.06286726194090053,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": 0.005622297856828329,
+                  "sharpe": 0.1220806051515416,
+                  "max_drawdown": -0.22244849388567045,
+                  "volatility": 0.17926577931400003,
+                  "total_return": 0.009612642587072617,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": 0.11271489750077412,
+                "sharpe": 0.665407730003301,
+                "max_drawdown": -0.14403748025050955,
+                "volatility": 0.18709593749983222,
+                "total_return": 0.19990575249928777,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.08121168028760972,
+                  "sharpe": 0.734799307996431,
+                  "max_drawdown": -0.06456662664045965,
+                  "volatility": 0.11517578288170602,
+                  "total_return": 0.045628854546129194,
+                  "observations": 144
+                },
+                {
+                  "cagr": 0.19850492641627437,
+                  "sharpe": 0.8141220790629038,
+                  "max_drawdown": -0.16151872303586656,
+                  "volatility": 0.26696632892658556,
+                  "total_return": 0.10821743709278153,
+                  "observations": 143
+                },
+                {
+                  "cagr": -0.10149334033412727,
+                  "sharpe": -0.9559622830148273,
+                  "max_drawdown": -0.12132202137797088,
+                  "volatility": 0.10609055419095548,
+                  "total_return": -0.05892295010694182,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 32,
+              "exposure": 0.3697674418604651,
+              "annualization_bars": 252
+            }
+          },
+          {
+            "name": "overnight_pressure \u00b7 5/20",
+            "family": "overnight_pressure",
+            "fast": 5,
+            "slow": 20,
+            "score": -1.641759389332501,
+            "legacy_score": -0.972514066411375,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": -0.08463229520643512,
+                      "sharpe": -0.9450281328227501,
+                      "max_drawdown": -0.043278261770561266,
+                      "volatility": 0.08933909147951294,
+                      "total_return": -0.03176820296274929,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -0.9450281328227501,
+                  "positive_folds": 0
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": -0.14306569153304072,
+                      "sharpe": -1.641759389332501,
+                      "max_drawdown": -0.06131753949105645,
+                      "volatility": 0.09146717004907877,
+                      "total_return": -0.054806933719946715,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.641759389332501,
+                  "positive_folds": 0
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": -0.10792226916854875,
+                      "sharpe": -1.3117005829886397,
+                      "max_drawdown": -0.0582758300905164,
+                      "volatility": 0.08433055633620741,
+                      "total_return": -0.04083560609644732,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": -1.3117005829886397,
+                  "positive_folds": 0
+                }
+              },
+              "worst_fold_sharpe": -1.641759389332501,
+              "score": -1.641759389332501,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": -0.04234861512645727,
+              "sharpe": -0.8448006511328421,
+              "max_drawdown": -0.11874159177412136,
+              "volatility": 0.04974559206900428,
+              "total_return": -0.08604795454017045,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": -0.08463229520643512,
+                "sharpe": -0.9450281328227501,
+                "max_drawdown": -0.043278261770561266,
+                "volatility": 0.08933909147951294,
+                "total_return": -0.03176820296274929,
+                "observations": 92
+              },
+              {
+                "cagr": 0.0,
+                "sharpe": 0.0,
+                "max_drawdown": 0.0,
+                "volatility": 0.0,
+                "total_return": 0.0,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 60,
+            "active_validation_bars": 18,
+            "active_validation_by_fold": [
+              18,
+              0
+            ],
+            "training_entries": 16,
+            "validation_entries": 5,
+            "validation_entries_by_fold": [
+              5,
+              0
+            ],
+            "informative": false,
+            "out_of_sample": {
+              "cagr": 0.09799580646264183,
+              "sharpe": 1.0793316485435118,
+              "max_drawdown": -0.08516531577268494,
+              "volatility": 0.0904355026966989,
+              "total_return": 0.17294849009003155,
+              "observations": 430
+            },
+            "holdout_entries": 13,
+            "holdout_active_bars": 56,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": 0.2159649170460689,
+                "sharpe": 0.895495507327491,
+                "max_drawdown": -0.2639603121785956,
+                "volatility": 0.25493547096517827,
+                "total_return": 0.3960628085189599,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": 0.09799580646264183,
+                  "sharpe": 1.0793316485435118,
+                  "max_drawdown": -0.08516531577268494,
+                  "volatility": 0.0904355026966989,
+                  "total_return": 0.17294849009003155,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": 0.08470997310697226,
+                  "sharpe": 0.946014886225646,
+                  "max_drawdown": -0.08810525832404714,
+                  "volatility": 0.09029470256164036,
+                  "total_return": 0.14883429055748887,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": 0.05858770654661649,
+                  "sharpe": 0.6758409078943111,
+                  "max_drawdown": -0.0939638804230476,
+                  "volatility": 0.09031799817665587,
+                  "total_return": 0.10202801343484436,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": 0.03555641268789378,
+                "sharpe": 0.4232393585426426,
+                "max_drawdown": -0.07524407660257793,
+                "volatility": 0.09281743495960258,
+                "total_return": 0.061430926621199644,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.030898070179088633,
+                  "sharpe": 0.4771802124980245,
+                  "max_drawdown": -0.04030827418013294,
+                  "volatility": 0.06864204546974878,
+                  "total_return": 0.01754082760310771,
+                  "observations": 144
+                },
+                {
+                  "cagr": 0.255334919476065,
+                  "sharpe": 1.7565801758528479,
+                  "max_drawdown": -0.08516531577268482,
+                  "volatility": 0.13470317184308206,
+                  "total_return": 0.13773772723493138,
+                  "observations": 143
+                },
+                {
+                  "cagr": 0.023335902613841775,
+                  "sharpe": 0.5794629367367445,
+                  "max_drawdown": -0.02245205061172073,
+                  "volatility": 0.04126525681126546,
+                  "total_return": 0.01317610160294258,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 26,
+              "exposure": 0.13023255813953488,
+              "annualization_bars": 252
+            }
+          },
+          {
+            "name": "overnight_pressure \u00b7 7/20",
+            "family": "overnight_pressure",
+            "fast": 7,
+            "slow": 20,
+            "score": 0.0,
+            "legacy_score": -0.5,
+            "training_robustness": {
+              "method": "train_only_cost_timing_v2",
+              "scenarios": {
+                "base_8bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": 0.0,
+                  "positive_folds": 0
+                },
+                "cost_32bps": {
+                  "folds": [
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": 0.0,
+                  "positive_folds": 0
+                },
+                "delay_one_bar": {
+                  "folds": [
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    },
+                    {
+                      "cagr": 0.0,
+                      "sharpe": 0.0,
+                      "max_drawdown": 0.0,
+                      "volatility": 0.0,
+                      "total_return": 0.0,
+                      "observations": 92
+                    }
+                  ],
+                  "worst_fold_sharpe": 0.0,
+                  "positive_folds": 0
+                }
+              },
+              "worst_fold_sharpe": 0.0,
+              "score": 0.0,
+              "passed": false,
+              "uses_holdout": false
+            },
+            "train": {
+              "cagr": -0.02767048079245482,
+              "sharpe": -1.4811901873082003,
+              "max_drawdown": -0.0695105867558996,
+              "volatility": 0.018823590890671284,
+              "total_return": -0.05667844817029477,
+              "observations": 524
+            },
+            "validation_folds": [
+              {
+                "cagr": 0.0,
+                "sharpe": 0.0,
+                "max_drawdown": 0.0,
+                "volatility": 0.0,
+                "total_return": 0.0,
+                "observations": 92
+              },
+              {
+                "cagr": 0.0,
+                "sharpe": 0.0,
+                "max_drawdown": 0.0,
+                "volatility": 0.0,
+                "total_return": 0.0,
+                "observations": 92
+              }
+            ],
+            "active_training_bars": 13,
+            "active_validation_bars": 0,
+            "active_validation_by_fold": [
+              0,
+              0
+            ],
+            "training_entries": 4,
+            "validation_entries": 0,
+            "validation_entries_by_fold": [
+              0,
+              0
+            ],
+            "informative": false,
+            "out_of_sample": {
+              "cagr": 0.01604353951652615,
+              "sharpe": 1.294181351581306,
+              "max_drawdown": -0.0026767843726519525,
+              "volatility": 0.012357225059440605,
+              "total_return": 0.027530754995475526,
+              "observations": 430
+            },
+            "holdout_entries": 5,
+            "holdout_active_bars": 8,
+            "holdout_reporting_only": true,
+            "diagnostics": {
+              "version": "evidence-v2-robust-training",
+              "reporting_only": true,
+              "baseline": {
+                "cagr": 0.2159649170460689,
+                "sharpe": 0.895495507327491,
+                "max_drawdown": -0.2639603121785956,
+                "volatility": 0.25493547096517827,
+                "total_return": 0.3960628085189599,
+                "observations": 430
+              },
+              "baseline_name": "buy_and_hold_8bps_entry",
+              "cost_bps": {
+                "8": {
+                  "cagr": 0.01604353951652615,
+                  "sharpe": 1.294181351581306,
+                  "max_drawdown": -0.0026767843726519525,
+                  "volatility": 0.012357225059440605,
+                  "total_return": 0.027530754995475526,
+                  "observations": 430
+                },
+                "16": {
+                  "cagr": 0.011296801364393705,
+                  "sharpe": 0.9494134888399388,
+                  "max_drawdown": -0.004148211712635352,
+                  "volatility": 0.011906422511449832,
+                  "total_return": 0.019353110751277436,
+                  "observations": 430
+                },
+                "32": {
+                  "cagr": 0.0018584875773794973,
+                  "sharpe": 0.16178792800521655,
+                  "max_drawdown": -0.009009588074594066,
+                  "volatility": 0.011912965163193847,
+                  "total_return": 0.003173309925633694,
+                  "observations": 430
+                }
+              },
+              "one_bar_delay": {
+                "cagr": 0.029744416155519815,
+                "sharpe": 1.2841650287710962,
+                "max_drawdown": -0.004190425515874674,
+                "volatility": 0.023029522303683603,
+                "total_return": 0.05128599646323706,
+                "observations": 430
+              },
+              "holdout_folds": [
+                {
+                  "cagr": 0.0,
+                  "sharpe": 0.0,
+                  "max_drawdown": 0.0,
+                  "volatility": 0.0,
+                  "total_return": 0.0,
+                  "observations": 144
+                },
+                {
+                  "cagr": 0.049023685614473234,
+                  "sharpe": 2.2540628819186783,
+                  "max_drawdown": -0.0026767843726519525,
+                  "volatility": 0.021334500767227125,
+                  "total_return": 0.027530754995475526,
+                  "observations": 143
+                },
+                {
+                  "cagr": 0.0,
+                  "sharpe": 0.0,
+                  "max_drawdown": 0.0,
+                  "volatility": 0.0,
+                  "total_return": 0.0,
+                  "observations": 143
+                }
+              ],
+              "position_changes": 10,
+              "exposure": 0.018604651162790697,
+              "annualization_bars": 252
+            }
+          }
+        ],
+        "method": "train_only_cost_timing_v2"
+      },
+      "train": {
+        "cagr": -0.0019530651433874446,
+        "sharpe": 0.020569977617991793,
+        "max_drawdown": -0.08759901727871666,
+        "volatility": 0.08646086387911744,
+        "total_return": -0.004056855098607315,
+        "observations": 524
+      },
+      "out_of_sample": {
+        "cagr": 0.052086855218768546,
+        "sharpe": 0.37508316772897976,
+        "max_drawdown": -0.18981868287020776,
+        "volatility": 0.17834243887737866,
+        "total_return": 0.09050514989782821,
+        "observations": 430
+      },
+      "folds": [
+        {
+          "cagr": 0.08121168028760972,
+          "sharpe": 0.734799307996431,
+          "max_drawdown": -0.06456662664045965,
+          "volatility": 0.11517578288170602,
+          "total_return": 0.045628854546129194,
+          "observations": 144
+        },
+        {
+          "cagr": 0.19850492641627437,
+          "sharpe": 0.8141220790629038,
+          "max_drawdown": -0.16151872303586656,
+          "volatility": 0.26696632892658556,
+          "total_return": 0.10821743709278153,
+          "observations": 143
+        },
+        {
+          "cagr": -0.10149334033412727,
+          "sharpe": -0.9559622830148273,
+          "max_drawdown": -0.12132202137797088,
+          "volatility": 0.10609055419095548,
+          "total_return": -0.05892295010694182,
+          "observations": 143
+        }
+      ],
+      "baseline_oos": {
+        "cagr": 0.21596702931402922,
+        "sharpe": 0.8955211282726099,
+        "max_drawdown": -0.26411822987596034,
+        "volatility": 0.2549281772369744,
+        "total_return": 0.39606694662014097,
+        "observations": 430
+      },
+      "robustness": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": 0.04146450391768946,
+        "cagr_p05": -0.15475978812660246,
+        "sharpe_mean": 0.3064163913811777,
+        "sharpe_p05": -0.7930933264598564,
+        "drawdown_p05": -0.3508803491786483
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": false,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "robust_training": false,
+        "min_holdout_trades": true
+      },
+      "passed_research_gates": false,
+      "signal": 0.0,
+      "notes": "Selection on training data only. Three chronological holdout folds. Sparse-trade tests skip bootstrap and cannot qualify. Simulations are not independent backtests.",
+      "first_bar": "2023-01-03T05:00:00+00:00",
+      "last_training_bar": "2025-02-05T05:00:00+00:00",
+      "controls": {
+        "positive_gap_negative_day_count": {
+          "metrics": {
+            "cagr": 0.11468285651688115,
+            "sharpe": 0.561141957408198,
+            "max_drawdown": -0.28282312807166143,
+            "volatility": 0.24917608856630813,
+            "total_return": 0.20352916967258605,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -0.00028940440937610105,
+            "mean_daily_excess_p05": -0.0012307042043442269,
+            "mean_daily_excess_p95": 0.0005478355670706971,
+            "positive_lower_bound": false
+          }
+        },
+        "negative_close_return_count": {
+          "metrics": {
+            "cagr": 0.21653688519534064,
+            "sharpe": 0.8973602235596975,
+            "max_drawdown": -0.26396031217859517,
+            "volatility": 0.2549281772369744,
+            "total_return": 0.39718352513628297,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -0.0006423379333428506,
+            "mean_daily_excess_p05": -0.0016384005762297192,
+            "mean_daily_excess_p95": 0.0002643499262366952,
+            "positive_lower_bound": false
+          }
+        },
+        "buy_and_hold": {
+          "metrics": {
+            "cagr": 0.21653688519534064,
+            "sharpe": 0.8973602235596975,
+            "max_drawdown": -0.26396031217859517,
+            "volatility": 0.2549281772369744,
+            "total_return": 0.39718352513628297,
+            "observations": 430
+          },
+          "paired_excess": {
+            "simulations": 10000,
+            "block_size": 10,
+            "seed": 20261023,
+            "mean_daily_excess": -0.0006423379333428506,
+            "mean_daily_excess_p05": -0.0016384005762297192,
+            "mean_daily_excess_p95": 0.0002643499262366952,
+            "positive_lower_bound": false
+          }
+        }
+      },
+      "cost_bps_checks": {
+        "8": {
+          "cagr": 0.052086855218768546,
+          "sharpe": 0.37508316772897976,
+          "max_drawdown": -0.18981868287020776,
+          "volatility": 0.17834243887737866,
+          "total_return": 0.09050514989782821,
+          "observations": 430
+        },
+        "16": {
+          "cagr": 0.03637742254716003,
+          "sharpe": 0.29055892313522996,
+          "max_drawdown": -0.20019583837368926,
+          "volatility": 0.17858841042308718,
+          "total_return": 0.06286726194090053,
+          "observations": 430
+        },
+        "32": {
+          "cagr": 0.005622297856828329,
+          "sharpe": 0.1220806051515416,
+          "max_drawdown": -0.22244849388567045,
+          "volatility": 0.17926577931400003,
+          "total_return": 0.009612642587072617,
+          "observations": 430
+        }
+      },
+      "extra_bar_delay": {
+        "cagr": 0.11271489750077412,
+        "sharpe": 0.665407730003301,
+        "max_drawdown": -0.14403748025050955,
+        "volatility": 0.18709593749983222,
+        "total_return": 0.19990575249928777,
+        "observations": 430
+      },
+      "next_open_diagnostic": {
+        "metrics": {
+          "cagr": 0.07616384457627134,
+          "sharpe": 0.5024409955480437,
+          "max_drawdown": -0.1614912002557477,
+          "volatility": 0.17779224322160753,
+          "total_return": 0.13310244351103906,
+          "observations": 429
+        },
+        "first_open": "2025-02-06T05:00:00+00:00",
+        "last_open": "2026-10-22T04:00:00+00:00",
+        "note": "Next-open to following-open proxy, not broker fills; one fewer interval"
+      },
+      "demonstrated_incremental_edge": false
+    }
+  ],
+  "forward_sessions_created": 0,
+  "orders_submitted": 0,
+  "corporate_action_adjustment": "Not specified by connector; unverified",
+  "parameters_frozen_before_evaluation": true,
+  "normalized_bars_sha256": "44eb5f6254b8a1f8d0f5ad5a94d2e847d00fdb24a34b91fe9b6934a1375db38e",
+  "absolute_stress_simulations": 50000,
+  "paired_control_simulations": 150000,
+  "qualified_assets": 0,
+  "input_file_sha256": "14f3499194a5df5c20e944a584e7ef2036eca21b8d6e48ef53cdabe64b09b894"
+}

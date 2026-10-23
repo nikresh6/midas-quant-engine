@@ -3,7 +3,7 @@ from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import numpy as np
 from .alpaca import Alpaca
-from .core import TRAIN_SHARE, backtest, metrics, training_result, bootstrap_stress, signal
+from .core import TRAIN_SHARE, backtest, metrics, training_result, bootstrap_stress, signal, daily_open_prices
 from .research import daily_idea, latest_dated_idea, diversified_idea, all_candidates
 from .learning import (walk_forward_optimize, entry_indices, MIN_HOLDOUT_ENTRIES,
                        MIN_HOLDOUT_ACTIVE_BARS)
@@ -20,23 +20,29 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
     prices = np.asarray([float(b["c"]) for b in bars])
     if len(prices) < 400 or not np.isfinite(prices).all() or (prices <= 0).any():
         raise ValueError(symbol + ": insufficient valid completed bars")
-    optimization = walk_forward_optimize(idea["candidates"], prices)
+    needs_opens = any(s.family == 'overnight_pressure' for s in idea['candidates'])
+    if needs_opens and timeframe not in ('daily', 'midday'):
+        raise ValueError('Overnight pressure is daily-only')
+    opens = daily_open_prices(bars) if needs_opens else None
+    optimization = walk_forward_optimize(idea["candidates"], prices, **({'opens':opens} if needs_opens else {}))
     chosen, score, train = optimization["selected"], optimization["score"], optimization["train"]
-    returns = backtest(chosen, prices)
+    chosen_inputs = {'opens':opens} if chosen.family == 'overnight_pressure' else {}
+    returns = backtest(chosen, prices, **chosen_inputs)
     lower = int(len(prices) * TRAIN_SHARE) - 1
     folds = [metrics(x) for x in np.array_split(returns[lower:], 3)]
     oos = metrics(returns[lower:])
     # All variants receive their OWN holdout diagnostics only AFTER the
     # training winner is locked. These fields never enter optimization.
     for candidate, trial in zip(idea["candidates"], optimization["trials"]):
-        diagnostic_returns = backtest(candidate, prices)
-        diagnostic_held = signal(candidate, prices)[:-1]
+        inputs = {'opens':opens} if candidate.family == 'overnight_pressure' else {}
+        diagnostic_returns = backtest(candidate, prices, **inputs)
+        diagnostic_held = signal(candidate, prices, **inputs)[:-1]
         trial["out_of_sample"] = metrics(diagnostic_returns[lower:])
         trial["holdout_entries"] = int(np.count_nonzero(entry_indices(diagnostic_held) >= lower))
         trial["holdout_active_bars"] = int(np.count_nonzero(diagnostic_held[lower:]))
         trial["holdout_reporting_only"] = True
         trial["diagnostics"] = comparisons(prices, diagnostic_held, lower)
-    held = signal(chosen, prices)[:-1]
+    held = signal(chosen, prices, **chosen_inputs)[:-1]
     holdout_active_bars = int(np.count_nonzero(held[lower:]))
     holdout_entries = int(np.count_nonzero(entry_indices(held) >= lower))
     sufficient_oos = (holdout_entries >= MIN_HOLDOUT_ENTRIES and
@@ -60,7 +66,7 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
                         (chosen.family, chosen.fast, chosen.slow))
     return {"name": chosen.name, "date": bars[-1]["t"][:10], "asof": bars[-1]["t"],
             "evaluation_version": EVIDENCE_VERSION,
-            "data_fingerprint": data_fingerprint(bars),
+            "data_fingerprint": data_fingerprint(bars, include_opens=needs_opens),
             "holdout_start": bars[lower + 1]["t"],
             "diagnostics": chosen_trial["diagnostics"],
             "strategy_key": f"{symbol}:{chosen.family}:{chosen.fast}:{chosen.slow}",
@@ -80,7 +86,7 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
             "train": train, "out_of_sample": oos, "folds": folds,
             "baseline_oos": baseline, "robustness": stress, "gates": gates,
             "passed_research_gates": all(gates.values()),
-            "signal": float(signal(chosen, prices)[-1]),
+            "signal": float(signal(chosen, prices, **chosen_inputs)[-1]),
             "notes": "Selection on training data only. Three chronological holdout folds. Sparse-trade tests skip bootstrap and cannot qualify. Simulations are not independent backtests."}
 
 def run_research(period, now=None, record_forward=True):
@@ -90,6 +96,8 @@ def run_research(period, now=None, record_forward=True):
         raise ValueError("Invalid research period")
     research_date = now.astimezone(CT).date()
     idea = latest_dated_idea(research_date) if period == "midday" else diversified_idea(research_date)
+    if period == 'hourly':
+        idea = {**idea, 'candidates':[s for s in idea['candidates'] if s.family != 'overnight_pressure']}
     if period == "daily":
         # A complete, predeclared registry audit provides stats for every
         # variant. The historical holdout remains reporting-only.
