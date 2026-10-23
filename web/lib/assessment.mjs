@@ -37,7 +37,7 @@ export function assess(row, period = "daily") {
       ? informative && (training ? training.passed === true : true)
       : null,
     training
-      ? "Enough training entries and positive returns in both validation periods at base cost, four times cost and one extra bar of delay. Uses only the first 55%."
+      ? "Enough training entries and all recorded training resilience gates passed. New tests also require at least 60% profitable historical windows in every execution scenario. Uses only the first 55%."
       : "Legacy test: at least 3 training entries, a new entry in each validation fold and 10 active validation bars. Cost and timing selection checks were not recorded.",
   );
   check(
@@ -119,7 +119,7 @@ export function assess(row, period = "daily") {
       : sparse
         ? "More entry events are needed before the backtest is informative."
         : training?.passed === false
-          ? "It loses money in at least one training cost or timing scenario."
+          ? "It fails a training cost, timing or historical window resilience check."
         : failed.some((c) => c.id === "benchmark")
           ? "It has not improved on simply holding this ETF."
           : failed.some((c) => c.id === "cost")

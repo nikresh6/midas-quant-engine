@@ -250,8 +250,8 @@ function Overview({ data, rows, openStrategy }) {
               <b>Select for resilience</b>
               <span>
                 The first 55% of prices test each candidate at base cost,
-                higher cost and delayed execution. Its weakest validation
-                result determines its training rank.
+                higher cost and delayed execution across up to 100 historical
+                checks. Weak periods reduce its training rank.
               </span>
             </li>
             <li>
@@ -735,9 +735,22 @@ function TrainingReview({ training, selected, informative }) {
         {informative === false
           ? "Too few training entries to support a selection. This is a diagnostic reference."
           : training.passed
-            ? "Positive in both training validation periods under every execution scenario."
-            : "At least one training period loses money under a tested execution scenario. This candidate cannot pass the research gates."}
+            ? "Passed the saved training resilience checks."
+            : "Training resilience checks failed. This candidate cannot pass the research gates."}
       </p>
+      {training.historical_checks ? (
+        <section aria-label="Historical training coverage">
+          <h3>Historical checks</h3>
+          <dl className="fact-list">
+            <div><dt>Completed checks</dt><dd>{training.historical_checks.completed_checks} / {training.historical_checks.target_checks}</dd></div>
+            <div><dt>Distinct windows</dt><dd>{training.historical_checks.window_count}</dd></div>
+            <div><dt>Profitable after costs</dt><dd>{training.historical_checks.profitable_checks} / {training.historical_checks.completed_checks}</dd></div>
+            <div><dt>Lower 10% Sharpe</dt><dd>{number(training.historical_checks.sharpe_p10, 2)}</dd></div>
+            <div><dt>Worst window drawdown</dt><dd>{pct(training.historical_checks.worst_drawdown)}</dd></div>
+          </dl>
+          <p className="section-note">Up to 25 overlapping windows of 30, 60, 90 or 126 bars, each checked with four cost and timing assumptions. These are correlated historical checks, not independent forward sessions. Repeating them does not advance the 60-session requirement.</p>
+        </section>
+      ) : <p className="section-note">Historical window coverage is unavailable for this older test.</p>}
       <div className="table-scroll">
         <table className="training-table">
           <thead><tr><th scope="col">Training scenario</th><th scope="col">Period 1</th><th scope="col">Period 2</th></tr></thead>
@@ -748,7 +761,7 @@ function TrainingReview({ training, selected, informative }) {
           ))}</tbody>
         </table>
       </div>
-      <p className="section-note">Training rank {number(training.score, 2)}. Based on the weakest of six risk-adjusted results, with a drawdown penalty. Only the first 55% of prices are used.</p>
+      <p className="section-note">Training rank {number(training.score, 2)}. {training.historical_checks ? "Uses the lower of the original fold score and the historical-check lower 10% score, including drawdown penalties." : "Based on the weakest of six risk-adjusted results, with a drawdown penalty."} Only the first 55% of prices are used.</p>
     </details>
   );
 }

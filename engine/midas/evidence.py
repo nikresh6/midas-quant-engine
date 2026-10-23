@@ -9,7 +9,7 @@ import json
 import numpy as np
 from .core import metrics
 
-EVIDENCE_VERSION = "evidence-v2-robust-training"
+EVIDENCE_VERSION = "evidence-v3-training-windows"
 
 
 def data_fingerprint(bars):
