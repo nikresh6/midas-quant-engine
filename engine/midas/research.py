@@ -20,6 +20,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'Positive drift with statistically detectable return persistence',
         ((2, 126), (4, 126), (8, 126)),
     ),
+    '2026-10-24': (
+        'downside_balance',
+        'Positive 126-close trend with downside squared-return share below 35, 40 or 45 percent',
+        ((35, 126), (40, 126), (45, 126)),
+    ),
 })
 
 def daily_idea(on_date:date):

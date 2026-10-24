@@ -28,6 +28,8 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'downside_balance' and not (1 <= self.fast < 50 and self.slow >= 60):
+            raise ValueError('Downside balance needs a percentage below 50 and at least 60 closes')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -110,6 +112,18 @@ def signal(strategy: Strategy, prices):
         elif strategy.family == 'variance_ratio':
             _, z, drift = variance_ratio_statistic(p[t-strategy.slow+1:t+1], strategy.fast)
             pos[t] = float(drift > 0 and z > PERSISTENCE_Z)
+        elif strategy.family == 'downside_balance':
+            # fast is a percentage threshold, not a moving-average length.
+            # Daily-close proxy for downside semivariance, not a replication
+            # of the cited high-frequency estimator. Known at this close only.
+            window = p[t-strategy.slow+1:t+1]
+            r = np.diff(np.log(window))
+            scale = float(np.max(np.abs(r)))
+            if scale > 1e-12:
+                normalized = r / scale
+                squared = normalized ** 2
+                downside_share = float(squared[r < 0].sum() / squared.sum())
+                pos[t] = float(window[-1] > window[0] and downside_share < strategy.fast / 100.)
         else:
             raise ValueError('Unknown strategy family')
     return pos
