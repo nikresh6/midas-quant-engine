@@ -28,6 +28,8 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'band_memory' and not (1 <= self.fast <= 5 and self.slow >= 60):
+            raise ValueError('Band memory needs a 1-5 percent band and at least 60 closes')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -107,6 +109,17 @@ def signal(strategy: Strategy, prices):
             annual_vol = float(np.std(changes) * np.sqrt(252))
             previous_high = float(np.max(p[t-strategy.fast:t]))
             pos[t] = float(p[t] > previous_high and .06 < annual_vol < .35)
+        elif strategy.family == 'band_memory':
+            # fast encodes percent. Preserve state inside the band, including
+            # equality. Start in cash; never infer a prior unobserved position.
+            band = strategy.fast / 100.
+            previous = pos[t-1] if t else 0.
+            if p[t] > slow_mean * (1 + band):
+                pos[t] = 1.
+            elif p[t] < slow_mean * (1 - band):
+                pos[t] = 0.
+            else:
+                pos[t] = previous
         elif strategy.family == 'variance_ratio':
             _, z, drift = variance_ratio_statistic(p[t-strategy.slow+1:t+1], strategy.fast)
             pos[t] = float(drift > 0 and z > PERSISTENCE_Z)
