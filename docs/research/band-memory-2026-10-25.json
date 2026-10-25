@@ -1,0 +1,271 @@
+{
+  "date": "2026-10-25",
+  "hypothesis": "band_memory",
+  "data_source": "Actual Alpaca SIP connector daily closes, adjustment not exposed or independently verified",
+  "selection": "first 55% only, fixed bands 1/2/3 percent",
+  "evaluation": "chronological final 45%, overlapping training-window checks, no parameter retuning",
+  "results": [
+    {
+      "symbol": "SPY",
+      "bars": 2718,
+      "first": "2016-01-04T05:00:00+00:00",
+      "last": "2026-10-23T04:00:00+00:00",
+      "data_sha256": "c5c52ee1d0a466e4a0f6704eabda9136656699e901ad249e78224890c7cf66ac",
+      "band_percent": 1,
+      "selection_status": "INSUFFICIENT_VALIDATION_TRADES",
+      "holdout_start": "2021-12-08T05:00:00+00:00",
+      "training_prices": 1494,
+      "training_score": -1.0769408359691048,
+      "diagnostic_holdout": {
+        "cagr": 0.0769270501825785,
+        "sharpe": 0.7263237249731349,
+        "max_drawdown": -0.19314509201204244,
+        "volatility": 0.1104558876977055,
+        "total_return": 0.4332877451007855,
+        "observations": 1224
+      },
+      "candidate_turnover_oos": 18.0,
+      "control_turnover_oos": 46.0,
+      "holdout_entries": 9,
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": 0.06620200455335123,
+        "cagr_p05": -0.016670447226356216,
+        "sharpe_mean": 0.6323178632112562,
+        "sharpe_p05": -0.09299840078474184,
+        "drawdown_p05": -0.2804225729735399
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": false,
+        "beats_baseline_sharpe": true,
+        "active_validation": false,
+        "robust_training": false,
+        "min_holdout_trades": true
+      },
+      "diagnostic_gates_passed": false,
+      "paired_excess_vs_unbuffered_mean": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 20261025,
+        "annualized_mean_excess_p05": -0.002541273108840671,
+        "annualized_mean_excess_p95": 0.05001404891076318
+      },
+      "qualification": "BLOCKED_UNVERIFIED_PRICE_ADJUSTMENT",
+      "promotion": false
+    },
+    {
+      "symbol": "QQQ",
+      "bars": 2718,
+      "first": "2016-01-04T05:00:00+00:00",
+      "last": "2026-10-23T04:00:00+00:00",
+      "data_sha256": "5bd8970f30b5c767ab565e7982ef4146e249ea48710c42d62285bb5a30e0ae37",
+      "band_percent": 1,
+      "selection_status": "INSUFFICIENT_VALIDATION_TRADES",
+      "holdout_start": "2021-12-08T05:00:00+00:00",
+      "training_prices": 1494,
+      "training_score": -0.8248949244586619,
+      "diagnostic_holdout": {
+        "cagr": 0.10722937773952834,
+        "sharpe": 0.7388585029435903,
+        "max_drawdown": -0.1623897562527573,
+        "volatility": 0.1539373062997821,
+        "total_return": 0.6400925055166693,
+        "observations": 1224
+      },
+      "candidate_turnover_oos": 19.0,
+      "control_turnover_oos": 37.0,
+      "holdout_entries": 9,
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": 0.102659186551729,
+        "cagr_p05": -0.011584438408202613,
+        "sharpe_mean": 0.7061015287179507,
+        "sharpe_p05": 0.00289217248884565,
+        "drawdown_p05": -0.3577571416161262
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": true,
+        "two_folds_positive": true,
+        "drawdown_limit": false,
+        "beats_baseline_sharpe": true,
+        "active_validation": false,
+        "robust_training": false,
+        "min_holdout_trades": true
+      },
+      "diagnostic_gates_passed": false,
+      "paired_excess_vs_unbuffered_mean": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 20261025,
+        "annualized_mean_excess_p05": -0.016750398716058944,
+        "annualized_mean_excess_p95": 0.02696720019019993
+      },
+      "qualification": "BLOCKED_UNVERIFIED_PRICE_ADJUSTMENT",
+      "promotion": false
+    },
+    {
+      "symbol": "IWM",
+      "bars": 2718,
+      "first": "2016-01-04T05:00:00+00:00",
+      "last": "2026-10-23T04:00:00+00:00",
+      "data_sha256": "a99e4d54160e040b58bb0c23b3bd8746198c8ca3cddd48ec9965203f6544c629",
+      "band_percent": 1,
+      "selection_status": "FRAGILE_TRAINING_SELECTION",
+      "holdout_start": "2021-12-08T05:00:00+00:00",
+      "training_prices": 1494,
+      "training_score": -2.562228316731237,
+      "diagnostic_holdout": {
+        "cagr": 0.015476922920371283,
+        "sharpe": 0.17672933906765043,
+        "max_drawdown": -0.24422201047976233,
+        "volatility": 0.15367206922361282,
+        "total_return": 0.0774507462669467,
+        "observations": 1224
+      },
+      "candidate_turnover_oos": 24.0,
+      "control_turnover_oos": 64.0,
+      "holdout_entries": 12,
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": 0.002835679149320072,
+        "cagr_p05": -0.10426369986054411,
+        "sharpe_mean": 0.07891447626810279,
+        "sharpe_p05": -0.6415655114007512,
+        "drawdown_p05": -0.5068343707719026
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": false,
+        "drawdown_limit": false,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "robust_training": false,
+        "min_holdout_trades": true
+      },
+      "diagnostic_gates_passed": false,
+      "paired_excess_vs_unbuffered_mean": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 20261025,
+        "annualized_mean_excess_p05": -0.003774265307709247,
+        "annualized_mean_excess_p95": 0.05892466628883465
+      },
+      "qualification": "BLOCKED_UNVERIFIED_PRICE_ADJUSTMENT",
+      "promotion": false
+    },
+    {
+      "symbol": "TLT",
+      "bars": 2718,
+      "first": "2016-01-04T05:00:00+00:00",
+      "last": "2026-10-23T04:00:00+00:00",
+      "data_sha256": "61ff54516bf000313d52f3dbf3695fe5e559bb610ca6ead854e7a1fd2f4e4c69",
+      "band_percent": 2,
+      "selection_status": "FRAGILE_TRAINING_SELECTION",
+      "holdout_start": "2021-12-08T05:00:00+00:00",
+      "training_prices": 1494,
+      "training_score": -1.5069173072201658,
+      "diagnostic_holdout": {
+        "cagr": -0.07434026189845855,
+        "sharpe": -1.0189514721656618,
+        "max_drawdown": -0.31312612338516477,
+        "volatility": 0.07316846236320365,
+        "total_return": -0.3128531933679668,
+        "observations": 1224
+      },
+      "candidate_turnover_oos": 15.0,
+      "control_turnover_oos": 53.0,
+      "holdout_entries": 7,
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.08702435258890068,
+        "cagr_p05": -0.13283119127464985,
+        "sharpe_mean": -1.2279241762770932,
+        "sharpe_p05": -1.9175708751775848,
+        "drawdown_p05": -0.5111776158434086
+      },
+      "gates": {
+        "positive_oos": false,
+        "stress_positive": false,
+        "two_folds_positive": false,
+        "drawdown_limit": false,
+        "beats_baseline_sharpe": false,
+        "active_validation": true,
+        "robust_training": false,
+        "min_holdout_trades": true
+      },
+      "diagnostic_gates_passed": false,
+      "paired_excess_vs_unbuffered_mean": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 20261025,
+        "annualized_mean_excess_p05": -0.02456999637360858,
+        "annualized_mean_excess_p95": 0.03315577837456171
+      },
+      "qualification": "BLOCKED_UNVERIFIED_PRICE_ADJUSTMENT",
+      "promotion": false
+    },
+    {
+      "symbol": "GLD",
+      "bars": 2718,
+      "first": "2016-01-04T05:00:00+00:00",
+      "last": "2026-10-23T04:00:00+00:00",
+      "data_sha256": "287cfbcca8e4cb3747f3d1c887b34b7f735a3904c0dc2ea63a484a34ecf09305",
+      "band_percent": 3,
+      "selection_status": "FRAGILE_TRAINING_SELECTION",
+      "holdout_start": "2021-12-08T05:00:00+00:00",
+      "training_prices": 1494,
+      "training_score": -2.990549822178091,
+      "diagnostic_holdout": {
+        "cagr": 0.1718311148612237,
+        "sharpe": 1.0250307213616336,
+        "max_drawdown": -0.230269671077442,
+        "volatility": 0.16870636534586655,
+        "total_return": 1.1601666955241212,
+        "observations": 1224
+      },
+      "candidate_turnover_oos": 7.0,
+      "control_turnover_oos": 32.0,
+      "holdout_entries": 3,
+      "stress": {
+        "simulations": 0,
+        "status": "INSUFFICIENT_HOLDOUT_TRADES",
+        "sharpe_p05": null,
+        "cagr_p05": null,
+        "drawdown_p05": null
+      },
+      "gates": {
+        "positive_oos": true,
+        "stress_positive": false,
+        "two_folds_positive": true,
+        "drawdown_limit": false,
+        "beats_baseline_sharpe": true,
+        "active_validation": true,
+        "robust_training": false,
+        "min_holdout_trades": false
+      },
+      "diagnostic_gates_passed": false,
+      "paired_excess_vs_unbuffered_mean": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 20261025,
+        "annualized_mean_excess_p05": -0.03997000472141635,
+        "annualized_mean_excess_p95": 0.032313661776156306
+      },
+      "qualification": "BLOCKED_UNVERIFIED_PRICE_ADJUSTMENT",
+      "promotion": false
+    }
+  ]
+}
