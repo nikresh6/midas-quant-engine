@@ -28,6 +28,8 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'cusum_shift' and not (3 <= self.fast <= 5 and self.slow >= 60):
+            raise ValueError('CUSUM needs threshold 3-5 and at least 60 preceding closes')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -87,6 +89,8 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    upper = lower = 0.0
+    state = 0.0
     for t in range(strategy.slow - 1, len(p)):
         fast_mean = float(np.mean(p[t - strategy.fast + 1 : t + 1]))
         slow_mean = float(np.mean(p[t - strategy.slow + 1 : t + 1]))
@@ -107,6 +111,25 @@ def signal(strategy: Strategy, prices):
             annual_vol = float(np.std(changes) * np.sqrt(252))
             previous_high = float(np.max(p[t-strategy.fast:t]))
             pos[t] = float(p[t] > previous_high and .06 < annual_vol < .35)
+        elif strategy.family == 'cusum_shift':
+            if t < strategy.slow:
+                continue
+            # Current return is excluded from the volatility estimate.
+            prior = np.diff(np.log(p[t-strategy.slow:t]))
+            sigma = float(np.std(prior, ddof=1))
+            if sigma <= 1e-12:
+                upper = lower = state = 0.0
+            else:
+                z = float(np.clip(np.log(p[t] / p[t-1]) / sigma, -3., 3.))
+                upper = max(0., upper + z - .5)
+                lower = max(0., lower - z - .5)
+                if upper > strategy.fast:
+                    state = 1.0
+                    upper = lower = 0.0
+                elif lower > strategy.fast:
+                    state = 0.0
+                    upper = lower = 0.0
+            pos[t] = state
         elif strategy.family == 'variance_ratio':
             _, z, drift = variance_ratio_statistic(p[t-strategy.slow+1:t+1], strategy.fast)
             pos[t] = float(drift > 0 and z > PERSISTENCE_Z)

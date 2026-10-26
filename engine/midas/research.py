@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-10-26': (
+        'cusum_shift',
+        'Sequential clipped return evidence detects directional shifts with thresholds 3, 4 or 5',
+        ((3, 60), (4, 60), (5, 60)),
+    ),
     '2026-10-16': (
         'variance_ratio',
         'Positive drift with statistically detectable return persistence',
