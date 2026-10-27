@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-10-27': (
+        'serial_reversal',
+        'Buy down days only with lag-one return correlation below -0.10, -0.20 or -0.30',
+        ((10, 126), (20, 126), (30, 126)),
+    ),
     '2026-10-16': (
         'variance_ratio',
         'Positive drift with statistically detectable return persistence',

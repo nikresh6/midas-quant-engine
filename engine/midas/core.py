@@ -28,6 +28,8 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'serial_reversal' and not (1 <= self.fast < 100 and self.slow >= 60):
+            raise ValueError('Serial reversal needs a correlation percentage and at least 60 closes')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -107,6 +109,18 @@ def signal(strategy: Strategy, prices):
             annual_vol = float(np.std(changes) * np.sqrt(252))
             previous_high = float(np.max(p[t-strategy.fast:t]))
             pos[t] = float(p[t] > previous_high and .06 < annual_vol < .35)
+        elif strategy.family == 'serial_reversal':
+            # Pearson correlation of adjacent log returns in a finite window.
+            # fast encodes the minimum magnitude of negative correlation.
+            r = np.diff(np.log(p[t-strategy.slow+1:t+1]))
+            x, y = r[:-1] - r[:-1].mean(), r[1:] - r[1:].mean()
+            scale = max(float(np.max(np.abs(x))), float(np.max(np.abs(y))))
+            if scale > 1e-12:
+                x, y = x / scale, y / scale
+                denominator = float(np.linalg.norm(x) * np.linalg.norm(y))
+                if denominator > 1e-12:
+                    rho = float(np.dot(x, y) / denominator)
+                    pos[t] = float(r[-1] < 0 and rho < -strategy.fast / 100.)
         elif strategy.family == 'variance_ratio':
             _, z, drift = variance_ratio_statistic(p[t-strategy.slow+1:t+1], strategy.fast)
             pos[t] = float(drift > 0 and z > PERSISTENCE_Z)
