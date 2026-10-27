@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import os
 import secrets
+import logging
 from fastapi import FastAPI, Header, HTTPException, BackgroundTasks
 from .pipeline import tick, run_research, CT
 from .research import latest_dated_idea, all_candidates
@@ -10,6 +11,8 @@ from .diagnostics import research_health, dashboard_payload
 from fastapi.middleware.cors import CORSMiddleware
 from .alpaca import Alpaca, AlpacaError
 from .storage import Storage
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title='Midas Engine API', version='0.5.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
 # No wildcard CORS. Vercel proxies these requests server-to-server.
@@ -94,6 +97,11 @@ def cron_tick(background_tasks: BackgroundTasks,
     expected = os.getenv('MIDAS_CRON_TOKEN')
     if not expected or not x_midas_cron_token or not secrets.compare_digest(x_midas_cron_token,expected):
         raise HTTPException(401,'Unauthorized')
+    try:
+        Storage().ping()
+    except Exception as exc:
+        logger.warning("Cron tick rejected: storage unavailable (%s)", type(exc).__name__)
+        raise HTTPException(503, "Research storage unavailable; tick was NOT queued") from exc
     background_tasks.add_task(tick)
     return {"accepted":True, "message":"Research tick queued, not yet completed"}
 
@@ -150,5 +158,10 @@ def _scheduled_daily_research():
 def daily_research(background_tasks: BackgroundTasks,
                    x_midas_token: str | None = Header(default=None)):
     require_token(x_midas_token)
+    try:
+        Storage().ping()
+    except Exception as exc:
+        logger.warning("Daily research rejected: storage unavailable (%s)", type(exc).__name__)
+        raise HTTPException(503, "Research storage unavailable; job was NOT queued") from exc
     background_tasks.add_task(_scheduled_daily_research)
     return {'accepted':True,'research_only':True}
