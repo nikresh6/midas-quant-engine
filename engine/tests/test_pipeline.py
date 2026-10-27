@@ -48,6 +48,10 @@ def test_train_only_strategy_selection_preserves_oos():
     if result['robustness']['simulations']==0:
         assert result['robustness']['status']=='INSUFFICIENT_HOLDOUT_TRADES'
     assert result['bars']==650
+    provenance=result['validation_provenance']
+    assert provenance['independent_program_level_holdout'] is False
+    assert provenance['price_adjustment_independently_verified'] is False
+    assert provenance['independent_forward_sessions_required']==60
     assert result['origin']=='code strategy registry'
     assert len(result['gates'])==8
     assert result['gates']['robust_training'] == result['optimization']['selection_robust']
@@ -90,3 +94,17 @@ def test_all_candidate_pool_is_unique():
     values=all_candidates()
     assert len(values)>=12
     assert len({(x.family,x.fast,x.slow) for x in values})==len(values)
+
+
+def test_enabled_paper_stays_fail_closed_without_independent_sleeve_ledger(monkeypatch):
+    # Setting both historical flags is not proof of independently reconciled fills.
+    monkeypatch.setenv('MIDAS_PAPER_ORDERS_ENABLED','true')
+    monkeypatch.setenv('MIDAS_AUTO_PAPER_ENABLED','true')
+    from midas import paper
+    class UnexpectedBroker:
+        def __init__(self):
+            raise AssertionError('Broker should never submit while sleeve accounting is unverified')
+    monkeypatch.setattr(paper,'Alpaca',UnexpectedBroker)
+    result = paper.paper_cycle(datetime(2026,10,27,17,tzinfo=timezone.utc))
+    assert result['status']=='blocked'
+    assert 'reconciliation' in result['reason']

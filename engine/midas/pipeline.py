@@ -2,6 +2,7 @@
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import numpy as np
+import logging
 from .alpaca import Alpaca
 from .core import TRAIN_SHARE, backtest, metrics, training_result, bootstrap_stress, signal
 from .research import daily_idea, latest_dated_idea, diversified_idea, all_candidates
@@ -13,6 +14,7 @@ from .periods import period_diagnostics
 from .paper import paper_cycle
 from .evidence import comparisons, data_fingerprint, EVIDENCE_VERSION
 
+logger = logging.getLogger(__name__)
 SYMBOLS = ("SPY", "QQQ", "IWM", "TLT", "GLD")
 ET = ZoneInfo("America/New_York")
 CT = ZoneInfo("America/Chicago")
@@ -68,6 +70,14 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
             "period_diagnostics": chosen_trial.get("period_diagnostics"),
             "data_fingerprint": data_fingerprint(bars),
             "holdout_start": bars[lower + 1]["t"],
+            "validation_provenance": {
+                "parameter_selection": "first_55_percent_training_only",
+                "holdout": "chronological_45_percent_reused_across_research_ideas",
+                "independent_program_level_holdout": False,
+                "price_adjustment_requested": "all",
+                "price_adjustment_independently_verified": False,
+                "independent_forward_sessions_required": 60,
+            },
             "diagnostics": chosen_trial["diagnostics"],
             "strategy_key": f"{symbol}:{chosen.family}:{chosen.fast}:{chosen.slow}",
             "symbol": symbol, "family": chosen.family, "fast": chosen.fast,
@@ -170,7 +180,11 @@ def schedule(now):
 def tick(now=None):
     now = now or datetime.now(timezone.utc)
     plan, store = schedule(now), Storage()
-    store.set_state("scheduler_heartbeat", {"started_at": now.isoformat()})
+    try:
+        store.set_state("scheduler_heartbeat", {"started_at": now.isoformat()})
+    except Exception as exc:
+        logger.error("midas_scheduler status=unavailable error_type=%s", type(exc).__name__)
+        raise
     jobs = []
     # Recover missed after-close research without inventing historical signals.
     # Backtests can catch up. Forward observations must start in real time.
@@ -200,8 +214,13 @@ def tick(now=None):
                 result["catchup"] = True
                 result["forward_signals_recorded"] = False
             store.complete_job(key, "completed", result)
+            logger.info("midas_research_job key=%s status=completed scored=%s qualified=%s error_count=%s",
+                        key, result.get("scored", 0), result.get("research_qualified", 0),
+                        len(result.get("errors", [])))
             outcomes.append({"job": key, "status": "completed", "result": result})
         except Exception as exc:
+            logger.error("midas_research_job key=%s status=failed error_type=%s",
+                         key, type(exc).__name__)
             store.complete_job(key, "failed", {"error": str(exc)[:200]})
             outcomes.append({"job": key, "status": "failed", "error": str(exc)[:200]})
     # Zero broker orders unless BOTH explicit environment flags are enabled.

@@ -126,9 +126,30 @@ class Storage:
                 self.init()
                 _schema_ready.add(schema_key)
 
+    def _open_db(self):
+        """Retry transient TiDB connection/handshake failures once, never retry writes.
+
+        Retry happens before a transaction begins, so a failed commit can never
+        be repeated or turn into a duplicate broker intent.
+        """
+        if not self.host:
+            return sqlite3.connect(self.path, timeout=10)
+        for attempt in range(2):
+            try:
+                return self.mysql.connect(**self.config)
+            except self.mysql.err.OperationalError as exc:
+                if attempt == 1 or not exc.args or exc.args[0] not in (2002, 2003, 2006, 2013):
+                    raise
+                time.sleep(1)
+
+    def ping(self):
+        """Read-only readiness check for cron admission, not proof a job completed."""
+        with self.connect() as db:
+            db.cursor().execute('SELECT 1')
+
     @contextmanager
     def connect(self):
-        db = self.mysql.connect(**self.config) if self.host else sqlite3.connect(self.path,timeout=10)
+        db = self._open_db()
         try:
             yield db
             db.commit()

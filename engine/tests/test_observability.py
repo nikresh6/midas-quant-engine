@@ -170,6 +170,7 @@ def test_authenticated_overview_returns_all_registered_variants(tmp_path, monkey
     assert all(r['observations'] == 0 and r['return'] is None for r in result['shadow_leaders'])
     assert result['research_health']['status'] == 'unverified'
     assert result['paper_execution_enabled'] is False
+    assert 'reconciliation' in result['paper_execution_blocker']
     assert client.get('/v1/overview').status_code == 401
 
 
@@ -220,3 +221,106 @@ def test_morning_verification_cannot_consume_after_close_lease(tmp_path, monkeyp
     api._scheduled_daily_research()
     assert calls == [False,True]
     assert {j['key'] for j in store.recent_jobs()} == {'research:daily:20261019:verification','research:daily:20261019:close'}
+
+
+def test_cron_admission_returns_503_when_tidb_is_unreachable(monkeypatch):
+    from fastapi.testclient import TestClient
+    from midas import api
+    class OfflineStore:
+        def ping(self):
+            raise TimeoutError("simulated database handshake timeout")
+    monkeypatch.setattr(api, 'Storage', OfflineStore)
+    monkeypatch.setenv('MIDAS_CRON_TOKEN', 'isolated-test-cron-token')
+    monkeypatch.setenv('MIDAS_API_TOKEN', 'isolated-test-api-token')
+    client = TestClient(api.app, raise_server_exceptions=False)
+    result = client.post('/v1/jobs/tick', headers={'X-Midas-Cron-Token':'isolated-test-cron-token'})
+    assert result.status_code == 503
+    assert 'NOT queued' in result.json()['detail']
+    assert client.post('/v1/jobs/daily-research',
+                       headers={'X-Midas-Token':'isolated-test-api-token'}).status_code == 503
+    assert client.post('/v1/jobs/bootstrap',
+                       headers={'X-Midas-Cron-Token':'isolated-test-cron-token'}).status_code == 503
+    assert client.post('/v1/jobs/tick').status_code == 401
+
+
+def test_cron_ready_response_only_means_queued(monkeypatch):
+    from fastapi.testclient import TestClient
+    from midas import api
+    seen = []
+    class ReadyStore:
+        def ping(self):
+            seen.append("readiness")
+    monkeypatch.setattr(api, 'Storage', ReadyStore)
+    monkeypatch.setattr(api, 'tick', lambda: seen.append("background"))
+    monkeypatch.setenv('MIDAS_CRON_TOKEN', 'isolated-test-cron-token')
+    client = TestClient(api.app)
+    response = client.post('/v1/jobs/tick',
+                           headers={'X-Midas-Cron-Token':'isolated-test-cron-token'})
+    assert response.status_code == 202
+    assert response.json()['accepted'] is True
+    assert seen == ["readiness", "background"]
+
+
+def test_transient_tidb_handshake_retries_without_repeating_transaction(monkeypatch):
+    from midas import storage as storage_module
+    attempts = []
+    class FakeOperationalError(Exception):
+        pass
+    class FakeCursor:
+        def execute(self, statement):
+            assert statement == "SELECT 1"
+    class FakeConnection:
+        def cursor(self):
+            return FakeCursor()
+        def commit(self):
+            attempts.append("commit")
+        def close(self):
+            attempts.append("close")
+    class FakeDriver:
+        err = type('Errors', (), {'OperationalError': FakeOperationalError})
+        def connect(self, **kwargs):
+            attempts.append("connect")
+            if attempts.count("connect") == 1:
+                raise FakeOperationalError(2013, 'transient handshake failure')
+            return FakeConnection()
+    store = object.__new__(Storage)
+    store.host = "example.invalid"
+    store.mysql = FakeDriver()
+    store.config = {}
+    monkeypatch.setattr(storage_module.time, 'sleep', lambda seconds: attempts.append("sleep"))
+    store.ping()
+    assert attempts == ["connect", "sleep", "connect", "commit", "close"]
+
+
+def test_transient_tidb_retry_stops_after_two_attempts(monkeypatch):
+    from midas import storage as storage_module
+    calls = []
+    class FakeOperationalError(Exception):
+        pass
+    class FakeDriver:
+        err = type('Errors', (), {'OperationalError': FakeOperationalError})
+        def connect(self, **kwargs):
+            calls.append("connect")
+            raise FakeOperationalError(2013, 'database unavailable')
+    store = object.__new__(Storage)
+    store.host = "example.invalid"
+    store.mysql = FakeDriver()
+    store.config = {}
+    monkeypatch.setattr(storage_module.time, 'sleep', lambda seconds: None)
+    with pytest.raises(FakeOperationalError):
+        store.ping()
+    assert len(calls) == 2
+
+
+def test_public_health_returns_503_when_research_storage_is_unavailable(monkeypatch):
+    from fastapi.testclient import TestClient
+    from midas import api
+    class OfflineStore:
+        def __init__(self):
+            raise TimeoutError("synthetic storage offline")
+    monkeypatch.setattr(api, 'Storage', OfflineStore)
+    result = TestClient(api.app).get('/health')
+    assert result.status_code == 503
+    assert result.json()['status'] == 'degraded'
+    assert result.json()['storage_status'] == 'unavailable'
+    assert 'account' not in result.json()
