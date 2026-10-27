@@ -4,6 +4,7 @@ import os
 import secrets
 import logging
 from fastapi import FastAPI, Header, HTTPException, BackgroundTasks
+from fastapi.responses import JSONResponse
 from .pipeline import tick, run_research, CT
 from .research import latest_dated_idea, all_candidates
 from .pipeline import SYMBOLS
@@ -34,7 +35,8 @@ def health():
                       last_tick=readiness['last_tick'],
                       last_completed_at=readiness['last_completed_at'])
     except Exception:
-        result.update(storage_status='unavailable', scheduler_status='unknown')
+        result.update(status='degraded', storage_status='unavailable', scheduler_status='unknown')
+        return JSONResponse(status_code=503, content=result)
     return result
 
 @app.get('/v1/overview')
@@ -73,7 +75,8 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['strategies']=storage.strategy_dashboard(SYMBOLS, all_candidates())
         result['shadow_leaders']=[s['forward'] for s in result['strategies'] if s['forward'] is not None]
         result['research_health']=research_health(storage)
-        result['paper_execution_enabled']=(os.getenv('MIDAS_PAPER_ORDERS_ENABLED','false').lower()=='true' and os.getenv('MIDAS_AUTO_PAPER_ENABLED','false').lower()=='true')
+        result['paper_execution_enabled']=False
+        result['paper_execution_blocker']='Independent MiDAS paper fill and cash-flow reconciliation not implemented'
         result['research_ready']=True
     except Exception as err:
         result['research_ready']=False
@@ -125,6 +128,11 @@ def bootstrap_research(background_tasks: BackgroundTasks,
     expected = os.getenv('MIDAS_CRON_TOKEN')
     if not expected or not x_midas_cron_token or not secrets.compare_digest(x_midas_cron_token,expected):
         raise HTTPException(401,'Unauthorized')
+    try:
+        Storage().ping()
+    except Exception as exc:
+        logger.warning("Bootstrap rejected: storage unavailable (%s)", type(exc).__name__)
+        raise HTTPException(503, "Research storage unavailable; bootstrap was NOT queued") from exc
     background_tasks.add_task(_bootstrap_research)
     return {"accepted":True,"message":"First real-data research job queued"}
 
@@ -151,7 +159,10 @@ def _scheduled_daily_research():
         # but must not manufacture a forward signal at an earlier close.
         result = run_research('daily', now, record_forward=after_close)
         store.complete_job(key, 'completed', result)
+        logger.info("midas_daily_research status=completed scored=%s qualified=%s",
+                    result.get('scored', 0), result.get('research_qualified', 0))
     except Exception as exc:
+        logger.error("midas_daily_research status=failed error_type=%s", type(exc).__name__)
         store.complete_job(key, 'failed', {'error':str(exc)[:200]})
 
 @app.post('/v1/jobs/daily-research', status_code=202)
