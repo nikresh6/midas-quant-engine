@@ -178,17 +178,16 @@ def test_eight_and_ten_percent_drawdown_rules():
     assert core.risk_allocation([(s,1)],1000,-.10)=={}
 
 
-@pytest.mark.parametrize('configured,expected',[('9000',1000.),('200',200.)])
-def test_paper_cap_is_hard_limit_without_any_order(monkeypatch,configured,expected):
-    state={}
+@pytest.mark.parametrize('configured',['9000','200'])
+def test_paper_cap_configuration_never_bypasses_reconciliation_block(monkeypatch,configured):
+    # A nominal allocation cap alone is not proof that the broker's fills,
+    # realized P&L and cash transfers belong to MiDAS. No order is allowed.
     class Broker:
-        def clock(self): return {'is_open':True}
-        def account(self): return {'equity':'100000','cash':'100000'}
-        def positions(self): return []
+        def __init__(self):
+            raise AssertionError('No broker access while paper accounting is blocked')
     class Store:
-        def get_state(self,key): return state.get(key)
-        def set_state(self,key,value): state[key]=value
-        def paper_positions(self): return []
+        def __init__(self):
+            raise AssertionError('No ledger can establish independent fill provenance yet')
     monkeypatch.setattr(paper,'Alpaca',Broker)
     monkeypatch.setattr(paper,'Storage',Store)
     monkeypatch.setenv('MIDAS_PAPER_ORDERS_ENABLED','true')
@@ -196,8 +195,8 @@ def test_paper_cap_is_hard_limit_without_any_order(monkeypatch,configured,expect
     monkeypatch.setenv('MIDAS_PAPER_CAPITAL_USD',configured)
     monkeypatch.delenv('MIDAS_PAPER_KILL_SWITCH',raising=False)
     result=paper.paper_cycle(datetime(2026,10,16,16,tzinfo=timezone.utc))
-    assert result['status']=='cash'
-    assert state['paper_peak_sleeve']==expected
+    assert result['status']=='blocked'
+    assert 'reconciliation' in result['reason']
 
 
 def test_daily_finalist_still_gets_10000_simulations(monkeypatch):
