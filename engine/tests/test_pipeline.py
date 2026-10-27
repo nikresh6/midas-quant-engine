@@ -48,6 +48,10 @@ def test_train_only_strategy_selection_preserves_oos():
     if result['robustness']['simulations']==0:
         assert result['robustness']['status']=='INSUFFICIENT_HOLDOUT_TRADES'
     assert result['bars']==650
+    provenance=result['validation_provenance']
+    assert provenance['independent_program_level_holdout'] is False
+    assert provenance['price_adjustment_independently_verified'] is False
+    assert provenance['independent_forward_sessions_required']==60
     assert result['origin']=='code strategy registry'
     assert len(result['gates'])==8
     assert result['gates']['robust_training'] == result['optimization']['selection_robust']
