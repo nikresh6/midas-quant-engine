@@ -170,6 +170,7 @@ def test_authenticated_overview_returns_all_registered_variants(tmp_path, monkey
     assert all(r['observations'] == 0 and r['return'] is None for r in result['shadow_leaders'])
     assert result['research_health']['status'] == 'unverified'
     assert result['paper_execution_enabled'] is False
+    assert 'reconciliation' in result['paper_execution_blocker']
     assert client.get('/v1/overview').status_code == 401
 
 
@@ -237,6 +238,8 @@ def test_cron_admission_returns_503_when_tidb_is_unreachable(monkeypatch):
     assert 'NOT queued' in result.json()['detail']
     assert client.post('/v1/jobs/daily-research',
                        headers={'X-Midas-Token':'isolated-test-api-token'}).status_code == 503
+    assert client.post('/v1/jobs/bootstrap',
+                       headers={'X-Midas-Cron-Token':'isolated-test-cron-token'}).status_code == 503
     assert client.post('/v1/jobs/tick').status_code == 401
 
 
