@@ -310,3 +310,17 @@ def test_transient_tidb_retry_stops_after_two_attempts(monkeypatch):
     with pytest.raises(FakeOperationalError):
         store.ping()
     assert len(calls) == 2
+
+
+def test_public_health_returns_503_when_research_storage_is_unavailable(monkeypatch):
+    from fastapi.testclient import TestClient
+    from midas import api
+    class OfflineStore:
+        def __init__(self):
+            raise TimeoutError("synthetic storage offline")
+    monkeypatch.setattr(api, 'Storage', OfflineStore)
+    result = TestClient(api.app).get('/health')
+    assert result.status_code == 503
+    assert result.json()['status'] == 'degraded'
+    assert result.json()['storage_status'] == 'unavailable'
+    assert 'account' not in result.json()
