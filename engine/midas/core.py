@@ -28,6 +28,8 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'horizon_consensus' and not (self.fast in (2, 3, 4) and self.slow == 253):
+            raise ValueError('Horizon consensus needs 2-4 votes and 253 closes')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -107,6 +109,10 @@ def signal(strategy: Strategy, prices):
             annual_vol = float(np.std(changes) * np.sqrt(252))
             previous_high = float(np.max(p[t-strategy.fast:t]))
             pos[t] = float(p[t] > previous_high and .06 < annual_vol < .35)
+        elif strategy.family == 'horizon_consensus':
+            # Four correlated time horizons, not four independent observations.
+            votes = sum(p[t] > p[t-lag] for lag in (21, 63, 126, 252))
+            pos[t] = float(votes >= strategy.fast)
         elif strategy.family == 'variance_ratio':
             _, z, drift = variance_ratio_statistic(p[t-strategy.slow+1:t+1], strategy.fast)
             pos[t] = float(drift > 0 and z > PERSISTENCE_Z)

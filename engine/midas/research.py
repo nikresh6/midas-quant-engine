@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-10-28': (
+        'horizon_consensus',
+        'Require 2, 3 or 4 positive momentum votes across 21, 63, 126 and 252 returns',
+        ((2, 253), (3, 253), (4, 253)),
+    ),
     '2026-10-16': (
         'variance_ratio',
         'Positive drift with statistically detectable return persistence',
