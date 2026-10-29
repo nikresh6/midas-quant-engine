@@ -26,6 +26,9 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'drawdown_recovery' and (
+                self.fast not in (50, 65, 80) or self.slow != 126):
+            raise ValueError('Drawdown recovery requires 50/65/80 percent and 126 closes')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
 
@@ -107,6 +110,18 @@ def signal(strategy: Strategy, prices):
             annual_vol = float(np.std(changes) * np.sqrt(252))
             previous_high = float(np.max(p[t-strategy.fast:t]))
             pos[t] = float(p[t] > previous_high and .06 < annual_vol < .35)
+        elif strategy.family == 'drawdown_recovery':
+            # Ordered peak-to-trough loss within a finite closed-bar window.
+            # argmin selects the earliest tied maximum drawdown deterministically.
+            window = p[t-strategy.slow+1:t+1]
+            peaks = np.maximum.accumulate(window)
+            trough = int(np.argmin(window / peaks - 1))
+            peak, low = float(peaks[trough]), float(window[trough])
+            loss = peak - low
+            # Only the incomplete recovery phase of a >=5% decline is eligible.
+            # No retained state: 126 closes reproduce the same final signal.
+            pos[t] = float(loss >= .05 * peak and
+                           low + loss * strategy.fast / 100 <= p[t] < peak)
         elif strategy.family == 'variance_ratio':
             _, z, drift = variance_ratio_statistic(p[t-strategy.slow+1:t+1], strategy.fast)
             pos[t] = float(drift > 0 and z > PERSISTENCE_Z)

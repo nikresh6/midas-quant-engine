@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-10-29': (
+        'drawdown_recovery',
+        'Partial recovery of a material ordered drawdown predicts continuation',
+        ((50, 126), (65, 126), (80, 126)),
+    ),
     '2026-10-16': (
         'variance_ratio',
         'Positive drift with statistically detectable return persistence',
