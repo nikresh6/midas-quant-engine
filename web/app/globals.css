@@ -1183,3 +1183,14 @@ footer span:last-child {
     font-size: 12px;
   }
 }
+
+.matching-decision {display:grid;grid-template-columns:2fr 1fr;gap:24px;padding:24px 0;border-bottom:1px solid var(--line);}
+.matching-decision h3 {font-size:28px;margin:8px 0;}
+.matching-decision strong {display:block;font-family:"IBM Plex Mono",monospace;font-size:28px;margin:8px 0;}
+.matching-panel details {padding:16px 0;}
+.matching-panel summary {cursor:pointer;font-weight:600;}
+.matching-blockers {background:var(--panel-raised);padding:16px;margin-top:16px;}
+.matching-blockers ul {padding-left:24px;margin:8px 0;}
+.matching-blockers li {margin:8px 0;}
+.matching-panel label {display:flex;align-items:center;gap:8px;}
+@media(max-width:640px){.matching-decision{grid-template-columns:1fr;gap:16px;padding:16px 0;}.matching-panel .section-heading{align-items:flex-start;}}

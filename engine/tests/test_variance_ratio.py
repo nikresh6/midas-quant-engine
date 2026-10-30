@@ -186,8 +186,9 @@ def test_paper_cap_configuration_never_bypasses_reconciliation_block(monkeypatch
         def __init__(self):
             raise AssertionError('No broker access while paper accounting is blocked')
     class Store:
-        def __init__(self):
-            raise AssertionError('No ledger can establish independent fill provenance yet')
+        def get_state(self,key):
+            assert key=='paper-execution:approval:v1'
+            return None  # Cap and opt-ins cannot substitute for reviewed approval.
     monkeypatch.setattr(paper,'Alpaca',Broker)
     monkeypatch.setattr(paper,'Storage',Store)
     monkeypatch.setenv('MIDAS_PAPER_ORDERS_ENABLED','true')
@@ -240,3 +241,4 @@ def test_cash_bootstrap_stays_finite_and_fails_positive_sharpe_gate():
     result=core.bootstrap_stress(np.zeros(428),n=100)
     assert result['sharpe_p05']==result['sharpe_mean']==0
     assert result['cagr_p05']<0
+

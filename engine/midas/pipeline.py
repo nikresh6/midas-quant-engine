@@ -112,6 +112,7 @@ def run_research(period, now=None, record_forward=True):
         idea = {**idea, "candidates": all_candidates()}
     data = broker.hourly_bars(SYMBOLS, 210) if period == "hourly" else daily_history(broker, store, SYMBOLS, now)
     valid, errors = [], []
+    matching_results = []
     shadow_activity = []
     # A missing/stale feed is not a valid zero-return strategy. Record a
     # visible error instead of publishing a stale series as current research.
@@ -122,6 +123,18 @@ def run_research(period, now=None, record_forward=True):
                                "first":min((b.get("t","") for b in bars), default=None),
                                "feed":"iex" if period == "hourly" else "sip",
                                "latest":max((b.get("t","") for b in bars), default=None)}
+    if period == "daily":
+        from .ledger import monitor
+        monitor(broker, store, now)
+        from .matching_runtime import run_matching
+        for symbol in SYMBOLS:
+            try:
+                matched = run_matching(store, symbol, data.get(symbol, []), now, record_forward)
+                matching_results.append({'symbol':symbol,'model_id':matched['model_id'],
+                                         'forward_sessions':matched['forward']['sessions']})
+            except Exception as exc:
+                # Preserve existing research but expose a failed matching run.
+                errors.append(f"Market matching {symbol}: {type(exc).__name__}: {str(exc)[:120]}")
     if period == "daily":
         # Existing shadow observations were made on IEX. Preserve that stream
         # instead of resolving an old IEX close against a new SIP close.
@@ -162,6 +175,7 @@ def run_research(period, now=None, record_forward=True):
                                   "data_health": data_health})
     return {"period": period, "idea": idea["title"], "scored": len(valid),
             "variants_evaluated":len(idea["candidates"])*len(valid),
+            "market_matching":matching_results,
             "forward_observations": shadow_activity, "data_health": data_health,
             "leader": valid[0]["strategy_key"],
             "research_qualified":sum(bool(item["passed_research_gates"]) for item in valid),
@@ -236,5 +250,6 @@ def tick(now=None):
                     "finished_at": datetime.now(timezone.utc).isoformat(),
                     "outcomes": [{"job": o["job"], "status": o["status"]} for o in outcomes]})
     return {"timestamp": now.isoformat(), "jobs": outcomes, "schedule": plan}
+
 
 
