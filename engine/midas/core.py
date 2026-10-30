@@ -26,6 +26,9 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'acceleration' and (
+                self.fast not in (21, 42, 63) or self.slow != 2 * self.fast + 1):
+            raise ValueError('Acceleration requires 21/42/63 bars and two full return blocks')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
 
@@ -107,6 +110,14 @@ def signal(strategy: Strategy, prices):
             annual_vol = float(np.std(changes) * np.sqrt(252))
             previous_high = float(np.max(p[t-strategy.fast:t]))
             pos[t] = float(p[t] > previous_high and .06 < annual_vol < .35)
+        elif strategy.family == 'acceleration':
+            # Adjacent, nonoverlapping return blocks share only their endpoint.
+            # Positive momentum alone is insufficient: its speed must increase.
+            h = strategy.fast
+            recent = p[t] / p[t-h] - 1
+            previous = p[t-h] / p[t-2*h] - 1
+            # Fixed numerical tie tolerance, not an optimized economic threshold.
+            pos[t] = float(recent > 1e-12 and recent - previous > 1e-12)
         elif strategy.family == 'variance_ratio':
             _, z, drift = variance_ratio_statistic(p[t-strategy.slow+1:t+1], strategy.fast)
             pos[t] = float(drift > 0 and z > PERSISTENCE_Z)
@@ -214,3 +225,4 @@ def risk_allocation(strategies_with_scores, equity: float, drawdown: float):
     total = sum(score for _, score in eligible)
     return {s.name: round(min(s.max_weight, score / total * .6) * scale, 4)
             for s, score in eligible}
+

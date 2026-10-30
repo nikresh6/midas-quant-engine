@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-10-30': (
+        'acceleration',
+        'Positive returns that accelerate across adjacent blocks predict continuation',
+        ((21, 43), (42, 85), (63, 127)),
+    ),
     '2026-10-16': (
         'variance_ratio',
         'Positive drift with statistically detectable return persistence',
@@ -99,3 +104,4 @@ def all_candidates():
                 seen.add(key)
                 pool.append(s)
     return pool
+
