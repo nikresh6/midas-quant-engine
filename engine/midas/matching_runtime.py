@@ -20,6 +20,15 @@ def forward_summary(store, model_id, symbol):
             'kind':'Delayed close-to-close shadow outcomes, not broker fills'}
 
 def run_matching(store, symbol, bars, now, record_signals):
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError('Timezone-aware observation time required')
+    local=now.astimezone(ET)
+    # A provider can return today's still-forming daily bar. Do not fit,
+    # evaluate, or resolve an immutable outcome against it. Waiting until
+    # 16:30 is conservative for both regular and early-close sessions.
+    today=local.date().isoformat()
+    bars=[b for b in bars if b['t'][:10]<today or
+          (b['t'][:10]==today and (local.hour,local.minute)>=(16,30))]
     # Model artifacts freeze the bank, scaler, rule pool and training boundary.
     model_key=f'analog-model:{VERSION}:{symbol}'
     model=store.get_state(model_key)
@@ -34,16 +43,20 @@ def run_matching(store, symbol, bars, now, record_signals):
         i=lookup.get(old['date'])
         if i is None or i+2>=len(bars):
             continue
-        # Verify this decision was saved before its entry close, never backfill.
-        entry=datetime.fromisoformat(bars[i+1]['t'].replace('Z','+00:00')).astimezone(ET).replace(hour=16,minute=0)
-        if datetime.fromisoformat(old['created_at'])>=entry:
+        # Only contemporaneous after-close decisions count. A next-session
+        # insert is invalid even before that session's (possibly early) close.
+        created=datetime.fromisoformat(old['created_at'])
+        if created.tzinfo is None or created.utcoffset() is None:
+            continue
+        saved=created.astimezone(ET)
+        if (saved.date().isoformat()!=old['date'] or saved.weekday()>=5 or
+                (saved.hour,saved.minute)<(16,30) or created>now):
             continue
         benchmark=float(bars[i+2]['c'])/float(bars[i+1]['c'])-1
         ret=old['signal']*(benchmark-ROUND_TRIP_COST)
         store.state_once(f"analog-outcome:{model['id']}:{symbol}:{old['date']}",
                          {'date':old['date'],'signal':old['signal'],'return':ret,'benchmark_return':benchmark,
                           'entry_date':bars[i+1]['t'][:10],'exit_date':bars[i+2]['t'][:10]})
-    local=now.astimezone(ET)
     latest=result['latest']
     # Catchups/weekends/manual replays cannot create past forward decisions.
     if record_signals and local.weekday()<5 and (local.hour,local.minute)>=(16,30) and latest['date']==local.date().isoformat():
@@ -54,13 +67,19 @@ def run_matching(store, symbol, bars, now, record_signals):
     approval=store.get_state('paper-execution:approval:v1') or {}
     verified=approval_valid(approval) and approval['model_ids'].get(symbol)==model['id']
     ledger=store.get_state('paper-reconciliation:latest') or {}
+    try:
+        checked=datetime.fromisoformat(ledger.get('checked_at',''))
+        ledger_fresh=0<=(now-checked).total_seconds()<=300
+    except (ValueError,TypeError):
+        ledger_fresh=False
     result['price_adjustment_independently_verified']=bool(verified)
     blockers=[
         *([] if result['historical_gates_passed'] else ['Historical gates failed']),
         *([] if result['forward']['eligible'] else ['Need 60 independent forward sessions and passing forward metrics']),
         *([] if verified else ['Reviewed model approval, price-adjustment and broker verification required']),
-        *([] if ledger.get('status')=='reconciled' and not ledger.get('pending_orders') else ['Clean broker reconciliation required']),
+        *([] if ledger_fresh and ledger.get('status')=='reconciled' and not ledger.get('pending_orders') else ['Fresh clean broker reconciliation required']),
         *([] if enabled() else ['Both paper execution opt-ins remain disabled'])]
     result['readiness']={'ready':not blockers,'blockers':blockers}
     store.set_state(f'analog-latest:{symbol}',result)
     return result
+

@@ -23,11 +23,11 @@ def test_canceled_without_fill_creates_no_position():
     r=reconcile(i,o,[],[])
     assert r['positions']=={} and r['cash']==1000
 
-def test_dividend_is_attributed_not_account_equity():
+def test_payment_date_holdings_do_not_prove_dividend_entitlement():
     i,o,a,p=fixture()
     a.append(dict(id='d1',activity_type='DIV',symbol='SPY',net_amount='2',date='2026-10-31'))
-    r=reconcile(i,o,a,p)
-    assert r['cash']==902 and r['equity']==1007
+    with pytest.raises(ValueError,match='entitlement'):
+        reconcile(i,o,a,p)
 
 @pytest.mark.parametrize('case',['missing_fill','external_position','overfill','unresolved','external_fill','split','nan','fee','negative_cash'])
 def test_fail_closed(case):
@@ -98,3 +98,4 @@ def test_conflicting_duplicate_activity_rejected():
     i,o,a,p=fixture()
     other=deepcopy(a[0]);other['price']='101'
     with pytest.raises(ValueError,match='Conflicting'):reconcile(i,o,a+[other],p)
+

@@ -167,3 +167,50 @@ def test_paper_peak_never_resets_after_decline(tmp_path,monkeypatch):
     assert db.advance_paper_peak(1100)==1100
     assert db.advance_paper_peak(980)==1100
     assert db.advance_paper_peak(1200)==1200
+
+
+@pytest.mark.parametrize('hour',[13,20])
+def test_incomplete_exit_bar_does_not_become_immutable_outcome(tmp_path,monkeypatch,hour):
+    db=store(tmp_path,monkeypatch);b=bars(902)
+    import midas.matching_runtime as runtime
+    real=runtime.evaluate
+    monkeypatch.setattr(runtime,'evaluate',lambda bars,model:real(bars,model=model,simulations=5))
+    first=datetime.fromisoformat(b[899]['t']).replace(hour=22)
+    r=run_matching(db,'SPY',b[:900],first,True)
+    now=datetime.fromisoformat(b[-1]['t']).replace(hour=hour)
+    r=run_matching(db,'SPY',b,now,False)
+    assert r['forward']['sessions']==0
+    r=run_matching(db,'SPY',b,now.replace(hour=22),False)
+    assert r['forward']['sessions']==1
+
+@pytest.mark.parametrize('kind',['next_session','before_close','naive'])
+def test_invalid_record_creation_cannot_count_forward(tmp_path,monkeypatch,kind):
+    db=store(tmp_path,monkeypatch);b=bars(902)
+    import midas.matching_runtime as runtime
+    real=runtime.evaluate
+    monkeypatch.setattr(runtime,'evaluate',lambda bars,model:real(bars,model=model,simulations=5))
+    first=datetime.fromisoformat(b[899]['t']).replace(hour=22)
+    r=run_matching(db,'SPY',b[:900],first,True)
+    key=f"analog-decision:{r['model_id']}:SPY:{b[899]['t'][:10]}"
+    record=db.get_state(key)
+    created=first+timedelta(days=1) if kind=='next_session' else first.replace(hour=14)
+    if kind=='naive':created=first.replace(tzinfo=None)
+    record['created_at']=created.isoformat();db.set_state(key,record)
+    r=run_matching(db,'SPY',b,datetime.fromisoformat(b[-1]['t']).replace(hour=22),False)
+    assert r['forward']['sessions']==0
+
+def test_naive_observation_time_rejected_before_model_write(tmp_path,monkeypatch):
+    db=store(tmp_path,monkeypatch)
+    with pytest.raises(ValueError,match='Timezone-aware'):
+        run_matching(db,'SPY',bars(),datetime(2026,10,30),False)
+    assert db.get_state('analog-model:analog-v1:SPY') is None
+
+@pytest.mark.parametrize('stamp,blocked',[(None,True),('bad',True),('2026-10-30T22:00:00',True),('2026-10-30T21:54:59+00:00',True),('2026-10-30T22:00:01+00:00',True),('2026-10-30T21:55:00+00:00',False)])
+def test_readiness_requires_recent_aware_reconciliation(tmp_path,monkeypatch,stamp,blocked):
+    db=store(tmp_path,monkeypatch)
+    from midas import matching_runtime as runtime
+    db.set_state('analog-model:analog-v1:SPY',{'id':'test'})
+    db.set_state('paper-reconciliation:latest',{'status':'reconciled','pending_orders':[],'checked_at':stamp})
+    monkeypatch.setattr(runtime,'evaluate',lambda *args,**kwargs:{'latest':{'date':'2026-10-30'},'historical_gates_passed':False})
+    r=run_matching(db,'SPY',[],datetime(2026,10,30,22,tzinfo=timezone.utc),False)
+    assert ('Fresh clean broker reconciliation required' in r['readiness']['blockers'])==blocked

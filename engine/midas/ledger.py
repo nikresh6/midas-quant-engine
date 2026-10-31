@@ -58,9 +58,10 @@ def reconcile(intents, orders, activities, positions):
             if cash<0 or holdings[sym]<0: raise ValueError('Cash or no-short limit violated')
         elif a.get('symbol') in owned_symbols:
             if typ!='DIV': raise ValueError('Unsupported sleeve corporate action or cash flow')
-            if holdings.get(a['symbol'],Decimal(0))<=0:
-                raise ValueError('Dividend ownership cannot be verified')
-            cash+=amount(a['net_amount'])
+            # Payment-date holdings do not prove ex-date entitlement. The
+            # activity alone cannot allocate a mixed-account dividend to this
+            # sleeve. Block until entitlement-level reconciliation is built.
+            raise ValueError('Dividend ownership requires verified entitlement evidence')
         elif typ not in ('CSD','CSW','DIV'):
             # Account-level fees without ownership attribution cannot be silently ignored.
             raise ValueError('Unattributed account activity requires review')
@@ -104,3 +105,4 @@ def monitor(broker, store, now=None):
     result['checked_at']=now.isoformat()
     store.set_state('paper-reconciliation:latest',result)
     return result
+
