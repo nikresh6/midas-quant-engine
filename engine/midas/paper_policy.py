@@ -3,6 +3,7 @@
 The approval record is never created by research or by dashboard endpoints.
 """
 from datetime import datetime, timedelta
+from math import isfinite
 from zoneinfo import ZoneInfo
 from decimal import Decimal, ROUND_DOWN, ROUND_UP
 from .ledger import amount, monitor
@@ -19,16 +20,34 @@ def approval_valid(approval):
                 set(approval['model_ids'])<=set(SYMBOLS) and
                 all(isinstance(v,str) and v for v in approval['model_ids'].values()))
 
+REQUIRED_GATES=frozenset(('positive_return','drawdown','stress','beats_fixed_rule','sufficient_activity'))
+
+def finite_number(value):
+    return type(value) in (int,float) and isfinite(value)
+
 def qualified(report,model_id,session):
-    forward=(report or {}).get('forward') or {}
-    m=forward.get('metrics') or {}
-    return bool(report and report.get('model_id')==model_id and report.get('version')==VERSION and
-                report.get('last_bar')==session and report.get('historical_gates_passed') is True and
-                report.get('gates') and all(v is True for v in report['gates'].values()) and
-                (report.get('stress') or {}).get('simulations',0)>=10000 and
-                forward.get('sessions',0)>=60 and forward.get('active_sessions',0)>=20 and
-                forward.get('excess_total_return',0)>0 and
-                m.get('total_return',0)>0 and m.get('sharpe',0)>.5 and m.get('max_drawdown',-1)>-.10)
+    """Malformed or incomplete evidence cannot authorize a new allocation."""
+    if not isinstance(report,dict) or not isinstance(model_id,str) or not model_id:
+        return False
+    forward=report.get('forward'); latest=report.get('latest')
+    gates=report.get('gates'); stress=report.get('stress')
+    if not all(isinstance(x,dict) for x in (forward,latest,gates,stress)):
+        return False
+    m=forward.get('metrics')
+    if not isinstance(m,dict):return False
+    counts=(forward.get('sessions'),forward.get('active_sessions'),stress.get('simulations'))
+    if not all(type(x) is int and x>=0 for x in counts):return False
+    sessions,active,simulations=counts
+    values=(forward.get('excess_total_return'),m.get('total_return'),m.get('sharpe'),m.get('max_drawdown'))
+    if not all(finite_number(x) for x in values):return False
+    excess,total,sharpe,drawdown=values
+    return bool(report.get('model_id')==model_id and report.get('version')==VERSION and
+                report.get('last_bar')==session and latest.get('date')==session and
+                latest.get('model_id')==model_id and finite_number(latest.get('signal')) and
+                latest['signal'] in (0.,1.) and report.get('historical_gates_passed') is True and
+                REQUIRED_GATES<=gates.keys() and all(v is True for v in gates.values()) and
+                simulations>=10000 and sessions>=60 and 20<=active<=sessions and
+                excess>0 and total>0 and sharpe>.5 and -.10<drawdown<=0)
 
 def plan(ledger,reports,approval,quotes,session,now,account_cash):
     if not approval_valid(approval): raise ValueError('Reviewed paper release approval missing')
@@ -110,3 +129,4 @@ def cycle(broker,store,approval,now):
     for order in proposed['orders']:
         orders.append(submit_limit_once(store,broker,order,intent_day))
     return {'status':'submitted','phase':proposed['phase'],'orders':orders}
+
