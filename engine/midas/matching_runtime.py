@@ -20,6 +20,23 @@ def forward_summary(store, model_id, symbol):
             'kind':'Delayed close-to-close shadow outcomes, not broker fills'}
 
 def run_matching(store, symbol, bars, now, record_signals):
+    try:
+        return _run_matching(store,symbol,bars,now,record_signals)
+    except Exception:
+        # Do not leave yesterday's successful qualification usable when
+        # today's data or computation fails. Keep diagnostics for inspection,
+        # but never alter frozen models or immutable decision/outcome rows.
+        previous=store.get_state(f'analog-latest:{symbol}') or {}
+        store.set_state(f'analog-latest:{symbol}',{
+            **previous, 'version':VERSION, 'status':'EVALUATION_BLOCKED',
+            'historical_gates_passed':False, 'promotion':False,
+            'readiness':{'ready':False,'blockers':[
+                'Matching evaluation failed. Prior diagnostics are stale; review data and run logs.']},
+            'evaluation_failed_at':now.isoformat(),
+        })
+        raise
+
+def _run_matching(store, symbol, bars, now, record_signals):
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError('Timezone-aware observation time required')
     local=now.astimezone(ET)

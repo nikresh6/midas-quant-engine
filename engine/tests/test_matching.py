@@ -214,3 +214,48 @@ def test_readiness_requires_recent_aware_reconciliation(tmp_path,monkeypatch,sta
     monkeypatch.setattr(runtime,'evaluate',lambda *args,**kwargs:{'latest':{'date':'2026-10-30'},'historical_gates_passed':False})
     r=run_matching(db,'SPY',[],datetime(2026,10,30,22,tzinfo=timezone.utc),False)
     assert ('Fresh clean broker reconciliation required' in r['readiness']['blockers'])==blocked
+
+@pytest.mark.parametrize('change',['price','truncated','boundary_date','missing_hash','count'])
+def test_frozen_training_vintage_mismatch_rejected(change):
+    b=bars();m=fit(b)
+    if change=='price':b[100]['c']*=1.001
+    if change=='truncated':b=b[1:]
+    if change=='boundary_date':m['training_end']='1999-01-01'
+    if change=='missing_hash':del m['training_sha256']
+    if change=='count':m['training_count']=True
+    with pytest.raises(ValueError,match='Frozen training history mismatch'):
+        evaluate(b,model=m,simulations=5)
+
+def test_appending_history_preserves_original_training_boundary():
+    b=bars(902);m=fit(b[:900])
+    r=evaluate(b,model=m,simulations=5)
+    assert r['model_id']==m['id'] and r['training_count']==495
+
+def test_failed_vintage_invalidates_previous_report_without_journal_writes(tmp_path,monkeypatch):
+    db=store(tmp_path,monkeypatch);b=bars(902)
+    import midas.matching_runtime as runtime
+    real=runtime.evaluate
+    monkeypatch.setattr(runtime,'evaluate',lambda bars,model:real(bars,model=model,simulations=5))
+    now=datetime.fromisoformat(b[899]['t']).replace(hour=22)
+    r=run_matching(db,'SPY',b[:900],now,True)
+    model=db.get_state('analog-model:analog-v1:SPY')
+    decisions=db.state_prefix(f"analog-decision:{r['model_id']}:SPY:")
+    # Simulate a previously qualified stored report to prove invalidation.
+    r['historical_gates_passed']=True;r['readiness']={'ready':True,'blockers':[]}
+    db.set_state('analog-latest:SPY',r)
+    revised=deepcopy(b);revised[100]['c']*=.999
+    later=datetime.fromisoformat(b[-1]['t']).replace(hour=22)
+    with pytest.raises(ValueError,match='Frozen training history mismatch'):
+        run_matching(db,'SPY',revised,later,True)
+    blocked=db.get_state('analog-latest:SPY')
+    assert blocked['status']=='EVALUATION_BLOCKED'
+    assert blocked['historical_gates_passed'] is False
+    assert blocked['readiness']['ready'] is False
+    assert db.get_state('analog-model:analog-v1:SPY')==model
+    assert db.state_prefix(f"analog-decision:{r['model_id']}:SPY:")==decisions
+    assert db.state_prefix(f"analog-outcome:{r['model_id']}:SPY:")==[]
+    # Recovery uses the original vintage; no refit or borrowed sessions.
+    recovered=run_matching(db,'SPY',b,later,False)
+    assert recovered['model_id']==model['id']
+    assert recovered['forward']['sessions']==1
+    assert 'evaluation_failed_at' not in recovered

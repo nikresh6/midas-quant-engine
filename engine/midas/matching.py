@@ -113,6 +113,14 @@ def choose(model, p, dates, t, positions=None):
 def evaluate(bars, simulations=10000, model=None):
     p,dates=prices_and_dates(bars)
     model=model or fit(bars)
+    # Frozen labels/scaler must never be compared with a different training
+    # price vintage. Adjustments can legitimately revise history; require
+    # explicit review instead of silently refitting or inheriting evidence.
+    count=model.get('training_count')
+    if (type(count) is not int or not 1<=count<=int(len(p)*.55) or
+            dates[count-1]!=model.get('training_end') or
+            sha256(p[:count].tobytes()).hexdigest()!=model.get('training_sha256')):
+        raise ValueError('Frozen training history mismatch; review price vintage before continuing')
     pos=rule_positions(p)
     start=next((i for i,d in enumerate(dates) if d>model['training_end']),len(dates))
     if len(p)-start<100:
