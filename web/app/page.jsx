@@ -1192,6 +1192,48 @@ function Market({ data }) {
           </table>
         </div>
       </Panel>
+      <Panel kicker="ACTUAL ETF HISTORY" heading="Inception to present, research staging">
+        <p className="body-note">
+          Only actual post-inception ETF trading histories are eligible. The staged
+          vendor data below have not been independently adjustment-verified and
+          do not replace the frozen Alpaca research or paper execution series.
+        </p>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Fund</th><th>First observed</th><th>Latest</th><th>Sessions</th><th>State</th></tr>
+            </thead>
+            <tbody>
+              {(data?.operations?.etf_history_coverage || []).map((x) => (
+                <tr key={x.symbol}>
+                  <td>{x.symbol}</td>
+                  <td>{date(x.first)}</td>
+                  <td>{date(x.last)}</td>
+                  <td>{number(x.observations)}</td>
+                  <td>{String(x.status).replaceAll("_", " ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <Panel kicker="CONTROL COMPARISON" heading={`${fund} historical matching versus fixed rules`}>
+        {data?.market_state_comparison?.results?.[fund] ? (
+          <>
+            <div className="metrics">
+              <Metric label="Regime-match return" value={pct(data.market_state_comparison.results[fund].matching?.total_return)} />
+              <Metric label="Fixed-rule return" value={pct(data.market_state_comparison.results[fund].fixed?.total_return)} />
+              <Metric label="Buy-and-hold return" value={pct(data.market_state_comparison.results[fund].buy_hold?.total_return)} />
+            </div>
+            <p className="footnote">
+              Same historical evaluation window, at most 60 decisions. Reused
+              holdout is diagnostic only, not independent forward evidence.
+              Historical matching cannot authorize a paper order.
+            </p>
+          </>
+        ) : <Empty>Control comparison awaits a successful completed daily review.</Empty>}
+      </Panel>
+
     </>
   );
 }
