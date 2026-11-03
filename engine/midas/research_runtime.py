@@ -5,7 +5,7 @@ from .core import backtest, signal, metrics, Strategy
 from .evidence import data_fingerprint
 from .learning import entry_indices
 from .research_score import summarize, retirement_candidates
-from .data_catalog import catalog_summary
+from .data_catalog import catalog_summary, long_history_summary
 
 
 def frozen_count(store, symbol, period, bars):
@@ -126,5 +126,7 @@ def operations(store):
             'process':{'peak_memory_bytes':memory,'cpu_seconds':usage.ru_utime+usage.ru_stime,
                        'cpu_utilization_percent':None,'provider_cpu_limit':None,'provider_memory_limit':None},
             'database':db,'macro_coverage':catalog_summary(store),
+            'etf_history_coverage':long_history_summary(store),
+            'macro_analogues':store.get_state('macro-analogue:latest:v3'),
             'paper':{'orders_enabled':enabled() and approval_valid(store.get_state('paper-execution:approval:v1')),'kill_switch':os.getenv('MIDAS_PAPER_KILL_SWITCH','false').lower()=='true',
                      'qualification_sessions_required':60,'live_money_supported':False}}

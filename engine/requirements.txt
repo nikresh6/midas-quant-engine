@@ -4,3 +4,6 @@ numpy>=2,<3
 requests>=2.32,<3
 PyMySQL>=1.1,<2
 cryptography>=50.0.2,<51
+
+# Optional free, unverified ETF inception-history staging; never paper input.
+yfinance>=1.7,<2

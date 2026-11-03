@@ -938,7 +938,8 @@ function Research({ data, rows }) {
 function Market({ data }) {
   const [fund, setFund] = useState("SPY"),
     [selection, setSelection] = useState(0);
-  const report = data?.market_state?.[fund],
+  const macro = data?.operations?.macro_analogues,
+    report = data?.market_state?.[fund],
     matches = report?.matches || [],
     twin = matches[selection] || matches[0];
   return (
@@ -1192,6 +1193,84 @@ function Market({ data }) {
           </table>
         </div>
       </Panel>
+      <Panel kicker="50+ YEAR MACRO CONTEXT" heading="Retrospective economic analogues">
+        {macro?.status === "descriptive_only" ? (
+          <>
+            <div className="metrics">
+              <Metric label="Macro history covered" value={`${number(macro.span_years, 1)} years`} />
+              <Metric label="Latest CPI inflation, year over year" value={`${number(macro.current?.inflation_yoy_pct, 2)}%`} />
+              <Metric label="Latest 10-year Treasury yield" value={`${number(macro.current?.treasury_10y_pct, 2)}%`} />
+            </div>
+            <p className="body-note">
+              {macro.first} through {macro.last}. FRED observations are historical
+              revised vintages, not what traders necessarily knew at the time.
+              These analogues are descriptive only and cannot select strategies.
+            </p>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Historical month</th><th>CPI inflation</th><th>10-year yield</th><th>Distance</th></tr>
+                </thead>
+                <tbody>
+                  {(macro.matches || []).map((x) => (
+                    <tr key={x.month}>
+                      <td>{date(`${x.month}-01`)}</td>
+                      <td>{number(x.inflation_yoy_pct, 2)}%</td>
+                      <td>{number(x.treasury_10y_pct, 2)}%</td>
+                      <td>{number(x.distance, 2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="footnote">{macro.warning}</p>
+          </>
+        ) : (
+          <Empty>Historical inflation and Treasury observations are still being verified and loaded.</Empty>
+        )}
+      </Panel>
+      <Panel kicker="ACTUAL ETF HISTORY" heading="Inception to present, research staging">
+        <p className="body-note">
+          Only actual post-inception ETF trading histories are eligible. The staged
+          vendor data below have not been independently adjustment-verified and
+          do not replace the frozen Alpaca research or paper execution series.
+        </p>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Fund</th><th>First observed</th><th>Latest</th><th>Sessions</th><th>State</th></tr>
+            </thead>
+            <tbody>
+              {(data?.operations?.etf_history_coverage || []).map((x) => (
+                <tr key={x.symbol}>
+                  <td>{x.symbol}</td>
+                  <td>{date(x.first)}</td>
+                  <td>{date(x.last)}</td>
+                  <td>{number(x.observations)}</td>
+                  <td>{String(x.status).replaceAll("_", " ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <Panel kicker="CONTROL COMPARISON" heading={`${fund} historical matching versus fixed rules`}>
+        {data?.market_state_comparison?.results?.[fund] ? (
+          <>
+            <div className="metrics">
+              <Metric label="Regime-match return" value={pct(data.market_state_comparison.results[fund].matching?.total_return)} />
+              <Metric label="Fixed-rule return" value={pct(data.market_state_comparison.results[fund].fixed?.total_return)} />
+              <Metric label="Buy-and-hold return" value={pct(data.market_state_comparison.results[fund].buy_hold?.total_return)} />
+            </div>
+            <p className="footnote">
+              Same historical evaluation window, at most 60 decisions. Reused
+              holdout is diagnostic only, not independent forward evidence.
+              Historical matching cannot authorize a paper order.
+            </p>
+          </>
+        ) : <Empty>Control comparison awaits a successful completed daily review.</Empty>}
+      </Panel>
+
     </>
   );
 }
