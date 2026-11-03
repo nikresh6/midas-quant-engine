@@ -368,3 +368,55 @@ def test_overview_compaction_preserves_trials_metrics_and_original_audit():
     assert saved['training_robustness']['passed'] is False
     assert saved['diagnostics']['cost_bps']==trial['diagnostics']['cost_bps']
     assert out['research'][0]['robustness']['simulations']==10000
+
+
+def test_dashboard_snapshot_reuses_connection_and_never_commits(tmp_path, monkeypatch):
+    store=setup_store(tmp_path,monkeypatch)
+    opened=[]
+    original=store._open_db
+    def track():
+        opened.append(1)
+        return original()
+    monkeypatch.setattr(store,'_open_db',track)
+    with store.read_snapshot():
+        assert store.get_state('temporary') is None
+        with store.read_snapshot():
+            store.set_state('temporary',{'value':1})
+            assert store.get_state('temporary')=={'value':1}
+        store.recent_jobs()
+        store.recent_research(include_audit=False)
+    assert len(opened)==1
+    assert store.get_state('temporary') is None
+    store.set_state('persistent',{'value':2})
+    assert store.get_state('persistent')=={'value':2}
+
+
+def test_dashboard_summary_does_not_expand_audit_but_history_stays_lossless(tmp_path, monkeypatch):
+    store=setup_store(tmp_path,monkeypatch)
+    value={'name':'preserved-audit','strategy_key':'SPY:trend:10:60',
+           'historical_checks':{'completed_checks':1000,'scenarios':{'base':{
+               'profitable_checks':300,'checks':[{'start':n,'return':.1} for n in range(1000)]}}}}
+    store.add_research(value)
+    summary=store.recent_research(include_audit=False)[0]
+    assert summary['historical_checks']['completed_checks']==1000
+    assert 'checks' not in summary['historical_checks']['scenarios']['base']
+    assert '_audit_zlib_v1' not in summary
+    assert store.recent_research()[0]==value
+    assert store.latest_research_for(value['strategy_key'])==value
+
+
+def test_dashboard_uses_latest_asset_period_result_and_preserves_all_trials(tmp_path, monkeypatch):
+    store=setup_store(tmp_path,monkeypatch)
+    candidates=[Strategy('Fast','trend',10,60),Strategy('Slow','trend',20,80)]
+    opt=walk_forward_optimize(candidates,prices())
+    raw={k:v for k,v in opt.items() if k!='selected'}
+    for trial,value in zip(raw['trials'],[.11,.22]):trial['out_of_sample']={'total_return':value}
+    old={'name':'Fast','symbol':'SPY','strategy_key':'SPY:trend:10:60','period':'daily',
+         'asof':'2026-11-02T21:00:00Z','optimization':raw,'out_of_sample':{'total_return':.9}}
+    current={**old,'name':'Slow','strategy_key':'SPY:trend:20:80','out_of_sample':{'total_return':.22}}
+    store.add_research(old);store.add_research(current);store.add_experiment('daily',current)
+    rows=store.strategy_dashboard(['SPY'],candidates,include_audit=False)
+    assert 'result' not in rows[0]['evaluations']['daily']
+    assert rows[0]['evaluations']['daily']['out_of_sample']['total_return']==.11
+    assert rows[1]['evaluations']['daily']['result']['strategy_key']==current['strategy_key']
+    assert store.latest_research_for(old['strategy_key'])==old

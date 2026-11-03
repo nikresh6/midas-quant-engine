@@ -72,33 +72,34 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['errors'].append(f'Broker: {err}')
     try:
         storage=Storage()
-        result['market_matching']={s:storage.get_state(f'analog-latest:{s}') for s in SYMBOLS}
-        result['paper_reconciliation']=storage.get_state('paper-reconciliation:latest')
-        result['research']=storage.recent_research(20)
-        result['experiments']=storage.recent_experiments(15)
-        result['jobs']=storage.recent_jobs(30)
-        result['strategies']=storage.strategy_dashboard(SYMBOLS, registered_candidates(storage))
-        result['adaptive_learning']=storage.get_state(LATEST_KEY)
-        result['shadow_leaders']=[s['forward'] for s in result['strategies'] if s['forward'] is not None]
-        result['research_health']=research_health(storage)
-        try:
-            from .research_runtime import enrich_rows, operations
-            result['strategies']=enrich_rows(storage,result['strategies'])
-            result['market_state']=storage.get_state('market-state:latest:v3') or {}
-            result['market_state_error']=storage.get_state('market-state:error:v3')
-            result['stress_review']=storage.stress_status()
-            result['stress_review']['coverage']=[x for symbol in SYMBOLS for x in (storage.get_state('stress-coverage:v3:'+symbol) or [])]
-            result['operations']=operations(storage)
-            result['registry']={'seed_variants':len(all_candidates()),'registered_variants':len(registered_candidates(storage)),
-                                'etf_comparisons':len(result['strategies'])}
-        except Exception as exc:
-            result['errors'].append('Extended research telemetry unavailable: '+type(exc).__name__)
+        with storage.read_snapshot():
+            result['market_matching']={s:storage.get_state(f'analog-latest:{s}') for s in SYMBOLS}
+            result['paper_reconciliation']=storage.get_state('paper-reconciliation:latest')
+            result['research']=storage.recent_research(20, include_audit=False)
+            result['experiments']=storage.recent_experiments(15, include_audit=False)
+            result['jobs']=storage.recent_jobs(30)
+            result['strategies']=storage.strategy_dashboard(SYMBOLS, registered_candidates(storage), include_audit=False)
+            result['adaptive_learning']=storage.get_state(LATEST_KEY)
+            result['shadow_leaders']=[s['forward'] for s in result['strategies'] if s['forward'] is not None]
+            result['research_health']=research_health(storage)
+            try:
+                from .research_runtime import enrich_rows, operations
+                result['strategies']=enrich_rows(storage,result['strategies'])
+                result['market_state']=storage.get_state('market-state:latest:v3') or {}
+                result['market_state_error']=storage.get_state('market-state:error:v3')
+                result['stress_review']=storage.stress_status()
+                result['stress_review']['coverage']=[x for symbol in SYMBOLS for x in (storage.get_state('stress-coverage:v3:'+symbol) or [])]
+                result['operations']=operations(storage)
+                result['registry']={'seed_variants':len(all_candidates()),'registered_variants':len(registered_candidates(storage)),
+                                    'etf_comparisons':len(result['strategies'])}
+            except Exception as exc:
+                result['errors'].append('Extended research telemetry unavailable: '+type(exc).__name__)
 
-        from .paper import enabled
-        from .paper_policy import approval_valid
-        result['paper_execution_enabled']=bool(enabled() and approval_valid(storage.get_state('paper-execution:approval:v1')))
-        result['paper_execution_blocker']='Paper execution frozen pending verified reconciliation, qualified model and independent forward evidence'
-        result['research_ready']=True
+            from .paper import enabled
+            from .paper_policy import approval_valid
+            result['paper_execution_enabled']=bool(enabled() and approval_valid(storage.get_state('paper-execution:approval:v1')))
+            result['paper_execution_blocker']='Paper execution frozen pending verified reconciliation, qualified model and independent forward evidence'
+            result['research_ready']=True
     except Exception as err:
         result['research_ready']=False
         result['jobs']=[]

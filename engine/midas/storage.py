@@ -100,10 +100,12 @@ SQLITE_PAPER_SCHEMAS = [
 def _utc_naive():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
-def _decoded(value):
+def _decoded(value, include_audit=True):
     if value is None: return None
     parsed=json.loads(value) if isinstance(value,(str,bytes)) else value
     if isinstance(parsed,dict) and '_audit_zlib_v1' in parsed:
+        if not include_audit:
+            return {k:v for k,v in parsed.items() if k!='_audit_zlib_v1'}
         import base64,zlib
         decoder=zlib.decompressobj()
         raw=decoder.decompress(base64.b64decode(parsed['_audit_zlib_v1']),16_000_000)
@@ -131,6 +133,7 @@ from .research_store import ResearchStore
 
 class Storage(ResearchStore):
     def __init__(self):
+        self._read_session = threading.local()
         self.host = os.getenv('TIDB_HOST')
         if self.host:
             try: import pymysql
@@ -174,6 +177,10 @@ class Storage(ResearchStore):
 
     @contextmanager
     def connect(self):
+        active = getattr(getattr(self, '_read_session', None), 'db', None)
+        if active is not None:
+            yield active
+            return
         db = self._open_db()
         try:
             yield db
@@ -183,6 +190,28 @@ class Storage(ResearchStore):
             raise
         finally:
             db.close()
+
+    @contextmanager
+    def read_snapshot(self):
+        """Reuse one connection for a coherent dashboard read; always rollback.
+
+        This scope is for read endpoints only. Research writes continue to use
+        their existing independently committed transactions.
+        """
+        if not hasattr(self, '_read_session'):
+            self._read_session = threading.local()
+        if getattr(self._read_session, 'db', None) is not None:
+            yield self
+            return
+        db = self._open_db()
+        try:
+            db.cursor().execute('START TRANSACTION WITH CONSISTENT SNAPSHOT' if self.host else 'BEGIN')
+            self._read_session.db = db
+            yield self
+        finally:
+            self._read_session.db = None
+            try: db.rollback()
+            finally: db.close()
 
     def init(self):
         with self.connect() as db:
@@ -213,12 +242,12 @@ class Storage(ResearchStore):
             cur.execute('INSERT INTO research_results(created_at,strategy_key,result_json) VALUES ('+
                 ('%s,%s,%s' if self.host else '?,?,?')+')',(now,result.get('strategy_key',result['name']),payload))
 
-    def recent_research(self,limit=25):
+    def recent_research(self,limit=25,include_audit=True):
         with self.connect() as db:
             cur=db.cursor()
             cur.execute('SELECT result_json FROM research_results ORDER BY id DESC LIMIT '+str(int(min(limit,50))))
             rows=cur.fetchall()
-        return [_decoded(r[0]) for r in rows]
+        return [_decoded(r[0],include_audit=include_audit) for r in rows]
 
     def add_experiment(self, period, result):
         """Idempotently persist every scored parameter set, not just the winner.
@@ -255,13 +284,13 @@ class Storage(ResearchStore):
             cur.execute(sql,(key,now,period,result["symbol"],result["strategy_key"],payload))
             return cur.rowcount == 1
 
-    def recent_experiments(self,limit=15):
+    def recent_experiments(self,limit=15,include_audit=True):
         with self.connect() as db:
             cur=db.cursor()
             cur.execute("SELECT experiment_json FROM research_experiments ORDER BY created_at DESC LIMIT "
                         +str(min(30,max(1,int(limit)))))
             rows=cur.fetchall()
-        return [_decoded(row[0]) for row in rows]
+        return [_decoded(row[0],include_audit=include_audit) for row in rows]
 
     def event(self,kind,details):
         payload=json.dumps(details,separators=(',',':'),allow_nan=False)
@@ -414,7 +443,7 @@ class Storage(ResearchStore):
         results.sort(key=lambda r:(r['eligible_shadow'], r['sharpe'] if r['sharpe'] is not None else -100, r['observations']),reverse=True)
         return results[:max(1,min(500,int(limit)))]
 
-    def strategy_dashboard(self, symbols, candidates):
+    def strategy_dashboard(self, symbols, candidates, include_audit=True):
         """Every registered variant, even before its first forward outcome.
 
         Latest train trials and selected holdout reports remain separate by
@@ -431,11 +460,31 @@ class Storage(ResearchStore):
                         '(SELECT symbol,period,MAX(created_at) AS latest FROM research_experiments '
                         'GROUP BY symbol,period) x ON e.symbol=x.symbol AND e.period=x.period '
                         'AND e.created_at=x.latest ORDER BY e.created_at DESC LIMIT 30')
-            experiments = [_decoded(r[0]) for r in cur.fetchall()]
-            cur.execute('SELECT r.result_json FROM research_results r JOIN '
-                        '(SELECT strategy_key,MAX(id) AS latest FROM research_results '
-                        "GROUP BY strategy_key,JSON_EXTRACT(result_json,'$.period')) x ON r.id=x.latest ORDER BY r.id DESC LIMIT 500")
-            research = [_decoded(r[0]) for r in cur.fetchall()]
+            experiments = [_decoded(r[0],include_audit=include_audit) for r in cur.fetchall()]
+            research = []
+            mark = '%s' if self.host else '?'
+            def field(name):
+                value = f"JSON_EXTRACT(result_json,'$.{name}')"
+                return f'JSON_UNQUOTE({value})' if self.host else value
+            # The latest experiment already identifies the selected model and
+            # exact data vintage. Use indexed point lookups instead of grouping
+            # every historical JSON archive (which can exhaust TiDB memory).
+            for e in experiments:
+                filters = ['strategy_key='+mark, field('period')+'='+mark,
+                           field('asof')+'='+mark]
+                params = [e['selected'], e['period'], e['asof']]
+                for name in ('evaluation_version', 'data_fingerprint'):
+                    if e.get(name):
+                        filters.append(field(name)+'='+mark)
+                        params.append(e[name])
+                cur.execute('SELECT result_json FROM research_results WHERE '+
+                            ' AND '.join(filters)+' ORDER BY id DESC LIMIT 1', tuple(params))
+                row = cur.fetchone()
+                if row:
+                    research.append(_decoded(row[0],include_audit=include_audit))
+            if not experiments:
+                cur.execute('SELECT result_json FROM research_results ORDER BY id DESC LIMIT 30')
+                research = [_decoded(r[0],include_audit=include_audit) for r in cur.fetchall()]
         for e in experiments:
             for trial in e.get('trials', []):
                 key = f"{e['symbol']}:{trial['family']}:{trial['fast']}:{trial['slow']}"
