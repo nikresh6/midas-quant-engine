@@ -211,6 +211,7 @@ def test_daily_finalist_still_gets_10000_simulations(monkeypatch):
             assert min_observations==60
             return []
         def set_state(self,*args): pass
+        def get_state(self,*args): return None
         def event(self,*args): pass
     def evaluated(symbol,data,idea,timeframe,simulations):
         calls.append((symbol,simulations))
