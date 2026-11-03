@@ -219,7 +219,7 @@ def run_research(period, now=None, record_forward=True):
                     result['data_coverage'].update(feed='Yahoo actual ETF',requested_start=asset_bars[0]['t'])
             valid.append(result)
             if result.get('optimization'):
-                audit_evaluation(store,result,asset_bars)
+                audit_evaluation(store,result,asset_bars,spy_bars=data.get('SPY'))
         except (ValueError, TypeError, KeyError, IndexError) as exc:
             errors.append(str(exc)[:150])
     if not valid:
