@@ -2,39 +2,42 @@
 > midas-quant-web@0.1.0 test
 > node --test tests/*.test.mjs
 
-✔ all seven explicit historical checks total 100 independently of forward returns (0.521917ms)
-✔ fragile training loses resilience points without claiming sparse trades (0.064916ms)
-✔ each saved test receives its own score without borrowing current results (0.079333ms)
-✔ different evaluation methods cannot lend stress results on identical data (0.117791ms)
-✔ insufficient training or test entries cap historical points at 39 (0.066708ms)
-✔ cash-only and missing observations do not look like good strategies (0.060667ms)
-✔ a preliminary stress screen never earns finalist points (0.050583ms)
-✔ missing data is not silently counted as a failed test (0.285084ms)
-✔ bad returns, high costs, drawdown and negative stress lose their points (0.066833ms)
-✔ hourly comparisons cannot borrow daily tests or forward evidence (4.670583ms)
-✔ ranking is deterministic, missing last, sparse winners cannot dominate (0.093875ms)
-✔ fund scores describe each funds best candidate, not duplicated runs (0.065708ms)
-✔ latest evaluations collapse repeated runs and retain separate frequencies (0.073542ms)
-✔ fallback results prefer the newest saved same-bar result (0.346084ms)
-✔ feedback distinguishes failed checks from unavailable checks (0.125375ms)
-✔ same-bar reports from different data cannot lend stress evidence to a trial (0.055292ms)
-✔ winners require actual scores and exclude retired strategies (0.5195ms)
-✔ missing and nonfinite observations are explicit (8.626792ms)
-✔ Netlify ignores all nonproduction contexts before build (95.445875ms)
-✔ daily session dates never shift to the prior Central calendar date (0.227292ms)
-✔ history coverage belongs to its saved evaluation and never fills missing history (0.824875ms)
-✔ old backend exposes every saved trial without sharing OOS results (4.662292ms)
-✔ pending observations and unavailable results are never fabricated (0.515916ms)
-✔ newer training comparison cannot inherit an older holdout report (0.056208ms)
-✔ public health never forwards job payloads or private strategy details (0.556666ms)
-✔ all seven registered seed families explain their signal (0.350334ms)
-✔ unknown strategies do not inherit fabricated external sources (0.07175ms)
-✔ variant-specific metadata takes priority over family metadata (0.054375ms)
-ℹ tests 28
+✔ all seven explicit historical checks total 100 independently of forward returns (0.569625ms)
+✔ fragile training loses resilience points without claiming sparse trades (0.066791ms)
+✔ each saved test receives its own score without borrowing current results (0.079792ms)
+✔ different evaluation methods cannot lend stress results on identical data (0.121833ms)
+✔ insufficient training or test entries cap historical points at 39 (0.06525ms)
+✔ cash-only and missing observations do not look like good strategies (0.066834ms)
+✔ a preliminary stress screen never earns finalist points (0.051458ms)
+✔ missing data is not silently counted as a failed test (0.287208ms)
+✔ bad returns, high costs, drawdown and negative stress lose their points (0.0665ms)
+✔ hourly comparisons cannot borrow daily tests or forward evidence (4.828667ms)
+✔ ranking is deterministic, missing last, sparse winners cannot dominate (0.099ms)
+✔ fund scores describe each funds best candidate, not duplicated runs (0.066209ms)
+✔ latest evaluations collapse repeated runs and retain separate frequencies (0.075292ms)
+✔ fallback results prefer the newest saved same-bar result (0.386375ms)
+✔ feedback distinguishes failed checks from unavailable checks (0.130583ms)
+✔ same-bar reports from different data cannot lend stress evidence to a trial (0.05625ms)
+✔ missing and weak dashboard credentials fail closed (0.427625ms)
+✔ research health does not require paper brokerage or qualification (0.0715ms)
+✔ engine origins reject insecure or embedded credentials and ambiguous paths (0.166125ms)
+✔ winners require actual scores and exclude retired strategies (0.334125ms)
+✔ missing and nonfinite observations are explicit (10.026833ms)
+✔ Netlify ignores all nonproduction contexts before build (107.448084ms)
+✔ daily session dates never shift to the prior Central calendar date (0.273709ms)
+✔ history coverage belongs to its saved evaluation and never fills missing history (0.454166ms)
+✔ old backend exposes every saved trial without sharing OOS results (4.812375ms)
+✔ pending observations and unavailable results are never fabricated (0.886334ms)
+✔ newer training comparison cannot inherit an older holdout report (0.095292ms)
+✔ public health never forwards job payloads or private strategy details (0.682917ms)
+✔ all seven registered seed families explain their signal (0.314583ms)
+✔ unknown strategies do not inherit fabricated external sources (0.051459ms)
+✔ variant-specific metadata takes priority over family metadata (0.046958ms)
+ℹ tests 31
 ℹ suites 0
-ℹ pass 28
+ℹ pass 31
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 136.254458
+ℹ duration_ms 158.465333

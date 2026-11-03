@@ -1,0 +1,58 @@
+[
+  {
+    "family": "trend",
+    "source": "Internal MiDAS registry",
+    "external_source": "Undocumented",
+    "url": "https://github.com/nikresh6/midas-quant-engine/blob/a10667447c8ee66283487b06b1a8b9259193b0ad/engine/midas/research.py",
+    "authenticated_connector_verified": true,
+    "repository_access_required": true
+  },
+  {
+    "family": "reversion",
+    "source": "Internal MiDAS registry",
+    "external_source": "Undocumented",
+    "url": "https://github.com/nikresh6/midas-quant-engine/blob/a10667447c8ee66283487b06b1a8b9259193b0ad/engine/midas/research.py",
+    "authenticated_connector_verified": true,
+    "repository_access_required": true
+  },
+  {
+    "family": "breakout",
+    "source": "Internal MiDAS registry",
+    "external_source": "Undocumented",
+    "url": "https://github.com/nikresh6/midas-quant-engine/blob/a10667447c8ee66283487b06b1a8b9259193b0ad/engine/midas/research.py",
+    "authenticated_connector_verified": true,
+    "repository_access_required": true
+  },
+  {
+    "family": "momentum",
+    "source": "Internal MiDAS registry",
+    "external_source": "Undocumented",
+    "url": "https://github.com/nikresh6/midas-quant-engine/blob/0da708d6b80de7405471fdcf7238cb39b5dc7b15/engine/midas/research.py",
+    "authenticated_connector_verified": true,
+    "repository_access_required": true
+  },
+  {
+    "family": "volatility",
+    "source": "Internal MiDAS registry",
+    "external_source": "Undocumented",
+    "url": "https://github.com/nikresh6/midas-quant-engine/blob/0da708d6b80de7405471fdcf7238cb39b5dc7b15/engine/midas/research.py",
+    "authenticated_connector_verified": true,
+    "repository_access_required": true
+  },
+  {
+    "family": "variance_ratio",
+    "source": "Internal MiDAS registry",
+    "external_source": "Undocumented",
+    "url": "https://github.com/nikresh6/midas-quant-engine/blob/1367b83078d23b3ddfed0531e6eae2c4c11519e0/engine/midas/research.py",
+    "authenticated_connector_verified": true,
+    "repository_access_required": true
+  },
+  {
+    "family": "efficiency_ratio",
+    "source": "Internal MiDAS registry",
+    "external_source": "Undocumented",
+    "url": "https://github.com/nikresh6/midas-quant-engine/blob/b6ed1ad4cc6d284da84e2cc7d31d53ab30de7304/engine/midas/research.py",
+    "authenticated_connector_verified": true,
+    "repository_access_required": true
+  }
+]

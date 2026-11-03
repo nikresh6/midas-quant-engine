@@ -326,3 +326,25 @@ def test_public_health_returns_503_when_research_storage_is_unavailable(monkeypa
     assert result.json()['status'] == 'degraded'
     assert result.json()['storage_status'] == 'unavailable'
     assert 'account' not in result.json()
+
+
+def test_overview_compaction_preserves_trials_metrics_and_original_audit():
+    from copy import deepcopy
+    from midas.diagnostics import overview_payload
+    trial={'family':'trend','fast':20,'slow':80,'score':.4,'out_of_sample':{'total_return':.1},
+           'training_robustness':{'passed':False,'gates':{'cost':False},'audit':list(range(1000))},
+           'diagnostics':{'baseline':{'sharpe':1},'holdout_folds':[{'total_return':.1}]*3,
+                          'cost_bps':{'32':{'total_return':-.1}},'extra':list(range(1000))}}
+    result={'optimization':{'trials':[trial]*21,'method':'training-only'},'robustness':{'simulations':10000},
+            'period_diagnostics':[trial]*100}
+    source={'research':[result],'experiments':[{'trials':[trial]*21}],
+            'strategies':[{'evaluations':{'daily':{'trial':trial,'result':result}}}]}
+    before=deepcopy(source);out=overview_payload(source)
+    assert source==before
+    assert out['research'][0]['optimization']['trials_count']==21
+    assert len(out['experiments'][0]['trials'])==21
+    saved=out['strategies'][0]['evaluations']['daily']['trial']
+    assert saved['out_of_sample']==trial['out_of_sample']
+    assert saved['training_robustness']['passed'] is False
+    assert saved['diagnostics']['cost_bps']==trial['diagnostics']['cost_bps']
+    assert out['research'][0]['robustness']['simulations']==10000

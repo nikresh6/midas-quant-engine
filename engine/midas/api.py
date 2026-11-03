@@ -17,7 +17,7 @@ from .storage import Storage
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title='Midas Engine API', version='3.0.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
-# No wildcard CORS. Vercel proxies these requests server-to-server.
+# No wildcard CORS. Netlify proxies these requests server-to-server.
 
 def require_token(token: str | None):
     expected = os.getenv('MIDAS_API_TOKEN')
@@ -35,8 +35,10 @@ def health():
         result.update(storage_status='connected', scheduler_status=readiness['status'],
                       last_tick=readiness['last_tick'],
                       last_completed_at=readiness['last_completed_at'])
-    except Exception:
+    except Exception as exc:
         result.update(status='degraded', storage_status='unavailable', scheduler_status='unknown')
+        # Numeric driver codes aid diagnosis without publishing SQL or credentials.
+        result['storage_error_code']=exc.args[0] if exc.args and isinstance(exc.args[0],int) else None
         return JSONResponse(status_code=503, content=result)
     return result
 
@@ -107,7 +109,8 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['research_health']={'status':'storage_unavailable'}
         result['paper_execution_enabled']=False
         result['errors'].append('Research storage unavailable: '+type(err).__name__)
-    return dashboard_payload(result)
+    from .diagnostics import overview_payload
+    return overview_payload(dashboard_payload(result))
 
 
 @app.post('/v1/jobs/tick', status_code=202)
@@ -196,4 +199,3 @@ def daily_research(background_tasks: BackgroundTasks,
         raise HTTPException(503, "Research storage unavailable; job was NOT queued") from exc
     background_tasks.add_task(_scheduled_daily_research)
     return {'accepted':True,'research_only':True}
-

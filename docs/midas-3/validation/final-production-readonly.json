@@ -1,0 +1,30 @@
+{
+  "checked_at": "2026-11-03T15:48:15.259075+00:00",
+  "scope": "Live read-only requests; no deployment or database writes",
+  "tidb_tls_select": true,
+  "render_health": {
+    "status": 503,
+    "health": {
+      "service": "midas-engine",
+      "version": "0.5.0",
+      "status": "degraded",
+      "checked_at": "2026-11-03T15:48:16.983155+00:00",
+      "commit": "45a26d7063c81ae3cf9e6abcaa72b25812901df1",
+      "storage_status": "unavailable",
+      "scheduler_status": "unknown"
+    }
+  },
+  "render_overview": {
+    "status": 200,
+    "research_ready": false,
+    "strategies": 0,
+    "paper_execution_enabled": false,
+    "errors": [
+      "Research storage unavailable: OperationalError"
+    ]
+  },
+  "netlify_health": {
+    "status": 404,
+    "content_type": "text/html; charset=utf-8"
+  }
+}

@@ -25,6 +25,32 @@ def dashboard_payload(value):
     return result
 
 
+def overview_payload(value):
+    """Presentation copy only; full immutable records remain in SQL.
+
+    Avoid multiplying the entire candidate library inside every selected result.
+    Keep every strategy, experiment trial and displayed assessment metric.
+    """
+    if isinstance(value,list):
+        return [overview_payload(v) for v in value]
+    if not isinstance(value,dict):
+        return value
+    result={}
+    for key,item in value.items():
+        if key=='period_diagnostics':
+            continue  # Full diagnostic windows are retained in the SQL audit.
+        if key=='optimization' and isinstance(item,dict):
+            result[key]=overview_payload({k:v for k,v in item.items() if k!='trials'})
+            result[key]['trials_count']=len(item.get('trials',[]))
+        elif key=='training_robustness' and isinstance(item,dict):
+            result[key]=dashboard_payload({k:v for k,v in item.items() if k in ('passed','gates','historical_checks')})
+        elif key=='diagnostics' and isinstance(item,dict):
+            result[key]=overview_payload({k:v for k,v in item.items() if k in ('baseline','holdout_folds','cost_bps','reporting_only','one_bar_delay','exposure','position_changes')})
+        else:
+            result[key]=overview_payload(item)
+    return result
+
+
 def research_health(store, now=None):
     now = now or datetime.now(timezone.utc)
     heartbeat = store.get_state('scheduler_heartbeat') or {}

@@ -1,5 +1,7 @@
 # MiDAS 3 audit — 2026-11-03
 
+**Historical baseline audit.** The subsequent production SQL/backup checks, Netlify root cause, current backend outage and final blockers supersede these initial observations; see [READINESS.md](READINESS.md).
+
 Audited main 45a26d7, PR 25 at 5330231, PR 30 at 451ccd8, actual source and connected provider reads. No production mutation.
 
 | Area | Exists | Missing / action |

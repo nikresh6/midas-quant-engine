@@ -96,20 +96,24 @@ class ResearchStore:
             # Reclaim interrupted jobs, bounded by three attempts.
             cur.execute("UPDATE stress_queue SET status='pending' WHERE status='running' AND attempts<3 AND started_at<"+mark,((now-timedelta(minutes=30)).isoformat(),))
             cur.execute("UPDATE stress_queue SET status='failed' WHERE status='running' AND attempts>=3 AND started_at<"+mark,((now-timedelta(minutes=30)).isoformat(),))
-            cur.execute("SELECT task_id,strategy_key,payload_json FROM stress_queue WHERE status='pending' AND attempts<3 ORDER BY DATE(created_at),priority DESC,created_at,task_id LIMIT 1"+(' FOR UPDATE' if self.host else ''))
+            cur.execute("SELECT task_id,strategy_key,payload_json,attempts FROM stress_queue WHERE status='pending' AND attempts<3 ORDER BY DATE(created_at),priority DESC,created_at,task_id LIMIT 1"+(' FOR UPDATE' if self.host else ''))
             row=cur.fetchone()
             if not row:
                 return None
             cur.execute("UPDATE stress_queue SET status='running',started_at="+mark+',attempts=attempts+1 WHERE task_id='+mark,(now.isoformat(),row[0]))
-            return {'task_id':row[0],'strategy_key':row[1],'payload':json.loads(row[2]) if isinstance(row[2],str) else row[2]}
+            return {'task_id':row[0],'strategy_key':row[1],'attempt':row[3]+1,
+                    'payload':json.loads(row[2]) if isinstance(row[2],str) else row[2]}
 
     def finish_stress(self, task, summary=None, error=None):
         mark='%s' if self.host else '?'
         payload={k:v for k,v in task['payload'].items() if k!='returns'}
         payload.update(result=summary,error=error,finished_at=datetime.now(timezone.utc).isoformat())
         with self.connect() as db:
-            db.cursor().execute('UPDATE stress_queue SET status='+mark+',payload_json='+mark+' WHERE task_id='+mark,
-                                ('failed' if error else 'completed',json.dumps(payload,allow_nan=False),task['task_id']))
+            cur=db.cursor()
+            cur.execute('UPDATE stress_queue SET status='+mark+',payload_json='+mark+' WHERE task_id='+mark+
+                        " AND status='running' AND attempts="+mark,
+                        ('failed' if error else 'completed',json.dumps(payload,allow_nan=False),task['task_id'],task['attempt']))
+            return cur.rowcount == 1
 
     def stress_status(self):
         with self.connect() as db:

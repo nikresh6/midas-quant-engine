@@ -59,9 +59,14 @@ def audit_evaluation(store, result, bars):
         store.record_evidence(key,result['period'],result['asof'],result['data_fingerprint'],quality)
         if result['period']=='daily':
             train_held=held[:lower]
-            eligible=len(net[:lower])>=90 and len(entry_indices(train_held))>=5 and np.count_nonzero(train_held)>=20
+            counts={'training_returns':len(net[:lower]),'training_entries':len(entry_indices(train_held)),
+                    'active_training_bars':int(np.count_nonzero(train_held))}
+            minimums={'training_returns':90,'training_entries':5,'active_training_bars':20}
+            missing=[f'{k.replace("_"," ")}: {counts[k]} < {v}' for k,v in minimums.items() if counts[k]<v]
+            eligible=not missing
             stress_coverage.append({'strategy_key':key,'eligible':bool(eligible),
-                'reason':'Eligible' if eligible else 'Need >=90 returns, >=5 training entries and >=20 active bars'})
+                'counts':counts,'minimums':minimums,
+                'reason':'Eligible' if eligible else '; '.join(missing)})
             if eligible:
                 store.enqueue_stress(key,data_fingerprint(bars[:count])+':frozen-training',net[:lower],int(trial['informative']))
 

@@ -1,0 +1,10 @@
+{
+  "scope": "Actual production snapshot, isolated local v3 API; no live broker credentials",
+  "strategies": 105,
+  "response_bytes_before": 8868610,
+  "response_bytes": 2445104,
+  "seconds": 0.6474775829701684,
+  "peak_rss_bytes": 175210496,
+  "legacy_forward_excluded": true,
+  "paper_execution_enabled": false
+}

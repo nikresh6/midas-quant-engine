@@ -1,0 +1,342 @@
+{
+  "scope": "Local execution on actual read-only production snapshot; no Render v3 execution or TiDB writes",
+  "pairs": 105,
+  "eligible": 92,
+  "ineligible": [
+    {
+      "strategy_key": "SPY:trend:40:120",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 4,
+        "active_training_bars": 1210
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 4 < 5"
+    },
+    {
+      "strategy_key": "SPY:variance_ratio:2:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 1,
+        "active_training_bars": 1
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 1 < 5; active training bars: 1 < 20"
+    },
+    {
+      "strategy_key": "SPY:variance_ratio:4:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 0,
+        "active_training_bars": 0
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 0 < 5; active training bars: 0 < 20"
+    },
+    {
+      "strategy_key": "SPY:variance_ratio:8:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 0,
+        "active_training_bars": 0
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 0 < 5; active training bars: 0 < 20"
+    },
+    {
+      "strategy_key": "QQQ:trend:40:120",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 3,
+        "active_training_bars": 1261
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 3 < 5"
+    },
+    {
+      "strategy_key": "QQQ:variance_ratio:2:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 1,
+        "active_training_bars": 2
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 1 < 5; active training bars: 2 < 20"
+    },
+    {
+      "strategy_key": "QQQ:variance_ratio:4:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 0,
+        "active_training_bars": 0
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 0 < 5; active training bars: 0 < 20"
+    },
+    {
+      "strategy_key": "QQQ:variance_ratio:8:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 0,
+        "active_training_bars": 0
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 0 < 5; active training bars: 0 < 20"
+    },
+    {
+      "strategy_key": "IWM:variance_ratio:2:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 2,
+        "active_training_bars": 2
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 2 < 5; active training bars: 2 < 20"
+    },
+    {
+      "strategy_key": "TLT:variance_ratio:2:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 0,
+        "active_training_bars": 0
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 0 < 5; active training bars: 0 < 20"
+    },
+    {
+      "strategy_key": "TLT:variance_ratio:4:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 0,
+        "active_training_bars": 0
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 0 < 5; active training bars: 0 < 20"
+    },
+    {
+      "strategy_key": "TLT:variance_ratio:8:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 3,
+        "active_training_bars": 17
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 3 < 5; active training bars: 17 < 20"
+    },
+    {
+      "strategy_key": "GLD:variance_ratio:2:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 1497,
+        "training_entries": 3,
+        "active_training_bars": 7
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 3 < 5; active training bars: 7 < 20"
+    }
+  ],
+  "queue": {
+    "completed": 92
+  },
+  "simulations": 920000,
+  "cpu_seconds": 19.621657,
+  "wall_seconds": 19.778660833020695,
+  "peak_rss_bytes": 74973184,
+  "passes": [
+    {
+      "completed": [
+        "SPY:trend:10:60",
+        "SPY:trend:20:80",
+        "SPY:reversion:3:25",
+        "SPY:reversion:5:30",
+        "SPY:reversion:8:40",
+        "SPY:breakout:10:60",
+        "SPY:breakout:20:90",
+        "SPY:breakout:40:120",
+        "SPY:momentum:20:90",
+        "SPY:momentum:40:120",
+        "SPY:momentum:60:200",
+        "SPY:volatility:10:60",
+        "SPY:volatility:20:90",
+        "SPY:volatility:30:120",
+        "SPY:efficiency_ratio:10:60",
+        "SPY:efficiency_ratio:20:90",
+        "SPY:efficiency_ratio:30:120",
+        "QQQ:trend:10:60",
+        "QQQ:trend:20:80",
+        "QQQ:reversion:3:25",
+        "QQQ:reversion:5:30",
+        "QQQ:reversion:8:40",
+        "QQQ:breakout:10:60",
+        "QQQ:breakout:20:90",
+        "QQQ:breakout:40:120",
+        "QQQ:momentum:20:90",
+        "QQQ:momentum:40:120",
+        "QQQ:momentum:60:200",
+        "QQQ:volatility:10:60",
+        "QQQ:volatility:20:90",
+        "QQQ:volatility:30:120",
+        "QQQ:efficiency_ratio:10:60",
+        "QQQ:efficiency_ratio:20:90",
+        "QQQ:efficiency_ratio:30:120",
+        "IWM:trend:10:60",
+        "IWM:trend:20:80",
+        "IWM:trend:40:120",
+        "IWM:reversion:3:25",
+        "IWM:reversion:5:30",
+        "IWM:reversion:8:40",
+        "IWM:breakout:10:60",
+        "IWM:breakout:20:90",
+        "IWM:breakout:40:120",
+        "IWM:momentum:20:90",
+        "IWM:momentum:40:120",
+        "IWM:momentum:60:200",
+        "IWM:volatility:10:60",
+        "IWM:volatility:20:90",
+        "IWM:volatility:30:120",
+        "IWM:efficiency_ratio:10:60",
+        "IWM:efficiency_ratio:20:90",
+        "IWM:efficiency_ratio:30:120",
+        "TLT:trend:10:60",
+        "TLT:trend:20:80",
+        "TLT:trend:40:120",
+        "TLT:reversion:3:25",
+        "TLT:reversion:5:30",
+        "TLT:reversion:8:40",
+        "TLT:breakout:10:60",
+        "TLT:breakout:20:90",
+        "TLT:breakout:40:120",
+        "TLT:momentum:20:90",
+        "TLT:momentum:40:120",
+        "TLT:momentum:60:200",
+        "TLT:volatility:10:60",
+        "TLT:volatility:20:90",
+        "TLT:volatility:30:120",
+        "TLT:efficiency_ratio:10:60",
+        "TLT:efficiency_ratio:20:90",
+        "TLT:efficiency_ratio:30:120",
+        "GLD:trend:10:60",
+        "GLD:trend:20:80",
+        "GLD:trend:40:120",
+        "GLD:reversion:3:25",
+        "GLD:reversion:5:30",
+        "GLD:reversion:8:40",
+        "GLD:breakout:10:60",
+        "GLD:breakout:20:90",
+        "GLD:breakout:40:120",
+        "GLD:momentum:20:90",
+        "GLD:momentum:40:120",
+        "GLD:momentum:60:200",
+        "GLD:volatility:10:60",
+        "GLD:volatility:20:90",
+        "GLD:volatility:30:120",
+        "GLD:efficiency_ratio:10:60",
+        "GLD:efficiency_ratio:20:90",
+        "GLD:efficiency_ratio:30:120",
+        "IWM:variance_ratio:4:126",
+        "IWM:variance_ratio:8:126",
+        "GLD:variance_ratio:4:126",
+        "GLD:variance_ratio:8:126"
+      ],
+      "cpu_seconds": 12.3085,
+      "budget_cpu_seconds": 15.0,
+      "max_tasks": 105,
+      "budget_note": "Non-preemptive; one bounded task may finish after the CPU budget"
+    }
+  ],
+  "histories": {
+    "SPY": {
+      "count": 2724,
+      "first": "2016-01-04T05:00:00Z",
+      "last": "2026-11-02T05:00:00Z"
+    },
+    "QQQ": {
+      "count": 2724,
+      "first": "2016-01-04T05:00:00Z",
+      "last": "2026-11-02T05:00:00Z"
+    },
+    "IWM": {
+      "count": 2724,
+      "first": "2016-01-04T05:00:00Z",
+      "last": "2026-11-02T05:00:00Z"
+    },
+    "TLT": {
+      "count": 2724,
+      "first": "2016-01-04T05:00:00Z",
+      "last": "2026-11-02T05:00:00Z"
+    },
+    "GLD": {
+      "count": 2724,
+      "first": "2016-01-04T05:00:00Z",
+      "last": "2026-11-02T05:00:00Z"
+    }
+  },
+  "twins_per_etf": 5,
+  "independent_observations_added": 0,
+  "forward_sessions_added": 0,
+  "orders_submitted": 0
+}

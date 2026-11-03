@@ -421,6 +421,7 @@ function StrategyDetail({ row, onClose, period }) {
             publication date are not documented.
           </p>
           <h3>Where the idea came from</h3>
+          <p className="footnote">Internal source links require access to the MiDAS GitHub repository.</p>
           <p>{p.source_title}</p>
           <p className="footnote">
             {p.source_status}. {p.variant_status}
@@ -431,7 +432,7 @@ function StrategyDetail({ row, onClose, period }) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              Read verified source ↗
+              {p.source_url ? "Read documented source ↗" : "View internal registry history ↗"}
             </a>
           )}
         </div>
@@ -761,6 +762,13 @@ function Stress({ data }) {
         out-of-sample qualification is separate. 10,000 simulations add zero
         independent market observations.
       </p>
+      {s?.coverage?.length > 0 && (
+        <details>
+          <summary>{s.coverage.filter(x => x.eligible).length} eligible / {s.coverage.length} evaluated pairs — eligibility details</summary>
+          <p>At least 90 training returns, five entries and 20 active training bars are required. Ineligible pairs remain in the research registry.</p>
+          <ul>{s.coverage.filter(x => !x.eligible).map(x => <li key={x.strategy_key}>{x.strategy_key}: {x.reason}</li>)}</ul>
+        </details>
+      )}
       {s?.tasks?.length ? (
         <div className="table-wrap">
           <table>

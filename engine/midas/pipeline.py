@@ -310,7 +310,8 @@ def tick(now=None):
             outcomes.append({"job":"paper", "status":"failed", "error":str(exc)[:200]})
     from .stress_review import drain
     try:
-        if store.stress_status()['counts'].get('pending',0):
+        counts=store.stress_status()['counts']
+        if counts.get('pending',0) or counts.get('running',0):
             reviewed=drain(store,cpu_seconds=2.,max_tasks=10)
             outcomes.append({'job':'daily_stress_queue','status':'completed','result':reviewed})
     except Exception as exc:
@@ -319,6 +320,5 @@ def tick(now=None):
                     "finished_at": datetime.now(timezone.utc).isoformat(),
                     "outcomes": [{"job": o["job"], "status": o["status"]} for o in outcomes]})
     return {"timestamp": now.isoformat(), "jobs": outcomes, "schedule": plan}
-
 
 

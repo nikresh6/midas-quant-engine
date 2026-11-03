@@ -244,3 +244,39 @@ def test_legacy_schema_migration_marks_existing_rows_without_rewriting(tmp_path,
     with migrated.connect() as db:
         row=db.execute('SELECT realized_return,evidence_policy FROM strategy_shadows').fetchone()
         assert row==(.1,'legacy')
+
+
+def test_expired_worker_cannot_overwrite_reclaimed_stress_result(store):
+    values=np.random.default_rng(7).normal(0,.01,120)
+    store.enqueue_stress('SPY:trend:20:80','lease',values)
+    old=store.claim_stress()
+    with store.connect() as db:db.execute("UPDATE stress_queue SET started_at='2000-01-01'")
+    fresh=store.claim_stress()
+    assert fresh['attempt']==old['attempt']+1
+    assert not store.finish_stress(old,summary={'wrong_worker':True})
+    assert store.finish_stress(fresh,summary={'simulations':10000,'independent_observations_added':0})
+    assert not store.finish_stress(old,error='late error')
+    assert store.stress_status()['counts']=={'completed':1}
+
+
+def test_scheduler_recovers_queue_with_only_running_tasks(store,monkeypatch):
+    from midas import pipeline,research_calendar
+    store.enqueue_stress('SPY:trend:20:80','restart',np.random.default_rng(7).normal(0,.01,120))
+    store.claim_stress()
+    with store.connect() as db:db.execute("UPDATE stress_queue SET started_at='2000-01-01'")
+    monkeypatch.setattr(pipeline,'Storage',lambda:store)
+    monkeypatch.setattr(pipeline,'Alpaca',lambda:None)
+    monkeypatch.setattr(research_calendar,'market_calendar',lambda *a:[{'date':'2026-11-03','open':'09:30','close':'16:00'}])
+    result=pipeline.tick(datetime(2026,11,3,12,tzinfo=timezone.utc))
+    assert any(j['job']=='daily_stress_queue' for j in result['jobs'])
+    assert store.stress_status()['counts']=={'completed':1}
+    assert store.quality_summaries()=={}
+
+
+def test_interrupted_queue_stops_after_three_attempts(store):
+    store.enqueue_stress('SPY:trend:20:80','three',np.random.default_rng(7).normal(0,.01,120))
+    for attempt in range(1,4):
+        task=store.claim_stress();assert task['attempt']==attempt
+        with store.connect() as db:db.execute("UPDATE stress_queue SET started_at='2000-01-01'")
+    assert store.claim_stress() is None
+    assert store.stress_status()['counts']=={'failed':1}

@@ -7,7 +7,7 @@ import argparse,json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-parser=argparse.ArgumentParser();parser.add_argument('--output-dir',required=True);args=parser.parse_args()
+parser=argparse.ArgumentParser();parser.add_argument('--output-dir',required=True);parser.add_argument('--base-url',default='http://127.0.0.1:3000');args=parser.parse_args()
 out=Path(args.output_dir);out.mkdir(parents=True,exist_ok=True)
 results=[]
 with sync_playwright() as p:
@@ -15,9 +15,10 @@ with sync_playwright() as p:
     for name,width,height in [('desktop',1440,1050),('mobile',390,844)]:
         context=browser.new_context(viewport={'width':width,'height':height},device_scale_factor=1,
                                     http_credentials={'username':'preview','password':'local-preview-only'})
-        page=context.new_page();errors=[]
+        page=context.new_page();errors=[];failed_assets=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto('http://127.0.0.1:3000',wait_until='networkidle')
+        page.on('response',lambda r:failed_assets.append(r.url) if '/_next/static/' in r.url and r.status>=400 else None)
+        page.goto(args.base_url,wait_until='networkidle')
         page.locator('.connection-dot.positive').wait_for()
         for tab in ['Overview','Strategies','Research lab','Market conditions','System']:
             page.get_by_role('navigation',name='Workspace').get_by_role('button',name=tab).click()
@@ -38,6 +39,10 @@ with sync_playwright() as p:
                 for view in ['Experiments','Improvements','Activity']:
                     page.get_by_role('tab',name=view,exact=True).click()
                     assert page.get_by_role('tab',name=view,exact=True).get_attribute('aria-selected')=='true'
+                    if view=='Experiments':
+                        page.locator('summary').filter(has_text='eligibility details').click()
+                        page.get_by_text('training entries: 2 < 5; active training bars: 19 < 20',exact=False).wait_for()
+                        page.screenshot(path=str(out/f'stress-eligibility-{name}.png'),full_page=True)
             if tab=='Market conditions':
                 twins=page.get_by_role('group',name='Choose historical twin').get_by_role('button')
                 assert twins.count()==5
@@ -50,13 +55,14 @@ with sync_playwright() as p:
         page.get_by_role('button',name='Refresh research data').click()
         page.get_by_role('button',name='Refresh research data').wait_for(state='visible')
         assert not errors,errors
+        assert not failed_assets,failed_assets
         results.append({'viewport':name,'pages':5,'overflow':False,'page_errors':errors,
                         'interactions':['navigation','fund filter','status filter','strategy detail','lab tabs','all five twins','all five funds','comparison disclosure','refresh'],
                         'source':'Actual local vendor-history backtests; zero fabricated forward or broker results'})
         context.close()
     context=browser.new_context(http_credentials={'username':'preview','password':'local-preview-only'})
     page=context.new_page();page.route('**/api/overview',lambda route:route.abort())
-    page.goto('http://127.0.0.1:3000',wait_until='networkidle')
+    page.goto(args.base_url,wait_until='networkidle')
     page.get_by_text('Research connection unavailable',exact=True).wait_for()
     page.screenshot(path=str(out/'connection-error-desktop.png'),full_page=True)
     results.append({'error_state':'verified','successful_results_fabricated':False})

@@ -1,5 +1,6 @@
 import {NextResponse} from 'next/server';
 import {timingSafeEqual} from 'node:crypto';
+import {engineURL} from '../../../../lib/engine-connection.mjs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 export async function GET(request) {
@@ -16,10 +17,9 @@ export async function GET(request) {
   const controller = new AbortController();
   const timer = setTimeout(()=>controller.abort(),55000);
   try {
-    const base = new URL(url);
-    if (base.protocol !== 'https:') throw new Error('Invalid engine URL');
+    const base = engineURL(url);
     const response = await fetch(new URL('/v1/jobs/daily-research',base),{
-      method:'POST',headers:{'x-midas-token':token},cache:'no-store',signal:controller.signal,
+      method:'POST',headers:{'x-midas-token':token},cache:'no-store',redirect:'error',signal:controller.signal,
     });
     if (!response.ok) {
       console.error('Daily research trigger failed',response.status);
