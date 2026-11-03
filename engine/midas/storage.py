@@ -413,9 +413,16 @@ class Storage(ResearchStore):
             cur.execute('SELECT strategy_key,symbol,bar_time,signal,realized_return,benchmark_return,evidence_policy '+
                         'FROM strategy_shadows ORDER BY bar_time DESC LIMIT 30000')
             rows = cur.fetchall()
+        # A completed SPY session supplies its own raw SPY buy-and-hold
+        # reference for every matching ETF decision date. No backfilling.
+        spy_by_date = {}
+        for _,symbol,date,_,ret,benchmark,policy in rows:
+            if symbol == 'SPY' and policy == 'delayed-v3' and ret is not None and benchmark is not None:
+                spy_by_date.setdefault(date,float(benchmark))
         groups = {}
         for key,symbol,date,position,ret,benchmark,policy in rows:
             entry = groups.setdefault(key, {'symbol':symbol,'samples':[],'benchmarks':[],
+                                            'spy_benchmarks':[],
                                             'latest_bar':date,'signal':float(position),'legacy':0})
             if policy!='delayed-v3':
                 entry['legacy']+=int(ret is not None)
@@ -423,12 +430,18 @@ class Storage(ResearchStore):
             if ret is not None and len(entry['samples']) < 90:
                 entry['samples'].append(float(ret))
                 entry['benchmarks'].append(float(benchmark))
+                entry['spy_benchmarks'].append(spy_by_date.get(date))
         results = []
         for key,entry in groups.items():
             earned = np.asarray(entry['samples'][::-1])
             bench = np.asarray(entry['benchmarks'][::-1])
             values = metrics(earned) if len(earned) >= 30 else None
             excess = float(np.prod(1+earned) - np.prod(1+bench))
+            spy_values=entry['spy_benchmarks']
+            spy_complete=bool(spy_values) and all(v is not None for v in spy_values)
+            spy_excess=(float(np.prod(1+earned) -
+                              np.prod(1+np.asarray(spy_values[::-1],dtype=float)))
+                        if spy_complete else None)
             count = len(earned)
             eligible = (count >= min_observations and values is not None and values['sharpe'] > .5 and
                         values['total_return'] > 0 and values['max_drawdown'] > -.10 and excess > 0)
@@ -437,6 +450,9 @@ class Storage(ResearchStore):
                             'return':values['total_return'] if values else (float(np.prod(1+earned)-1) if count else None),
                             'max_drawdown':values['max_drawdown'] if values else (float(np.min(np.cumprod(1+earned)/np.maximum.accumulate(np.r_[1.,np.cumprod(1+earned)])[1:]-1)) if count else None),
                             'excess_total_return':excess if count else None,
+                            'excess_spy_total_return':spy_excess,
+                            'spy_coverage_sessions':sum(v is not None for v in spy_values),
+                            'beats_spy':spy_excess>0 if spy_excess is not None else None,
                             'eligible_shadow':bool(eligible),'signal':entry['signal'],
                             'legacy_observations_excluded':entry['legacy'],'evidence_policy':'delayed-v3',
                             'latest_bar':entry['latest_bar']})
