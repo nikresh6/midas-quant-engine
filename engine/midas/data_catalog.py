@@ -110,7 +110,7 @@ def refresh_macro(store, now=None, fetcher=fred_series, full=False, max_fetch=1)
                 'downloaded_at':new['downloaded_at'],
                 'causal_eligible':False,
                 'source_url':'https://fred.stlouisfed.org/series/'+series,
-                'limitation':new['limitation'],
+                'limitation':new.get('limitation','Latest revised observations, publication vintage not verified'),
             })
             store.set_state(retry_key,None)
             result.append(new)
