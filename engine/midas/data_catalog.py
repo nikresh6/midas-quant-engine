@@ -67,9 +67,10 @@ def fred_series(series, start='1776-01-01', session=None):
             'limitation':'Latest revised vintage; exact historical publication timestamps unavailable'}
 
 
-def refresh_macro(store, now=None, fetcher=fred_series, full=False):
+def refresh_macro(store, now=None, fetcher=fred_series, full=False, max_fetch=1):
     now=now or datetime.now(timezone.utc)
     result=[]
+    fetches=0
     for series in CATALOG:
         if series in RESTRICTED_SERIES:
             result.append({'id':series,'status':'blocked_rights_review','rows':[]})
@@ -79,6 +80,10 @@ def refresh_macro(store, now=None, fetcher=fred_series, full=False):
         if not full and old and (now-datetime.fromisoformat(old['downloaded_at'])).total_seconds()<86400:
             result.append(old)
             continue
+        if fetches >= max_fetch:
+            result.append(old if old else {'id':series,'status':'pending_refresh','rows':[]})
+            continue
+        fetches += 1
         # Overlap recent observations, preserve full historical descriptive values.
         start=(datetime.fromisoformat(old['rows'][-1]['date'])-timedelta(days=400)).date().isoformat() if not full and old and old.get('rows') else '1776-01-01'
         try:
