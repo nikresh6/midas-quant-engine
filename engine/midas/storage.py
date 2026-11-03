@@ -502,3 +502,49 @@ class Storage:
         return [{'symbol':r[0],'qty':float(r[1]),'strategy_key':r[2]} for r in rows]
 
 
+
+
+    def state_once(self, key, value):
+        """Immutable insert for frozen model artifacts and forward events."""
+        payload=json.dumps(value,allow_nan=False)
+        with self.connect() as db:
+            cur=db.cursor()
+            cur.execute(('INSERT IGNORE INTO engine_state(state_key,value_json) VALUES(%s,%s)'
+                         if self.host else
+                         'INSERT OR IGNORE INTO engine_state(state_key,value_json) VALUES(?,?)'),
+                        (key,payload))
+            return cur.rowcount==1
+
+    def state_prefix(self, prefix, limit=1000):
+        if '%' in prefix or '_' in prefix:
+            raise ValueError('Wildcard state prefix not allowed')
+        mark='%s' if self.host else '?'
+        with self.connect() as db:
+            cur=db.cursor()
+            cur.execute('SELECT value_json FROM engine_state WHERE state_key LIKE '+mark+
+                        ' ORDER BY state_key DESC LIMIT '+str(max(1,min(1000,int(limit)))),(prefix+'%',))
+            return [_decoded(r[0]) for r in cur.fetchall()]
+
+    def paper_intents(self):
+        with self.connect() as db:
+            cur=db.cursor()
+            cur.execute('SELECT client_id,symbol,side,qty,broker_id,status FROM paper_intents ORDER BY created_at LIMIT 1001')
+            rows=cur.fetchall()
+        if len(rows)>1000:
+            raise ValueError('Paper intent reconciliation capacity exceeded')
+        return [dict(zip(('client_id','symbol','side','qty','broker_id','status'),r)) for r in rows]
+
+    def advance_paper_peak(self, equity):
+        """Monotonic high-water update across concurrent workers."""
+        self.state_once('paper-sleeve:high-water',{'equity':1000.})
+        mark='%s' if self.host else '?'
+        with self.connect() as db:
+            cur=db.cursor()
+            if not self.host:cur.execute('BEGIN IMMEDIATE')
+            cur.execute('SELECT value_json FROM engine_state WHERE state_key='+mark+
+                        (' FOR UPDATE' if self.host else ''),('paper-sleeve:high-water',))
+            prior=_decoded(cur.fetchone()[0])
+            peak=max(1000.,float(equity),float(prior['equity']))
+            cur.execute('UPDATE engine_state SET value_json='+mark+' WHERE state_key='+mark,
+                        (json.dumps({'equity':peak},allow_nan=False),'paper-sleeve:high-water'))
+            return peak

@@ -70,6 +70,8 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['errors'].append(f'Broker: {err}')
     try:
         storage=Storage()
+        result['market_matching']={s:storage.get_state(f'analog-latest:{s}') for s in SYMBOLS}
+        result['paper_reconciliation']=storage.get_state('paper-reconciliation:latest')
         result['research']=storage.recent_research(20)
         result['experiments']=storage.recent_experiments(15)
         result['jobs']=storage.recent_jobs(30)
@@ -77,8 +79,10 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['adaptive_learning']=storage.get_state(LATEST_KEY)
         result['shadow_leaders']=[s['forward'] for s in result['strategies'] if s['forward'] is not None]
         result['research_health']=research_health(storage)
-        result['paper_execution_enabled']=False
-        result['paper_execution_blocker']='Independent MiDAS paper fill and cash-flow reconciliation not implemented'
+        from .paper import enabled
+        from .paper_policy import approval_valid
+        result['paper_execution_enabled']=bool(enabled() and approval_valid(storage.get_state('paper-execution:approval:v1')))
+        result['paper_execution_blocker']='Paper execution frozen pending verified reconciliation, qualified model and independent forward evidence'
         result['research_ready']=True
     except Exception as err:
         result['research_ready']=False
@@ -179,3 +183,4 @@ def daily_research(background_tasks: BackgroundTasks,
         raise HTTPException(503, "Research storage unavailable; job was NOT queued") from exc
     background_tasks.add_task(_scheduled_daily_research)
     return {'accepted':True,'research_only':True}
+

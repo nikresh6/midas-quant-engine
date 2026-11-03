@@ -131,6 +131,61 @@ function StatusStrip({ data }) {
     </div>
   );
 }
+function MarketMatching({ data }) {
+  const [symbol, setSymbol] = useState("SPY");
+  const report = data?.market_matching?.[symbol];
+  const decision = report?.latest;
+  const forward = report?.forward;
+  const ledger = data?.paper_reconciliation;
+  return (
+    <section className="panel matching-panel">
+      <Heading kicker="MARKET MATCHING" title="What would MiDAS choose today?">
+        <label>Fund <select aria-label="Market matching fund" value={symbol} onChange={e => setSymbol(e.target.value)}>
+          {Object.keys(FUND_NAMES).map(s => <option key={s} value={s}>{s}</option>)}
+        </select></label>
+      </Heading>
+      {!report ? <Empty title="No market-matching run recorded">
+        This model needs a completed daily research run. No decision or forward return is invented.
+      </Empty> : <>
+        <div className="matching-decision">
+          <div><span className="eyebrow">SHADOW DECISION</span>
+            <h3>{decision?.signal > 0 ? "Observe a long position" : "Hold cash"}</h3>
+            <p>{decision?.reason}. Rule: {decision?.selected_rule}. Data through {when(report.last_bar)}.</p>
+          </div>
+          <div><span className="eyebrow">INDEPENDENT FORWARD SESSIONS</span>
+            <strong>{number(forward?.sessions)} / 60</strong>
+            <p>{number(forward?.active_sessions)} active sessions. Simulated observations, not broker fills.</p>
+          </div>
+        </div>
+        <dl className="fact-list">
+          <div><dt>Historical diagnostic return</dt><dd>{pct(report.historical?.total_return)}</dd></div>
+          <div><dt>Historical worst drawdown</dt><dd>{pct(report.historical?.max_drawdown)}</dd></div>
+          <div><dt>Observed forward return</dt><dd>{pct(forward?.metrics?.total_return)}</dd></div>
+          <div><dt>Frozen training ends</dt><dd>{when(report.training_end)}</dd></div>
+        </dl>
+        <details><summary>{number(decision?.match_count)} historical matches. Inspect the evidence</summary>
+          <p className="section-note">Matches compare trend, volatility and drawdown. Lower distance means a closer match, not a higher chance of profit. Nearby episodes are separated by at least ten sessions.</p>
+          <div className="table-scroll"><table><thead><tr><th>Historical state</th><th>Outcome known by</th><th>Distance</th></tr></thead>
+            <tbody>{(decision?.matches || []).map(m => <tr key={m.date}><td>{when(m.date)}</td><td>{when(m.label_end)}</td><td>{number(m.distance,2)}</td></tr>)}</tbody>
+          </table></div>
+          <p className="section-note">Current measurements</p>
+          <dl className="fact-list">{Object.entries(decision?.features || {}).map(([k,v]) => <div key={k}><dt>{k}</dt><dd>{pct(v)}</dd></div>)}</dl>
+          <div className="table-scroll"><table><thead><tr><th>Rule</th><th>Matched five-session return</th><th>Uncertainty-penalized score</th></tr></thead>
+            <tbody>{(decision?.scores || []).map(x => <tr key={x.rule}><td>{x.rule}</td><td>{pct(x.mean_5_session_return)}</td><td>{pct(x.penalized_score)}</td></tr>)}</tbody>
+          </table></div>
+        </details>
+        <div className="matching-blockers"><h3>Before paper orders can start</h3>
+          <ul>{(report.readiness?.blockers || []).map(b => <li key={b}>{b}</li>)}</ul>
+        </div>
+        <p className="section-note">Historical tests reuse an existing holdout. Forward results use a full-bar execution delay and 16 bps per active session. Neither is actual paper P&amp;L. A 50% annual return is not an established expectation.</p>
+      </>}
+      <p className="section-note">Paper ledger: {ledger?.status || "Not checked"}.
+        {ledger?.status === "reconciled" ? ` Sleeve equity ${dollars(ledger.equity)}. Cash ${dollars(ledger.cash)}. Pending orders ${ledger.pending_orders?.length || 0}.` : ` ${ledger?.reason || "Broker fill reconciliation has not been verified."}`}
+        {" "}Checked {when(ledger?.checked_at,true)}. {data?.paper_execution_enabled ? "Paper execution authorized, subject to fund gates." : "Order execution remains disabled."}
+      </p>
+    </section>
+  );
+}
 function Overview({ data, rows, openStrategy }) {
   const funds = fundComparisons(rows),
     ranked = rankEvidence(rows).filter((x) => x.assessment.score !== null);
@@ -140,6 +195,7 @@ function Overview({ data, rows, openStrategy }) {
   const adaptive = data?.adaptive_learning;
   return (
     <>
+      <MarketMatching data={data} />
       <section className="review-lead">
         <div>
           <p className="eyebrow">DAILY STRATEGY REVIEW</p>
@@ -826,6 +882,7 @@ function ResearchLab({ data, rows, openStrategy }) {
     recent = latestEvaluations(data?.research, period);
   return (
     <>
+      <MarketMatching data={data} />
       <div className="page-intro">
         <h2>Understand each saved test.</h2>
         <p>
@@ -1073,7 +1130,7 @@ function System({ data }) {
           </div>
           <div>
             <dt>Drawdown controls</dt>
-            <dd>Pause entries at 8% · stop at 10%</dd>
+            <dd>Reduce allocation at 8% · stop at 10%</dd>
           </div>
           <div>
             <dt>Live money, shorting and margin</dt>
