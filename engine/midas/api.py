@@ -7,6 +7,7 @@ from fastapi import FastAPI, Header, HTTPException, BackgroundTasks
 from fastapi.responses import JSONResponse
 from .pipeline import tick, run_research, CT
 from .research import latest_dated_idea, all_candidates
+from .adaptive import registered_candidates, LATEST_KEY
 from .pipeline import SYMBOLS
 from .diagnostics import research_health, dashboard_payload
 from fastapi.middleware.cors import CORSMiddleware
@@ -72,7 +73,8 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['research']=storage.recent_research(20)
         result['experiments']=storage.recent_experiments(15)
         result['jobs']=storage.recent_jobs(30)
-        result['strategies']=storage.strategy_dashboard(SYMBOLS, all_candidates())
+        result['strategies']=storage.strategy_dashboard(SYMBOLS, registered_candidates(storage))
+        result['adaptive_learning']=storage.get_state(LATEST_KEY)
         result['shadow_leaders']=[s['forward'] for s in result['strategies'] if s['forward'] is not None]
         result['research_health']=research_health(storage)
         result['paper_execution_enabled']=False
@@ -84,6 +86,7 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['experiments']=[]
         result['shadow_leaders']=[]
         result['strategies']=[]
+        result['adaptive_learning']=None
         result['research_health']={'status':'storage_unavailable'}
         result['paper_execution_enabled']=False
         result['errors'].append('Research storage unavailable: '+type(err).__name__)
