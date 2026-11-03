@@ -55,8 +55,16 @@ def test_optimizer_ranks_weakest_execution_scenario_and_respects_activity():
     eligible = [t for t in result['trials'] if t['informative']]
     assert eligible
     chosen = next(t for t in result['trials'] if t['fast'] == result['selected'].fast)
-    assert chosen['score'] == max(t['training_robustness']['score'] for t in eligible)
-    assert result['selection_robust'] == chosen['training_robustness']['passed']
+    # Training-only ETF alpha is now an explicit selection objective, not
+    # merely the weakest stress-scenario Sharpe ratio.
+    assert chosen['score'] == max(t['score'] for t in eligible)
+    assert chosen['score'] == pytest.approx(
+        chosen['training_robustness']['score'] +
+        chosen['training_alpha']['selection_score_adjustment'])
+    assert all(t['training_alpha']['uses_holdout'] is False for t in result['trials'])
+    assert result['selection_robust'] == bool(
+        chosen['training_robustness']['passed'] and
+        chosen['training_alpha']['worst_fold_annualized_excess'] > 0)
 
 
 def test_old_algorithm_cannot_supply_stress_to_new_same_bar_evaluation(tmp_path, monkeypatch):

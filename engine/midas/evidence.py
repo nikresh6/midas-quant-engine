@@ -9,7 +9,7 @@ import json
 import numpy as np
 from .core import metrics
 
-EVIDENCE_VERSION = "evidence-v5-frozen-cohort"
+EVIDENCE_VERSION = "evidence-v6-benchmark-alpha-selection"
 
 
 def data_fingerprint(bars):

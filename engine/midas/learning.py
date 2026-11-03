@@ -13,7 +13,7 @@ MIN_TRAIN_ENTRIES = 3
 MIN_VALIDATION_FOLD_ENTRIES = 1
 MIN_HOLDOUT_ENTRIES = 5
 MIN_HOLDOUT_ACTIVE_BARS = 20
-SELECTION_METHOD = 'train_only_windows_v3'
+SELECTION_METHOD = 'train_only_windows_v4_etf_alpha'
 
 
 def training_scenarios(training, held, bounds):
@@ -83,6 +83,7 @@ def walk_forward_optimize(candidates, prices, training_count=None, retired=()):
     if min(b - a, count - b) < 30:
         raise ValueError("Insufficient separate validation fold observations")
 
+    baseline_returns=training[1:]/training[:-1]-1
     trials = []
     for candidate in candidates:
         net = backtest(candidate, training)
@@ -115,10 +116,26 @@ def walk_forward_optimize(candidates, prices, training_count=None, retired=()):
         robustness['historical_checks'] = coverage
         robustness['score'] = min(robustness['score'], coverage['score']) if coverage['score'] is not None else robustness['score']
         robustness['passed'] = robustness['passed'] and coverage['passed']
-        score = robustness['score']
+        # Selection only sees the first 55% training prefix.
+        # Reward repeatable ETF outperformance on both separate validation
+        # folds. Never use protected holdout or retrospective SPY results to
+        # tune strategy parameters.
+        fold_alpha=[]
+        for lo,hi in ((a,b),(b,count)):
+            passive=baseline_returns[lo:hi].copy()
+            passive[0]-=.0008  # Same single 8bps benchmark entry cost.
+            fold_alpha.append(float(metrics(net[lo:hi])['cagr']-
+                                    metrics(passive)['cagr']))
+        worst_alpha=min(fold_alpha)
+        alpha_adjustment=float(np.clip(worst_alpha/.10,-1.,1.)*.35)
+        score=float(robustness['score']+alpha_adjustment)
         trials.append({"name": candidate.name, "family":candidate.family,
                        "fast":candidate.fast, "slow":candidate.slow,
                        "score":score, "legacy_score":legacy_score,
+                       "training_alpha":{'benchmark':'same_ETF_buy_hold','fold_annualized_excess':fold_alpha,
+                                         'worst_fold_annualized_excess':worst_alpha,
+                                         'selection_score_adjustment':alpha_adjustment,
+                                         'uses_holdout':False},
                        "training_robustness":robustness,
                        "train":whole, "validation_folds":folds,
                        "active_training_bars":active_total,
@@ -135,7 +152,11 @@ def walk_forward_optimize(candidates, prices, training_count=None, retired=()):
     winner = max(eligible, key=lambda i: (trials[i]["score"], -i)) if eligible else 0
     informative = bool(eligible)
     any_active = any(t["active_validation_bars"] > 0 for t in trials)
-    robust = informative and trials[winner]['training_robustness']['passed']
+    # A candidate that repeatedly underperforms its own passive benchmark
+    # within training cannot pass the robust-selection gate, even with a
+    # superficially high absolute Sharpe ratio.
+    robust = (informative and trials[winner]['training_robustness']['passed'] and
+              trials[winner]['training_alpha']['worst_fold_annualized_excess']>0)
     status = ("ROBUST_TRAINING_SELECTION" if robust else
               "FRAGILE_TRAINING_SELECTION" if informative else
               "INSUFFICIENT_VALIDATION_TRADES" if any_active else
