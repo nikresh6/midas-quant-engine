@@ -155,6 +155,16 @@ def run_research(period, now=None, record_forward=True):
             macro_summary = {"status": "unavailable", "error_type": type(exc).__name__}
             errors.append("Macro refresh: " + type(exc).__name__)
     if period == "daily":
+        try:
+            from .macro_regimes import historical_macro_analogues
+            store.set_state('macro-analogue:latest:v3',historical_macro_analogues(store))
+        except (ValueError,TypeError,KeyError) as exc:
+            errors.append('Macro analogues: ' + type(exc).__name__)
+            store.set_state('macro-analogue:latest:v3',{
+                'status':'unavailable','causal_eligible':False,'paper_selection_enabled':False,
+                'warning':'Historical macro analysis failed validation; no trading use permitted',
+            })
+    if period == "daily":
         # Load only one stale ETF history per cycle, then expose coverage,
         # without changing the currently frozen broker price cohort.
         try:
