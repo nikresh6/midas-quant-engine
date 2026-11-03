@@ -155,6 +155,21 @@ def run_research(period, now=None, record_forward=True):
             macro_summary = {"status": "unavailable", "error_type": type(exc).__name__}
             errors.append("Macro refresh: " + type(exc).__name__)
     if period == "daily":
+        # Load only one stale ETF history per cycle, then expose coverage,
+        # without changing the currently frozen broker price cohort.
+        try:
+            from .data_catalog import refresh_long_history
+            staged = refresh_long_history(store, now=now, max_fetch=1)
+            etf_history_refresh = {
+                "staged":sum(x.get("status") == "staged_unverified" for x in staged),
+                "unavailable":[x["symbol"] for x in staged if x.get("status") == "unavailable"],
+                "active_provider":store.get_state("research-history-provider:v3") or "alpaca_sip",
+                "selection_eligible":False,
+            }
+        except Exception as exc:
+            etf_history_refresh = {"status":"unavailable","error_type":type(exc).__name__}
+            errors.append("ETF history refresh: " + type(exc).__name__)
+    if period == "daily":
         from .ledger import monitor
         monitor(broker, store, now)
         from .matching_runtime import run_matching
@@ -233,15 +248,27 @@ def run_research(period, now=None, record_forward=True):
         if training_counts:
             from .stress_review import drain
             from .research_runtime import enrich_rows, weekly_review
-            from .market_state import historical_twins
+            from .market_state import historical_twins, walk_forward
             drain(store)
+            # New price-cohort namespace leaves the original immutable model
+            # untouched. Never silently refit within a frozen cohort.
+            cohort=store.get_state('research-history-provider:v3') or 'alpaca_sip'
+            model_key='market-state:model:v4:'+cohort
             try:
-                twins,model=historical_twins(data,store.get_state('market-state:model:v3'))
-                store.state_once('market-state:model:v3',model)
+                twins,model=historical_twins(data,store.get_state(model_key))
+                store.state_once(model_key,model)
                 store.set_state('market-state:latest:v3',twins)
-            except (ValueError,KeyError) as exc:
+                store.set_state('market-state:error:v3',None)
+            except (ValueError,KeyError,IndexError) as exc:
                 errors.append('Market fingerprint: '+str(exc)[:120])
                 store.set_state('market-state:error:v3',{'at':now.isoformat(),'type':type(exc).__name__})
+            try:
+                # Explicit control comparison is diagnostic and cannot
+                # approve orders or count as independent forward evidence.
+                comparison=walk_forward(data,max_decisions=60)
+                store.set_state('market-state:comparison:v3',comparison)
+            except (ValueError,KeyError,IndexError) as exc:
+                errors.append('Market comparison: '+str(exc)[:120])
             weekly_review(store,enrich_rows(store,store.strategy_dashboard(SYMBOLS,registered_candidates(store))),now)
 
     store.event("research_cycle", {"period": period, "idea": idea["title"],
@@ -249,6 +276,7 @@ def run_research(period, now=None, record_forward=True):
                                   "data_health": data_health})
     return {"period": period, "idea": idea["title"], "scored": len(valid),
             "macro_context": macro_summary if period == "daily" else None,
+            "etf_history_refresh": etf_history_refresh if period == "daily" else None,
             "variants_evaluated":len(idea["candidates"])*len(valid),
             "market_matching":matching_results,
             "forward_observations": shadow_activity, "data_health": data_health,
