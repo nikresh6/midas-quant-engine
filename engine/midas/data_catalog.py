@@ -228,6 +228,9 @@ def validate_etf_history(symbol,bars,cutoff):
     dates=[t.date() for t in times]
     if any(t.tzinfo is None for t in times) or dates!=sorted(set(dates)):
         raise ValueError('Ordered unique aware ETF session timestamps required')
+    earliest=datetime.fromisoformat(INCEPTION[symbol]).date()
+    if (dates[0]-earliest).days>90:
+        raise ValueError('History provider returned truncated preexisting ETF history')
     if dates[0].isoformat()<INCEPTION[symbol] or dates[-1]>cutoff or (cutoff-dates[-1]).days>7:
         raise ValueError('ETF history outside valid inception/freshness range')
     if any(not math.isfinite(float(b['c'])) or float(b['c'])<=0 for b in bars):
