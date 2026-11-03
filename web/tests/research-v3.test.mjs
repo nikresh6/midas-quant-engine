@@ -1,7 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { winners, ranked, date, pct } from "../lib/research-v3.mjs";
+import { winners, ranked, date, pct, dataCoverage } from "../lib/research-v3.mjs";
 import { spawnSync } from "node:child_process";
+
+test("coverage shows each fund/frequency once and retains daily data beyond recent hourly activity", () => {
+  const hourly = {symbol:"SPY", period:"hourly", asof:"2026-11-03T14:00:00Z", bars:1020,
+    data_coverage:{first_bar:"2026-04-07",last_bar:"2026-11-03T14:00:00Z",bars:1020},source:"Alpaca IEX"};
+  const data = {research:[hourly,hourly,{...hourly,asof:"2026-11-02T20:00:00Z"}],
+    strategies:[{symbol:"SPY",evaluations:{daily:{asof:"2026-11-02",data_coverage:{first_bar:"2016-01-04",last_bar:"2026-11-02",bars:2724,feed:"sip"}}}}]};
+  const rows = dataCoverage(data);
+  assert.equal(rows.length,2);
+  assert.deepEqual(rows.map(r=>r.period),["daily","hourly"]);
+  assert.equal(rows[0].bars,2724);
+  assert.equal(rows[1].asof,hourly.asof);
+  assert.deepEqual(dataCoverage(null),[]);
+});
 test("winners require actual scores and exclude retired strategies", () => {
   const rows = [
     {

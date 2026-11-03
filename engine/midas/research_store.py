@@ -133,7 +133,11 @@ class ResearchStore:
             if self.host:
                 cur.execute('SELECT COALESCE(SUM(data_length+index_length),0) FROM information_schema.tables WHERE table_schema=DATABASE()')
                 estimated=cur.fetchone()[0]
-                return {'bytes':int(estimated),'method':'information_schema estimate; not provider billed storage','provider_quota':None}
+                # TiDB table statistics can be stale by orders of magnitude.
+                # Keep the metadata estimate separate from verified storage size.
+                return {'bytes':None,'estimated_bytes':int(estimated),
+                        'method':'Unverified information_schema estimate; provider storage unavailable',
+                        'provider_quota':None}
             pages=cur.execute('PRAGMA page_count').fetchone()[0]
             size=cur.execute('PRAGMA page_size').fetchone()[0]
             return {'bytes':pages*size,'method':'local SQLite pages; not TiDB usage','provider_quota':None}

@@ -82,6 +82,11 @@ def test_weekend_does_not_raise_stale_heartbeat(tmp_path, monkeypatch):
 
 def test_monday_recovers_friday_daily_once_without_forward_backfill(tmp_path, monkeypatch):
     store = setup_store(tmp_path, monkeypatch)
+    # The production upgrade retained this completed legacy job. It must not
+    # suppress the v3 computation that creates evidence, stress tasks and twins.
+    legacy = 'research:daily:20261016:close'
+    assert store.claim_job(legacy)
+    store.complete_job(legacy, 'completed', {'scored':5, 'version':'legacy'})
     monkeypatch.setattr(pipeline, 'Storage', lambda:store)
     calls = []
     def research(period, now, **kwargs):
@@ -96,7 +101,7 @@ def test_monday_recovers_friday_daily_once_without_forward_backfill(tmp_path, mo
     pipeline.tick(now)
     assert calls == [('daily', {'record_forward':False})]
     job = store.recent_jobs()[0]
-    assert job['key'] == 'research:daily:20261016:close'
+    assert job['key'] == 'research:daily:20261016:close:v3'
     assert job['result']['catchup']
     assert not job['result']['forward_signals_recorded']
     assert store.get_state('scheduler_heartbeat')['started_at'] == now.isoformat()
@@ -196,7 +201,7 @@ def test_daily_fallback_ignores_legacy_morning_key_and_is_research_only(tmp_path
     api._scheduled_daily_research()
     api._scheduled_daily_research()
     assert calls == [('daily',False)]
-    assert store.recent_jobs()[0]['key'] == key+':verification'
+    assert store.recent_jobs()[0]['key'] == key+':verification:v3'
     assert store.recent_jobs()[0]['status'] == 'completed'
     from fastapi.testclient import TestClient
     monkeypatch.setenv('MIDAS_API_TOKEN','isolated-unit-test-token')
@@ -222,7 +227,22 @@ def test_morning_verification_cannot_consume_after_close_lease(tmp_path, monkeyp
     api._scheduled_daily_research()
     api._scheduled_daily_research()
     assert calls == [False,True]
-    assert {j['key'] for j in store.recent_jobs()} == {'research:daily:20261019:verification','research:daily:20261019:close'}
+    assert {j['key'] for j in store.recent_jobs()} == {'research:daily:20261019:verification:v3','research:daily:20261019:close:v3'}
+
+
+def test_initial_bootstrap_cannot_backfill_forward_observations(tmp_path, monkeypatch):
+    from midas import api
+    store = setup_store(tmp_path, monkeypatch)
+    legacy = 'research:bootstrap:initial'
+    store.claim_job(legacy)
+    store.complete_job(legacy, 'completed', {'scored':5})
+    calls = []
+    monkeypatch.setattr(api, 'Storage', lambda:store)
+    monkeypatch.setattr(api, 'run_research', lambda period, **kw: calls.append((period,kw)) or {'scored':5})
+    api._bootstrap_research()
+    api._bootstrap_research()
+    assert calls == [('daily', {'record_forward':False})]
+    assert {j['key'] for j in store.recent_jobs()} == {legacy, 'research:bootstrap:initial:v3'}
 
 
 def test_cron_admission_returns_503_when_tidb_is_unreachable(monkeypatch):

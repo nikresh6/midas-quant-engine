@@ -5,7 +5,7 @@ import secrets
 import logging
 from fastapi import FastAPI, Header, HTTPException, BackgroundTasks
 from fastapi.responses import JSONResponse
-from .pipeline import tick, run_research, CT
+from .pipeline import tick, run_research, CT, daily_job_key
 from .research import latest_dated_idea, all_candidates
 from .adaptive import registered_candidates, LATEST_KEY
 from .pipeline import SYMBOLS
@@ -133,12 +133,12 @@ def cron_tick(background_tasks: BackgroundTasks,
 
 
 def _bootstrap_research():
-    key = "research:bootstrap:initial"
+    key = "research:bootstrap:initial:v3"
     store = Storage()
     if not store.claim_job(key):
         return
     try:
-        result = run_research("daily")
+        result = run_research("daily", record_forward=False)
         store.complete_job(key,"completed",result)
     except Exception as exc:
         store.complete_job(key,"failed",{"error":f"{type(exc).__name__}: {str(exc)[:200]}"})
@@ -172,8 +172,8 @@ def _scheduled_daily_research():
     from .pipeline import schedule
     now = datetime.now(timezone.utc)
     after_close = schedule(now)['daily']
-    suffix = ':close' if after_close else ':verification'
-    key = 'research:daily:' + now.astimezone(CT).strftime('%Y%m%d') + suffix
+    phase = 'close' if after_close else 'verification'
+    key = daily_job_key(now.astimezone(CT).strftime('%Y%m%d'), phase)
     store = Storage()
     if not store.claim_job(key):
         return

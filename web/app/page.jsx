@@ -14,6 +14,7 @@ import {
   winners,
   latest,
   stateClass,
+  dataCoverage,
 } from "../lib/research-v3.mjs";
 const NAV = [
   "Overview",
@@ -1197,7 +1198,8 @@ function Market({ data }) {
 function System({ data }) {
   const op = data?.operations,
     h = data?.research_health,
-    p = op?.process;
+    p = op?.process,
+    coverage = dataCoverage(data);
   return (
     <>
       <div className="intro-row">
@@ -1238,6 +1240,10 @@ function System({ data }) {
               <dt>Storage measurement</dt>
               <dd>{op?.database?.method || "Unavailable"}</dd>
             </div>
+            {finite(op?.database?.estimated_bytes) && <div>
+              <dt>SQL metadata estimate (unverified)</dt>
+              <dd>{number(op.database.estimated_bytes / 1048576, 2)} MB</dd>
+            </div>}
             <div>
               <dt>Provider quota</dt>
               <dd>Unavailable</dd>
@@ -1309,7 +1315,7 @@ function System({ data }) {
         kicker="DATA FRESHNESS & COVERAGE"
         heading="What the engine actually used"
       >
-        {data?.research?.length ? (
+        {coverage.length ? (
           <div className="table-wrap">
             <table>
               <thead>
@@ -1323,8 +1329,8 @@ function System({ data }) {
                 </tr>
               </thead>
               <tbody>
-                {data.research.slice(0, 15).map((r, i) => (
-                  <tr key={i}>
+                {coverage.map((r) => (
+                  <tr key={`${r.symbol}:${r.period}`}>
                     <td>{r.symbol}</td>
                     <td>{r.period}</td>
                     <td>{date(r.data_coverage?.first_bar)}</td>

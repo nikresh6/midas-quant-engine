@@ -20,6 +20,11 @@ SYMBOLS = ("SPY", "QQQ", "IWM", "TLT", "GLD")
 ET = ZoneInfo("America/New_York")
 CT = ZoneInfo("America/Chicago")
 
+def daily_job_key(slot, phase='close'):
+    # A completed pre-v3 job did not create v3 evidence, stress coverage or twins.
+    # Preserve that history while admitting one real v3 computation per session.
+    return f'research:daily:{slot}:{phase}:v3'
+
 def evaluate(symbol, bars, idea, timeframe, simulations):
     bars = sorted((b for b in bars if b.get("t") and b.get("c")), key=lambda b: b["t"])
     prices = np.asarray([float(b["c"]) for b in bars])
@@ -279,7 +284,7 @@ def tick(now=None):
     for period, slot in jobs:
         catchup = period == "daily_catchup"
         period = "daily" if catchup else period
-        key = f"research:{period}:{slot}" + (":close" if period == "daily" else "")
+        key = daily_job_key(slot) if period == 'daily' else f"research:{period}:{slot}"
         if not store.claim_job(key):
             outcomes.append({"job": key, "status": "already_running_or_complete"})
             continue
@@ -320,5 +325,4 @@ def tick(now=None):
                     "finished_at": datetime.now(timezone.utc).isoformat(),
                     "outcomes": [{"job": o["job"], "status": o["status"]} for o in outcomes]})
     return {"timestamp": now.isoformat(), "jobs": outcomes, "schedule": plan}
-
 

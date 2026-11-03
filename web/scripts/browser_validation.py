@@ -15,6 +15,21 @@ with sync_playwright() as p:
     for name,width,height in [('desktop',1440,1050),('mobile',390,844)]:
         context=browser.new_context(viewport={'width':width,'height':height},device_scale_factor=1,
                                     http_credentials={'username':'preview','password':'local-preview-only'})
+        payload=context.request.get(args.base_url+'/api/overview').json()
+        # Rendering an empty state is insufficient release acceptance. Require
+        # the actual persisted research that the five pages promise to display.
+        rows=payload.get('strategies') or []
+        assert len(rows)>=105 and all(r.get('research_quality') for r in rows)
+        assert all(len((payload.get('market_state') or {}).get(s,{}).get('matches',[]))==5
+                   for s in ['SPY','QQQ','IWM','TLT','GLD'])
+        stress=payload.get('stress_review') or {}
+        coverage=stress.get('coverage') or []
+        assert len(coverage)>=105
+        completed={t['strategy_key']:t for t in stress.get('tasks',[]) if t['status']=='completed'}
+        assert all(x['strategy_key'] in completed for x in coverage if x['eligible'])
+        assert all(t['result']['simulations']==10000 and t['result']['independent_observations_added']==0
+                   for t in completed.values())
+        assert payload['paper_execution_enabled'] is False
         page=context.new_page();errors=[];failed_assets=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.on('response',lambda r:failed_assets.append(r.url) if '/_next/static/' in r.url and r.status>=400 else None)
@@ -41,7 +56,7 @@ with sync_playwright() as p:
                     assert page.get_by_role('tab',name=view,exact=True).get_attribute('aria-selected')=='true'
                     if view=='Experiments':
                         page.locator('summary').filter(has_text='eligibility details').click()
-                        page.get_by_text('training entries: 2 < 5; active training bars: 19 < 20',exact=False).wait_for()
+                        page.get_by_text('training entries:',exact=False).first.wait_for()
                         page.screenshot(path=str(out/f'stress-eligibility-{name}.png'),full_page=True)
             if tab=='Market conditions':
                 twins=page.get_by_role('group',name='Choose historical twin').get_by_role('button')

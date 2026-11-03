@@ -1,4 +1,31 @@
 export const FUNDS = ["SPY", "QQQ", "IWM", "TLT", "GLD"];
+
+export function dataCoverage(data) {
+  const rows = new Map();
+  const add = (symbol, period, evaluation) => {
+    if (!["daily", "hourly"].includes(period)) return;
+    const result = evaluation.result || evaluation;
+    const coverage = evaluation.data_coverage || result.data_coverage;
+    const asof = evaluation.asof || coverage?.last_bar;
+    if (!symbol || !period || !coverage || !asof) return;
+    const key = `${symbol}:${period}`;
+    const old = rows.get(key);
+    if (old && old.asof >= asof) return;
+    rows.set(key, {
+      symbol, period, asof, data_coverage: coverage,
+      bars: coverage.bars ?? result.bars,
+      source: result.source || coverage.feed || "Unavailable",
+    });
+  };
+  for (const result of data?.research || []) add(result.symbol, result.period, result);
+  // Recent activity can contain only hourly jobs. The saved per-strategy
+  // evaluations retain daily coverage even after hourly records fill that list.
+  for (const row of data?.strategies || [])
+    for (const [period, evaluation] of Object.entries(row.evaluations || {}))
+      add(row.symbol, period, evaluation);
+  return [...rows.values()].sort((a, b) =>
+    FUNDS.indexOf(a.symbol) - FUNDS.indexOf(b.symbol) || a.period.localeCompare(b.period));
+}
 export const NAMES = {
   SPY: "US large cap",
   QQQ: "Nasdaq 100",
