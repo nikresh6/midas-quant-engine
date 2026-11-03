@@ -44,13 +44,13 @@ def daily_history(broker, store, symbols, now=None):
     cutoff = completed_cutoff(now)
     # A separately ingested, consistent-vintage long-history cache can replace
     # the 2016-limited provider cohort. Never splice Yahoo and Alpaca prices.
-    provider=store.get_state('research-history-provider:v3')
-    long_cache={s:store.get_state('long-history:v3:'+s) for s in symbols}
-    if provider is None:
-        provider='yahoo_cache' if all(long_cache.values()) else 'alpaca_sip'
-        # Older test/fallback store adapters need no mutation for Alpaca mode.
-        if provider=='yahoo_cache':store.set_state('research-history-provider:v3',provider)
+    provider=store.get_state('research-history-provider:v3') or 'alpaca_sip'
+    if provider not in ('alpaca_sip', 'yahoo_cache'):
+        raise AlpacaError('Unreviewed historical price provider')
+    # Merely completing a research-only Yahoo cache must not silently replace
+    # live Alpaca price histories or invalidate frozen training models.
     if provider=='yahoo_cache':
+        long_cache={s:store.get_state('long-history:v3:'+s) for s in symbols}
         result={}
         for symbol,item in long_cache.items():
             if not item or item.get('kind')!='actual_etf_trading_history':
