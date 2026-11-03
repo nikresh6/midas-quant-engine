@@ -125,6 +125,8 @@ def test_hourly_research_evaluates_every_registered_variant_for_all_five_etfs(mo
                     for symbol in symbols}
 
     class FakeStore:
+        def get_state(self, key):
+            return None
         def add_research(self, result):
             saved.append(result)
         def add_experiment(self, period, result):
