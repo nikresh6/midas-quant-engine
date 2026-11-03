@@ -5,6 +5,7 @@ from .core import backtest, signal, metrics, Strategy
 from .evidence import data_fingerprint
 from .learning import entry_indices
 from .research_score import summarize, retirement_candidates
+from .benchmark import compare_holdout, align_spy_bars
 from .data_catalog import catalog_summary, long_history_summary
 
 
@@ -25,9 +26,10 @@ def frozen_count(store, symbol, period, bars):
     return count
 
 
-def audit_evaluation(store, result, bars):
+def audit_evaluation(store, result, bars, spy_bars=None):
     trials=(result.get('optimization') or {}).get('trials') or []
     prices=np.array([float(b['c']) for b in bars])
+    spy_prices=align_spy_bars(bars,spy_bars)
     count=(result.get('optimization') or {}).get('training_prices')
     if not trials or count is None:
         return
@@ -54,8 +56,12 @@ def audit_evaluation(store, result, bars):
             values=net[use]
             regimes.append({'name':label,'bars':len(values),'metrics':metrics(values) if len(values)>=30 else None,
                             'independent':False,'scope':'reporting-only reused holdout'})
+        # All candidates get their OWN same-window, after-cost ETF and SPY
+        # comparisons, regardless of the training-selected winner.
+        # This is reporting-only and must not tune held-out parameters.
+        benchmark=compare_holdout(net,prices,spy_prices,lower)
         quality=summarize(net[lower:],int(np.count_nonzero(entry_indices(held)>=lower)),regimes,
-                          trial['training_robustness']['passed'])
+                          trial['training_robustness']['passed'],benchmark=benchmark)
         store.record_evidence(key,result['period'],result['asof'],result['data_fingerprint'],quality)
         if result['period']=='daily':
             train_held=held[:lower]
