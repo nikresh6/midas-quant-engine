@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { strategyRows, rankedStrategies } from "../lib/strategy-data.mjs";
+import { provenanceForStrategy } from "../lib/strategy-provenance.mjs";
 import {
   assess,
   assessEvaluation,
@@ -432,7 +433,8 @@ function StrategyDetail({ row, period }) {
   const a = assess(row, period),
     e = a.evidence,
     d = a.diagnostics,
-    f = a.forward;
+    f = a.forward,
+    provenance = provenanceForStrategy(row);
   return (
     <aside className="panel detail" id="strategy-detail" tabIndex={-1}>
       <a className="back-to-candidates" href="#candidate-register">
@@ -446,6 +448,22 @@ function StrategyDetail({ row, period }) {
       </p>
       <h2>{label(row)}</h2>
       <p className="strategy-explanation">{strategyExplanation(row)} A bar is one {period === "hourly" ? "hour" : "trading session"} in this view.</p>
+      <section className="panel" aria-label="Strategy provenance and rules">
+        <p className="eyebrow">WHERE THIS STRATEGY CAME FROM</p>
+        <h3>{provenance.source_title}</h3>
+        <p><b>Origin:</b> {provenance.source_type}</p>
+        <p className="quiet">{provenance.source_status}</p>
+        <p className="quiet">{provenance.variant_status}</p>
+        {provenance.source_url && (
+          <p><a href={provenance.source_url} target="_blank" rel="noopener noreferrer">Read verified source</a></p>
+        )}
+        <h3>What it actually does</h3>
+        <p>{provenance.mechanism}</p>
+        <p><b>Parameters:</b> {row.fast} short bars and {row.slow} long bars. In this view, one bar is {period === "hourly" ? "one hour" : "one completed trading day"}.</p>
+        <p><b>Trade timing:</b> The signal is calculated after a completed bar and modeled as held on the following bar. Otherwise the strategy holds cash.</p>
+        <p><b>Where it can fail:</b> {provenance.risk}</p>
+        <p className="quiet">The idea's origin is different from the Alpaca price-data source. Unverified Reddit, TikTok, or publication claims are never shown as facts.</p>
+      </section>
       <p className="quiet">
         Test {when(e?.holdout_start ?? e?.result?.holdout_start)} to{" "}
         {when(e?.asof)}. Returns are cumulative, not annual.
