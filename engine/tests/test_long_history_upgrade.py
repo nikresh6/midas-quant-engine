@@ -99,3 +99,25 @@ def test_research_daily_history_does_not_automatically_switch_vendor(monkeypatch
     assert result['SPY'][0]['t'].startswith('2016')
     assert called == [('SPY','sip')]
     assert not any(x.startswith('long-history:v3:') for x in store.reads)
+
+
+def test_source_failure_backoff_does_not_starve_following_series():
+    store=InMemoryStore()
+    now=datetime(2026,11,3,22,tzinfo=timezone.utc)
+    macro_attempts=[]
+    def bad_macro(series,start):
+        macro_attempts.append(series)
+        raise ValueError('Synthetic outage')
+    refresh_macro(store,now,fetcher=bad_macro,max_fetch=1)
+    refresh_macro(store,now,fetcher=bad_macro,max_fetch=1)
+    assert macro_attempts==['GS10','TB3MS']
+    etf_attempts=[]
+    def uneven_etfs(symbol,old=None,now=None):
+        etf_attempts.append(symbol)
+        if symbol=='SPY':
+            raise ValueError('Synthetic vendor outage')
+        return synthetic_history(symbol,old,now)
+    refresh_long_history(store,now,fetcher=uneven_etfs,max_fetch=1)
+    refresh_long_history(store,now,fetcher=uneven_etfs,max_fetch=1)
+    assert etf_attempts==['SPY','QQQ']
+    assert long_history_summary(store)[1]['status']=='staged_unverified'
