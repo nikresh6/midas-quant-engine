@@ -102,9 +102,34 @@ def _utc_naive():
 
 def _decoded(value):
     if value is None: return None
-    return json.loads(value) if isinstance(value, (str, bytes)) else value
+    parsed=json.loads(value) if isinstance(value,(str,bytes)) else value
+    if isinstance(parsed,dict) and '_audit_zlib_v1' in parsed:
+        import base64,zlib
+        decoder=zlib.decompressobj()
+        raw=decoder.decompress(base64.b64decode(parsed['_audit_zlib_v1']),16_000_000)
+        if decoder.unconsumed_tail or not decoder.eof:
+            raise ValueError('Audit archive exceeds bounded decode size or is incomplete')
+        return json.loads(raw)
+    return parsed
 
-class Storage:
+
+def _research_json(value):
+    """Preserve every audit check losslessly, plus a backward-readable summary.
+
+    Old versions can read the summary fields during an application rollback;
+    current readers hydrate the complete original record. Existing rows remain.
+    """
+    import base64,zlib
+    raw=json.dumps(value,separators=(',',':'),allow_nan=False)
+    if len(raw)<4096:return raw
+    from .diagnostics import dashboard_payload
+    summary=dashboard_payload(value)
+    summary['_audit_zlib_v1']=base64.b64encode(zlib.compress(raw.encode(),6)).decode()
+    return json.dumps(summary,separators=(',',':'),allow_nan=False)
+
+from .research_store import ResearchStore
+
+class Storage(ResearchStore):
     def __init__(self):
         self.host = os.getenv('TIDB_HOST')
         if self.host:
@@ -174,12 +199,18 @@ class Storage:
                 cur.execute(SQLITE_EXPERIMENT_SCHEMA)
                 cur.execute(SQLITE_SHADOW_SCHEMA)
                 for statement in SQLITE_PAPER_SCHEMAS: cur.execute(statement)
+            self.init_research_v3(cur)
 
     def add_research(self,result):
-        payload = json.dumps(result,separators=(',',':'),allow_nan=False)
+        payload = _research_json(result)
         now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat(timespec='microseconds')
         with self.connect() as db:
-            db.cursor().execute('INSERT INTO research_results(created_at,strategy_key,result_json) VALUES ('+
+            from hashlib import sha256
+            cur=db.cursor()
+            mark='%s' if self.host else '?'
+            cur.execute(('INSERT IGNORE' if self.host else 'INSERT OR IGNORE')+' INTO research_write_keys(write_id) VALUES ('+mark+')',(sha256(payload.encode()).hexdigest(),))
+            if cur.rowcount!=1:return False
+            cur.execute('INSERT INTO research_results(created_at,strategy_key,result_json) VALUES ('+
                 ('%s,%s,%s' if self.host else '?,?,?')+')',(now,result.get('strategy_key',result['name']),payload))
 
     def recent_research(self,limit=25):
@@ -187,7 +218,7 @@ class Storage:
             cur=db.cursor()
             cur.execute('SELECT result_json FROM research_results ORDER BY id DESC LIMIT '+str(int(min(limit,50))))
             rows=cur.fetchall()
-        return [json.loads(r[0]) if isinstance(r[0],str) else r[0] for r in rows]
+        return [_decoded(r[0]) for r in rows]
 
     def add_experiment(self, period, result):
         """Idempotently persist every scored parameter set, not just the winner.
@@ -213,7 +244,7 @@ class Storage:
                 "validation_return_boundaries":optimization["validation_return_boundaries"],
                 "method":optimization["method"], "trials":optimization["trials"],
                 "holdout_used_for_selection":False}
-        payload = json.dumps(data,separators=(',',':'),allow_nan=False)
+        payload = _research_json(data)
         now = _utc_naive().isoformat(timespec='microseconds')
         mark = "%s" if self.host else "?"
         sql = ('INSERT IGNORE' if self.host else 'INSERT OR IGNORE') + (
@@ -288,15 +319,20 @@ class Storage:
         return [{'key':r[0], 'status':r[1], 'started_at':str(r[2]),
                  'attempts':r[3], 'result':_decoded(r[4])} for r in rows]
 
-    def observe_shadow(self, symbol, bars, candidates, record_signals=True):
+    def observe_shadow(self, symbol, bars, candidates, record_signals=True, observed_at=None):
         """Create actual forward-only observations, never backfill fictitious outcomes.
 
-        At each run, resolve previously saved closing signals using the first
-        completed bar AFTER the signal timestamp. A flat position has zero P&L.
-        A held position is conservatively charged 8 bps every observed session.
+        Record only contemporaneous completed-session decisions. Enter one full
+        bar later, then observe the following return with 16 bps per active
+        session. Legacy timing-unverified rows remain stored but cannot qualify.
         """
         from .core import signal
+        from zoneinfo import ZoneInfo
         import numpy as np
+        observed_at=observed_at or datetime.now(timezone.utc)
+        if observed_at.tzinfo is None:raise ValueError('Timezone-aware observation time required')
+        local=observed_at.astimezone(ZoneInfo('America/New_York'))
+        bars=[b for b in bars if b.get('t','')[:10]<local.date().isoformat() or (b.get('t','')[:10]==local.date().isoformat() and (local.hour,local.minute)>=(16,30))]
         bars = sorted((b for b in bars if b.get('t') and b.get('c')), key=lambda x:x['t'])
         if len(bars) < 200:
             return {'recorded':0,'resolved':0}
@@ -308,33 +344,34 @@ class Storage:
         with self.connect() as db:
             cur = db.cursor()
             cur.execute('SELECT strategy_key,bar_time,signal,close_price FROM strategy_shadows '+
-                        'WHERE symbol='+mark+' AND realized_return IS NULL', (symbol,))
+                        "WHERE evidence_policy='delayed-v3' AND symbol="+mark+' AND realized_return IS NULL', (symbol,))
             for strategy_key, old_bar, old_signal, old_close in cur.fetchall():
                 index = lookup.get(old_bar)
-                if index is None or index + 1 >= len(bars):
+                if index is None or index + 2 >= len(bars):
                     continue
-                new_close = float(closes[index+1])
-                benchmark = new_close / float(old_close) - 1
-                earned = float(old_signal) * benchmark - (.0008 if old_signal else 0.0)
+                new_close = float(closes[index+2])
+                benchmark = new_close / float(closes[index+1]) - 1
+                earned = float(old_signal) * (benchmark - .0016)
                 cur.execute('UPDATE strategy_shadows SET realized_return='+mark+
                             ', benchmark_return='+mark+' WHERE strategy_key='+mark+
                             ' AND bar_time='+mark+' AND realized_return IS NULL',
                             (earned, benchmark, strategy_key, old_bar))
                 resolved += 1
-            for strategy in candidates if record_signals else []:
+            timely=(record_signals and local.weekday()<5 and latest_bar[:10]==local.date().isoformat() and (local.hour,local.minute)>=(16,30))
+            for strategy in candidates if timely else []:
                 if len(closes) < strategy.slow+80:
                     continue
                 key = f'{symbol}:{strategy.family}:{strategy.fast}:{strategy.slow}'
                 next_signal = float(signal(strategy, closes)[-1])
-                vals = (key,symbol,latest_bar,last_price,next_signal,_utc_naive().isoformat())
+                vals = (key,symbol,latest_bar,last_price,next_signal,observed_at.astimezone(timezone.utc).replace(tzinfo=None).isoformat(),'delayed-v3')
                 if self.host:
                     cur.execute('INSERT IGNORE INTO strategy_shadows '+
-                                '(strategy_key,symbol,bar_time,close_price,signal,created_at) '+
-                                'VALUES (%s,%s,%s,%s,%s,%s)', vals)
+                                '(strategy_key,symbol,bar_time,close_price,signal,created_at,evidence_policy) '+
+                                'VALUES (%s,%s,%s,%s,%s,%s,%s)', vals)
                 else:
                     cur.execute('INSERT OR IGNORE INTO strategy_shadows '+
-                                '(strategy_key,symbol,bar_time,close_price,signal,created_at) '+
-                                'VALUES (?,?,?,?,?,?)',vals)
+                                '(strategy_key,symbol,bar_time,close_price,signal,created_at,evidence_policy) '+
+                                'VALUES (?,?,?,?,?,?,?)',vals)
                 inserted += int(cur.rowcount == 1)
         return {'recorded': inserted, 'resolved': resolved}
 
@@ -344,13 +381,16 @@ class Storage:
         from .core import metrics
         with self.connect() as db:
             cur = db.cursor()
-            cur.execute('SELECT strategy_key,symbol,bar_time,signal,realized_return,benchmark_return '+
+            cur.execute('SELECT strategy_key,symbol,bar_time,signal,realized_return,benchmark_return,evidence_policy '+
                         'FROM strategy_shadows ORDER BY bar_time DESC LIMIT 30000')
             rows = cur.fetchall()
         groups = {}
-        for key,symbol,date,position,ret,benchmark in rows:
+        for key,symbol,date,position,ret,benchmark,policy in rows:
             entry = groups.setdefault(key, {'symbol':symbol,'samples':[],'benchmarks':[],
-                                            'latest_bar':date,'signal':float(position)})
+                                            'latest_bar':date,'signal':float(position),'legacy':0})
+            if policy!='delayed-v3':
+                entry['legacy']+=int(ret is not None)
+                continue
             if ret is not None and len(entry['samples']) < 90:
                 entry['samples'].append(float(ret))
                 entry['benchmarks'].append(float(benchmark))
@@ -369,6 +409,7 @@ class Storage:
                             'max_drawdown':values['max_drawdown'] if values else (float(np.min(np.cumprod(1+earned)/np.maximum.accumulate(np.r_[1.,np.cumprod(1+earned)])[1:]-1)) if count else None),
                             'excess_total_return':excess if count else None,
                             'eligible_shadow':bool(eligible),'signal':entry['signal'],
+                            'legacy_observations_excluded':entry['legacy'],'evidence_policy':'delayed-v3',
                             'latest_bar':entry['latest_bar']})
         results.sort(key=lambda r:(r['eligible_shadow'], r['sharpe'] if r['sharpe'] is not None else -100, r['observations']),reverse=True)
         return results[:max(1,min(500,int(limit)))]
@@ -502,3 +543,49 @@ class Storage:
         return [{'symbol':r[0],'qty':float(r[1]),'strategy_key':r[2]} for r in rows]
 
 
+
+
+    def state_once(self, key, value):
+        """Immutable insert for frozen model artifacts and forward events."""
+        payload=json.dumps(value,allow_nan=False)
+        with self.connect() as db:
+            cur=db.cursor()
+            cur.execute(('INSERT IGNORE INTO engine_state(state_key,value_json) VALUES(%s,%s)'
+                         if self.host else
+                         'INSERT OR IGNORE INTO engine_state(state_key,value_json) VALUES(?,?)'),
+                        (key,payload))
+            return cur.rowcount==1
+
+    def state_prefix(self, prefix, limit=1000):
+        if '%' in prefix or '_' in prefix:
+            raise ValueError('Wildcard state prefix not allowed')
+        mark='%s' if self.host else '?'
+        with self.connect() as db:
+            cur=db.cursor()
+            cur.execute('SELECT value_json FROM engine_state WHERE state_key LIKE '+mark+
+                        ' ORDER BY state_key DESC LIMIT '+str(max(1,min(1000,int(limit)))),(prefix+'%',))
+            return [_decoded(r[0]) for r in cur.fetchall()]
+
+    def paper_intents(self):
+        with self.connect() as db:
+            cur=db.cursor()
+            cur.execute('SELECT client_id,symbol,side,qty,broker_id,status FROM paper_intents ORDER BY created_at LIMIT 1001')
+            rows=cur.fetchall()
+        if len(rows)>1000:
+            raise ValueError('Paper intent reconciliation capacity exceeded')
+        return [dict(zip(('client_id','symbol','side','qty','broker_id','status'),r)) for r in rows]
+
+    def advance_paper_peak(self, equity):
+        """Monotonic high-water update across concurrent workers."""
+        self.state_once('paper-sleeve:high-water',{'equity':1000.})
+        mark='%s' if self.host else '?'
+        with self.connect() as db:
+            cur=db.cursor()
+            if not self.host:cur.execute('BEGIN IMMEDIATE')
+            cur.execute('SELECT value_json FROM engine_state WHERE state_key='+mark+
+                        (' FOR UPDATE' if self.host else ''),('paper-sleeve:high-water',))
+            prior=_decoded(cur.fetchone()[0])
+            peak=max(1000.,float(equity),float(prior['equity']))
+            cur.execute('UPDATE engine_state SET value_json='+mark+' WHERE state_key='+mark,
+                        (json.dumps({'equity':peak},allow_nan=False),'paper-sleeve:high-water'))
+            return peak

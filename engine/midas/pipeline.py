@@ -25,10 +25,10 @@ def evaluate(symbol, bars, idea, timeframe, simulations):
     prices = np.asarray([float(b["c"]) for b in bars])
     if len(prices) < 400 or not np.isfinite(prices).all() or (prices <= 0).any():
         raise ValueError(symbol + ": insufficient valid completed bars")
-    optimization = walk_forward_optimize(idea["candidates"], prices)
+    optimization = walk_forward_optimize(idea["candidates"], prices, idea.get("training_count"), idea.get("retired", ()))
     chosen, score, train = optimization["selected"], optimization["score"], optimization["train"]
     returns = backtest(chosen, prices)
-    lower = int(len(prices) * TRAIN_SHARE) - 1
+    lower = optimization["training_prices"] - 1
     folds = [metrics(x) for x in np.array_split(returns[lower:], 3)]
     oos = metrics(returns[lower:])
     # All variants receive their OWN holdout diagnostics only AFTER the
@@ -118,8 +118,10 @@ def run_research(period, now=None, record_forward=True):
             "family": "full_registry",
             "candidates": registered_candidates(store),
         }
-    data = broker.hourly_bars(SYMBOLS, 210) if period == "hourly" else daily_history(broker, store, SYMBOLS, now)
+    from .hourly_history import hourly_history
+    data = hourly_history(broker,store,SYMBOLS) if period == 'hourly' else daily_history(broker,store,SYMBOLS,now)
     valid, errors = [], []
+    matching_results = []
     shadow_activity = []
     learning_report = None
     # A missing/stale feed is not a valid zero-return strategy. Record a
@@ -132,18 +134,46 @@ def run_research(period, now=None, record_forward=True):
                                "feed":"iex" if period == "hourly" else "sip",
                                "latest":max((b.get("t","") for b in bars), default=None)}
     if period == "daily":
+        from .ledger import monitor
+        monitor(broker, store, now)
+        from .matching_runtime import run_matching
+        for symbol in SYMBOLS:
+            try:
+                matched = run_matching(store, symbol, data.get(symbol, []), now, record_forward)
+                matching_results.append({'symbol':symbol,'model_id':matched['model_id'],
+                                         'forward_sessions':matched['forward']['sessions']})
+            except Exception as exc:
+                # Preserve existing research but expose a failed matching run.
+                errors.append(f"Market matching {symbol}: {type(exc).__name__}: {str(exc)[:120]}")
+    if period == "daily":
         # Existing shadow observations were made on IEX. Preserve that stream
         # instead of resolving an old IEX close against a new SIP close.
         shadow_data = broker.daily_bars(SYMBOLS, 320)
         for symbol in SYMBOLS:
             try:
-                shadow_activity.append({"symbol": symbol, **store.observe_shadow(symbol, shadow_data.get(symbol, []), registered_candidates(store), record_signals=record_forward)})
+                shadow_activity.append({"symbol": symbol, **store.observe_shadow(symbol, shadow_data.get(symbol, []), registered_candidates(store), record_signals=record_forward, observed_at=now)})
             except (ValueError, TypeError, KeyError, IndexError) as exc:
                 errors.append(f"Shadow {symbol}: {exc}")
+    from .research_runtime import frozen_count, audit_evaluation
+    from .evaluation_cache import evaluate_cached
+    training_counts={}
     for symbol in SYMBOLS:
         try:
-            valid.append(evaluate(symbol, data.get(symbol, []), idea, period,
-                                  200))
+            asset_idea=dict(idea)
+            asset_bars=data.get(symbol,[])
+            if len(asset_bars)>=400:
+                training_counts[symbol]=frozen_count(store,symbol,period,asset_bars)
+                asset_idea['training_count']=training_counts[symbol]
+                asset_idea['retired']=[k.split(':',1)[1] for k in (store.get_state('retirement:keys:v3') or []) if k.startswith(symbol+':')]
+            result=(evaluate_cached(store,evaluate,symbol,asset_bars,asset_idea,period,200)
+                    if len(asset_bars)>=400 else evaluate(symbol,asset_bars,asset_idea,period,200))
+            if period!='hourly' and store.get_state('research-history-provider:v3')=='yahoo_cache':
+                result['source']='Yahoo Finance via yfinance; adjusted ETF history, independently unverified'
+                if result.get('data_coverage'):
+                    result['data_coverage'].update(feed='Yahoo actual ETF',requested_start=asset_bars[0]['t'])
+            valid.append(result)
+            if result.get('optimization'):
+                audit_evaluation(store,result,asset_bars)
         except (ValueError, TypeError, KeyError, IndexError) as exc:
             errors.append(str(exc)[:150])
     if not valid:
@@ -159,7 +189,12 @@ def run_research(period, now=None, record_forward=True):
     valid.sort(key=rank_key, reverse=True)
     if period == "daily" and valid[0]["gates"]["min_holdout_trades"]:
         symbol = valid[0]["symbol"]
-        valid[0] = evaluate(symbol, data[symbol], idea, period, 10_000)
+        finalist_idea={**idea, 'training_count':training_counts.get(symbol),
+                       'retired':[k.split(':',1)[1] for k in (store.get_state('retirement:keys:v3') or []) if k.startswith(symbol+':')]}
+        previous=valid[0]
+        valid[0] = evaluate_cached(store,evaluate,symbol,data[symbol],finalist_idea,period,10_000)
+        valid[0]['source']=previous.get('source',valid[0].get('source'))
+        if previous.get('data_coverage'):valid[0]['data_coverage']=previous['data_coverage']
     for i, result in enumerate(valid, 1):
         result["rank"] = i
         store.add_research(result)
@@ -170,15 +205,30 @@ def run_research(period, now=None, record_forward=True):
         # New challengers start collecting forward observations NEXT session.
         if record_forward:
             try:
-                learning_report = improve_daily(store, research_date, data, valid)
+                learning_report = improve_daily(store, research_date, data, valid, training_counts=training_counts)
             except (ValueError, TypeError, KeyError, RuntimeError) as exc:
                 errors.append(f"Adaptive learning: {type(exc).__name__}: {str(exc)[:120]}")
         store.set_state("shadow_leaders", store.shadow_leaders(min_observations=60, limit=30))
+        if training_counts:
+            from .stress_review import drain
+            from .research_runtime import enrich_rows, weekly_review
+            from .market_state import historical_twins
+            drain(store)
+            try:
+                twins,model=historical_twins(data,store.get_state('market-state:model:v3'))
+                store.state_once('market-state:model:v3',model)
+                store.set_state('market-state:latest:v3',twins)
+            except (ValueError,KeyError) as exc:
+                errors.append('Market fingerprint: '+str(exc)[:120])
+                store.set_state('market-state:error:v3',{'at':now.isoformat(),'type':type(exc).__name__})
+            weekly_review(store,enrich_rows(store,store.strategy_dashboard(SYMBOLS,registered_candidates(store))),now)
+
     store.event("research_cycle", {"period": period, "idea": idea["title"],
                                   "scored": len(valid), "errors": errors,
                                   "data_health": data_health})
     return {"period": period, "idea": idea["title"], "scored": len(valid),
             "variants_evaluated":len(idea["candidates"])*len(valid),
+            "market_matching":matching_results,
             "forward_observations": shadow_activity, "data_health": data_health,
             "adaptive_learning": learning_report,
             "leader": valid[0]["strategy_key"],
@@ -203,16 +253,24 @@ def tick(now=None):
     except Exception as exc:
         logger.error("midas_scheduler status=unavailable error_type=%s", type(exc).__name__)
         raise
+    from .research_calendar import market_calendar,admit,slot as research_slot
+    try:
+        calendar=market_calendar(Alpaca(),now)
+        plan,previous_session=admit(plan,calendar,now)
+    except Exception as exc:
+        store.set_state('scheduler_heartbeat',{'started_at':now.isoformat(),
+            'finished_at':datetime.now(timezone.utc).isoformat(),'calendar_status':'unavailable',
+            'error_type':type(exc).__name__})
+        return {'timestamp':now.isoformat(),'jobs':[],'schedule':{k:False for k in plan},
+                'error':'Exchange calendar unavailable; new research and paper execution not admitted'}
     jobs = []
     # Recover missed after-close research without inventing historical signals.
     # Backtests can catch up. Forward observations must start in real time.
     if now.astimezone(ET).weekday() < 5 and not plan["daily"]:
-        previous = now.astimezone(CT).date() - timedelta(days=1)
-        while previous.weekday() >= 5:
-            previous -= timedelta(days=1)
-        jobs.append(("daily_catchup", previous.strftime("%Y%m%d")))
+        if previous_session:
+            jobs.append(('daily_catchup',previous_session.replace('-','')))
     if plan["hourly"]:
-        jobs.append(("hourly", now.strftime("%Y%m%d%H")))
+        jobs.append(("hourly", research_slot(now)))
     if plan["midday"]:
         jobs.append(("midday", now.astimezone(CT).strftime("%Y%m%d")))
     if plan["daily"]:
@@ -250,6 +308,14 @@ def tick(now=None):
                 outcomes.append({"job":"paper", **outcome})
         except Exception as exc:
             outcomes.append({"job":"paper", "status":"failed", "error":str(exc)[:200]})
+    from .stress_review import drain
+    try:
+        counts=store.stress_status()['counts']
+        if counts.get('pending',0) or counts.get('running',0):
+            reviewed=drain(store,cpu_seconds=2.,max_tasks=10)
+            outcomes.append({'job':'daily_stress_queue','status':'completed','result':reviewed})
+    except Exception as exc:
+        outcomes.append({'job':'daily_stress_queue','status':'failed','error_type':type(exc).__name__})
     store.set_state("scheduler_heartbeat", {"started_at": now.isoformat(),
                     "finished_at": datetime.now(timezone.utc).isoformat(),
                     "outcomes": [{"job": o["job"], "status": o["status"]} for o in outcomes]})

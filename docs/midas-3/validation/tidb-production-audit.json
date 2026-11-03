@@ -1,0 +1,920 @@
+{
+  "checked_at": "2026-11-03T15:17:40.941744+00:00",
+  "scope": "Live TiDB read-only SQL; no migrations or production writes",
+  "tables": {
+    "engine_events": {
+      "rows": 125,
+      "estimated_rows": 125,
+      "count_seconds": 0.0267,
+      "data_bytes": 2000,
+      "index_bytes": 1000,
+      "columns": [
+        [
+          "id",
+          "bigint",
+          "NO",
+          "PRI",
+          null,
+          "auto_increment"
+        ],
+        [
+          "created_at",
+          "datetime(6)",
+          "NO",
+          "MUL",
+          null,
+          ""
+        ],
+        [
+          "kind",
+          "varchar(60)",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "details",
+          "json",
+          "NO",
+          "",
+          null,
+          ""
+        ]
+      ],
+      "indexes": [
+        [
+          "engine_events",
+          0,
+          "PRIMARY",
+          1,
+          "id",
+          "A",
+          0,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "YES",
+          "NO"
+        ],
+        [
+          "engine_events",
+          1,
+          "idx_event_date",
+          1,
+          "created_at",
+          "A",
+          0,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "NO",
+          "NO"
+        ]
+      ],
+      "ddl": "CREATE TABLE `engine_events` (\n  `id` bigint NOT NULL AUTO_INCREMENT,\n  `created_at` datetime(6) NOT NULL,\n  `kind` varchar(60) NOT NULL,\n  `details` json NOT NULL,\n  PRIMARY KEY (`id`) /*T![clustered_index] CLUSTERED */,\n  KEY `idx_event_date` (`created_at`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin AUTO_INCREMENT=1410001",
+      "backup_rows": 125,
+      "sha256": "8c70aff30fe555774a5c4998bb017849c10012b9a98472134cfba80a793c55a0",
+      "archive_sha256": "7bf849a0952c111ebe2d3b914f49f6deaaea5bbd88bd5b48cae8ab872edc1e29",
+      "archive_bytes": 4486
+    },
+    "engine_state": {
+      "rows": 7,
+      "estimated_rows": 7,
+      "count_seconds": 0.0267,
+      "data_bytes": 0,
+      "index_bytes": 0,
+      "columns": [
+        [
+          "state_key",
+          "varchar(120)",
+          "NO",
+          "PRI",
+          null,
+          ""
+        ],
+        [
+          "value_json",
+          "json",
+          "NO",
+          "",
+          null,
+          ""
+        ]
+      ],
+      "indexes": [
+        [
+          "engine_state",
+          0,
+          "PRIMARY",
+          1,
+          "state_key",
+          "A",
+          0,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "YES",
+          "NO"
+        ]
+      ],
+      "ddl": "CREATE TABLE `engine_state` (\n  `state_key` varchar(120) NOT NULL,\n  `value_json` json NOT NULL,\n  PRIMARY KEY (`state_key`) /*T![clustered_index] CLUSTERED */\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
+      "backup_rows": 7,
+      "sha256": "3ec66fa19f5ebd5d5dbf3f7b27014e16d4254dd7a46cc6dc02c30274675c37f2",
+      "archive_sha256": "ca281bd37d16746f9232e3daa900ad9d329576f4328c6b4a5b0e2a5b1227166b",
+      "archive_bytes": 406929
+    },
+    "paper_intents": {
+      "rows": 0,
+      "estimated_rows": 0,
+      "count_seconds": 0.0256,
+      "data_bytes": 0,
+      "index_bytes": 0,
+      "columns": [
+        [
+          "client_id",
+          "varchar(80)",
+          "NO",
+          "PRI",
+          null,
+          ""
+        ],
+        [
+          "symbol",
+          "varchar(16)",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "side",
+          "varchar(8)",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "qty",
+          "double",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "status",
+          "varchar(30)",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "broker_id",
+          "varchar(100)",
+          "NO",
+          "",
+          "",
+          ""
+        ],
+        [
+          "created_at",
+          "datetime(6)",
+          "NO",
+          "",
+          null,
+          ""
+        ]
+      ],
+      "indexes": [
+        [
+          "paper_intents",
+          0,
+          "PRIMARY",
+          1,
+          "client_id",
+          "A",
+          0,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "YES",
+          "NO"
+        ]
+      ],
+      "ddl": "CREATE TABLE `paper_intents` (\n  `client_id` varchar(80) NOT NULL,\n  `symbol` varchar(16) NOT NULL,\n  `side` varchar(8) NOT NULL,\n  `qty` double NOT NULL,\n  `status` varchar(30) NOT NULL,\n  `broker_id` varchar(100) NOT NULL DEFAULT '',\n  `created_at` datetime(6) NOT NULL,\n  PRIMARY KEY (`client_id`) /*T![clustered_index] CLUSTERED */\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
+      "backup_rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "83fe3d803e897c439384dfbb6cab5c144e183ed09546ca821fca15b3e1b445b8",
+      "archive_bytes": 40
+    },
+    "paper_positions": {
+      "rows": 0,
+      "estimated_rows": 0,
+      "count_seconds": 0.032,
+      "data_bytes": 0,
+      "index_bytes": 0,
+      "columns": [
+        [
+          "symbol",
+          "varchar(16)",
+          "NO",
+          "PRI",
+          null,
+          ""
+        ],
+        [
+          "qty",
+          "double",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "strategy_key",
+          "varchar(140)",
+          "YES",
+          "",
+          null,
+          ""
+        ],
+        [
+          "updated_at",
+          "datetime(6)",
+          "NO",
+          "",
+          null,
+          ""
+        ]
+      ],
+      "indexes": [
+        [
+          "paper_positions",
+          0,
+          "PRIMARY",
+          1,
+          "symbol",
+          "A",
+          0,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "YES",
+          "NO"
+        ]
+      ],
+      "ddl": "CREATE TABLE `paper_positions` (\n  `symbol` varchar(16) NOT NULL,\n  `qty` double NOT NULL,\n  `strategy_key` varchar(140) DEFAULT NULL,\n  `updated_at` datetime(6) NOT NULL,\n  PRIMARY KEY (`symbol`) /*T![clustered_index] CLUSTERED */\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
+      "backup_rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archive_sha256": "5f106229d687ebbf6b0a264849a267ea200fee8d81fbfa14558a35ece57eb8cb",
+      "archive_bytes": 42
+    },
+    "research_experiments": {
+      "rows": 524,
+      "estimated_rows": 524,
+      "count_seconds": 0.0268,
+      "data_bytes": 4192,
+      "index_bytes": 4192,
+      "columns": [
+        [
+          "experiment_key",
+          "varchar(180)",
+          "NO",
+          "PRI",
+          null,
+          ""
+        ],
+        [
+          "created_at",
+          "datetime(6)",
+          "NO",
+          "MUL",
+          null,
+          ""
+        ],
+        [
+          "period",
+          "varchar(12)",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "symbol",
+          "varchar(16)",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "chosen_strategy",
+          "varchar(140)",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "experiment_json",
+          "json",
+          "NO",
+          "",
+          null,
+          ""
+        ]
+      ],
+      "indexes": [
+        [
+          "research_experiments",
+          1,
+          "idx_experiment_created",
+          1,
+          "created_at",
+          "A",
+          0,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "NO",
+          "NO"
+        ],
+        [
+          "research_experiments",
+          0,
+          "PRIMARY",
+          1,
+          "experiment_key",
+          "A",
+          0,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "YES",
+          "NO"
+        ]
+      ],
+      "ddl": "CREATE TABLE `research_experiments` (\n  `experiment_key` varchar(180) NOT NULL,\n  `created_at` datetime(6) NOT NULL,\n  `period` varchar(12) NOT NULL,\n  `symbol` varchar(16) NOT NULL,\n  `chosen_strategy` varchar(140) NOT NULL,\n  `experiment_json` json NOT NULL,\n  KEY `idx_experiment_created` (`created_at`),\n  PRIMARY KEY (`experiment_key`) /*T![clustered_index] CLUSTERED */\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
+      "backup_rows": 524,
+      "sha256": "22eaca6919b8aa13b68e3e5274ca95f37934f586b7f2dda421d85f9298ed53e4",
+      "archive_sha256": "d75a0c86e8a760122d5cea44b9f80d43fe5439ca02999947affebb1e415f3e0d",
+      "archive_bytes": 14243367
+    },
+    "research_jobs": {
+      "rows": 126,
+      "estimated_rows": 126,
+      "count_seconds": 0.0277,
+      "data_bytes": 2016,
+      "index_bytes": 1008,
+      "columns": [
+        [
+          "job_key",
+          "varchar(100)",
+          "NO",
+          "PRI",
+          null,
+          ""
+        ],
+        [
+          "status",
+          "varchar(20)",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "started_at",
+          "datetime(6)",
+          "NO",
+          "MUL",
+          null,
+          ""
+        ],
+        [
+          "attempts",
+          "int",
+          "NO",
+          "",
+          "1",
+          ""
+        ],
+        [
+          "result_json",
+          "json",
+          "YES",
+          "",
+          null,
+          ""
+        ]
+      ],
+      "indexes": [
+        [
+          "research_jobs",
+          1,
+          "idx_job_started",
+          1,
+          "started_at",
+          "A",
+          0,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "NO",
+          "NO"
+        ],
+        [
+          "research_jobs",
+          0,
+          "PRIMARY",
+          1,
+          "job_key",
+          "A",
+          0,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "YES",
+          "NO"
+        ]
+      ],
+      "ddl": "CREATE TABLE `research_jobs` (\n  `job_key` varchar(100) NOT NULL,\n  `status` varchar(20) NOT NULL,\n  `started_at` datetime(6) NOT NULL,\n  `attempts` int NOT NULL DEFAULT '1',\n  `result_json` json DEFAULT NULL,\n  KEY `idx_job_started` (`started_at`),\n  PRIMARY KEY (`job_key`) /*T![clustered_index] CLUSTERED */\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
+      "backup_rows": 126,
+      "sha256": "c0aed60a227c7562bea712284e9f90b8b6ba3826e9039b55e81b7dd25cc0b92f",
+      "archive_sha256": "e7458fbca32257ea3caefc1e2350b8e2b35224729fcbbb82750d3cf0eeda5099",
+      "archive_bytes": 5311
+    },
+    "research_results": {
+      "rows": 620,
+      "estimated_rows": 620,
+      "count_seconds": 0.0253,
+      "data_bytes": 9920,
+      "index_bytes": 4960,
+      "columns": [
+        [
+          "id",
+          "bigint",
+          "NO",
+          "PRI",
+          null,
+          "auto_increment"
+        ],
+        [
+          "created_at",
+          "datetime(6)",
+          "NO",
+          "MUL",
+          null,
+          ""
+        ],
+        [
+          "strategy_key",
+          "varchar(140)",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "result_json",
+          "json",
+          "NO",
+          "",
+          null,
+          ""
+        ]
+      ],
+      "indexes": [
+        [
+          "research_results",
+          0,
+          "PRIMARY",
+          1,
+          "id",
+          "A",
+          0,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "YES",
+          "NO"
+        ],
+        [
+          "research_results",
+          1,
+          "idx_research_date",
+          1,
+          "created_at",
+          "A",
+          0,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "NO",
+          "NO"
+        ]
+      ],
+      "ddl": "CREATE TABLE `research_results` (\n  `id` bigint NOT NULL AUTO_INCREMENT,\n  `created_at` datetime(6) NOT NULL,\n  `strategy_key` varchar(140) NOT NULL,\n  `result_json` json NOT NULL,\n  PRIMARY KEY (`id`) /*T![clustered_index] CLUSTERED */,\n  KEY `idx_research_date` (`created_at`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin AUTO_INCREMENT=1410001",
+      "backup_rows": 620,
+      "sha256": "eed4c36325bae0eadaf5f9393757e572909e4bdda47594f8e65c9436c21ea57e",
+      "archive_sha256": "5c11ce2048c5371b6955a9a72b9c078973a3522e2f414402cb1fe8a0bbbdb483",
+      "archive_bytes": 17721288
+    },
+    "strategy_shadows": {
+      "rows": 1065,
+      "estimated_rows": 1065,
+      "count_seconds": 0.0325,
+      "data_bytes": 90570,
+      "index_bytes": 56490,
+      "columns": [
+        [
+          "strategy_key",
+          "varchar(140)",
+          "NO",
+          "PRI",
+          null,
+          ""
+        ],
+        [
+          "symbol",
+          "varchar(16)",
+          "NO",
+          "MUL",
+          null,
+          ""
+        ],
+        [
+          "bar_time",
+          "varchar(45)",
+          "NO",
+          "PRI",
+          null,
+          ""
+        ],
+        [
+          "close_price",
+          "double",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "signal",
+          "double",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "realized_return",
+          "double",
+          "YES",
+          "",
+          null,
+          ""
+        ],
+        [
+          "benchmark_return",
+          "double",
+          "YES",
+          "",
+          null,
+          ""
+        ],
+        [
+          "created_at",
+          "datetime(6)",
+          "NO",
+          "",
+          null,
+          ""
+        ]
+      ],
+      "indexes": [
+        [
+          "strategy_shadows",
+          0,
+          "PRIMARY",
+          1,
+          "strategy_key",
+          "A",
+          90,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "YES",
+          "NO"
+        ],
+        [
+          "strategy_shadows",
+          0,
+          "PRIMARY",
+          2,
+          "bar_time",
+          "A",
+          12,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "YES",
+          "NO"
+        ],
+        [
+          "strategy_shadows",
+          1,
+          "idx_shadow_symbol",
+          1,
+          "symbol",
+          "A",
+          0,
+          null,
+          null,
+          "",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "NO",
+          "NO"
+        ],
+        [
+          "strategy_shadows",
+          1,
+          "idx_shadow_symbol",
+          2,
+          "realized_return",
+          "A",
+          0,
+          null,
+          null,
+          "YES",
+          "BTREE",
+          "",
+          "",
+          "YES",
+          null,
+          "NO",
+          "NO"
+        ]
+      ],
+      "ddl": "CREATE TABLE `strategy_shadows` (\n  `strategy_key` varchar(140) NOT NULL,\n  `symbol` varchar(16) NOT NULL,\n  `bar_time` varchar(45) NOT NULL,\n  `close_price` double NOT NULL,\n  `signal` double NOT NULL,\n  `realized_return` double DEFAULT NULL,\n  `benchmark_return` double DEFAULT NULL,\n  `created_at` datetime(6) NOT NULL,\n  PRIMARY KEY (`strategy_key`,`bar_time`) /*T![clustered_index] CLUSTERED */,\n  KEY `idx_shadow_symbol` (`symbol`,`realized_return`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
+      "backup_rows": 1065,
+      "sha256": "2214bde806ad84771266c5d89a07362fa2a828c74f54c0fcec77b6b28cffb118",
+      "archive_sha256": "b68d7d91ce95e21c11eaef89e418aa38d2bf49a8d20b0e3a2e020efeda54f99f",
+      "archive_bytes": 10624
+    }
+  },
+  "queries": {
+    "recent_research": {
+      "seconds": 1.5264,
+      "rows": 20,
+      "explain": [
+        [
+          "Limit_11",
+          "20.00",
+          "root",
+          "",
+          "offset:?, count:?"
+        ],
+        [
+          "\u2514\u2500TableReader_18",
+          "20.00",
+          "root",
+          "",
+          "data:Limit_17"
+        ],
+        [
+          "  \u2514\u2500Limit_17",
+          "20.00",
+          "cop[tikv]",
+          "",
+          "offset:?, count:?"
+        ],
+        [
+          "    \u2514\u2500TableFullScan_16",
+          "20.00",
+          "cop[tikv]",
+          "table:research_results",
+          "keep order:true, desc"
+        ]
+      ]
+    },
+    "recent_experiments": {
+      "seconds": 0.9546,
+      "rows": 15,
+      "explain": [
+        [
+          "Projection_21",
+          "15.00",
+          "root",
+          "",
+          "midas.research_experiments.experiment_json"
+        ],
+        [
+          "\u2514\u2500Projection_20",
+          "15.00",
+          "root",
+          "",
+          "midas.research_experiments.created_at, midas.research_experiments.experiment_json"
+        ],
+        [
+          "  \u2514\u2500IndexLookUp_19",
+          "15.00",
+          "root",
+          "",
+          "limit embedded(offset:0, count:15)"
+        ],
+        [
+          "    \u251c\u2500Limit_18(Build)",
+          "15.00",
+          "cop[tikv]",
+          "",
+          "offset:?, count:?"
+        ],
+        [
+          "    \u2502 \u2514\u2500IndexFullScan_16",
+          "15.00",
+          "cop[tikv]",
+          "table:research_experiments, index:idx_experiment_created(created_at)",
+          "keep order:true, desc, stats:pseudo"
+        ],
+        [
+          "    \u2514\u2500TableRowIDScan_17(Probe)",
+          "15.00",
+          "cop[tikv]",
+          "table:research_experiments",
+          "keep order:false, stats:pseudo"
+        ]
+      ]
+    },
+    "recent_jobs": {
+      "seconds": 0.0304,
+      "rows": 30,
+      "explain": [
+        [
+          "IndexLookUp_18",
+          "30.00",
+          "root",
+          "",
+          "limit embedded(offset:0, count:30)"
+        ],
+        [
+          "\u251c\u2500Limit_17(Build)",
+          "30.00",
+          "cop[tikv]",
+          "",
+          "offset:?, count:?"
+        ],
+        [
+          "\u2502 \u2514\u2500IndexFullScan_15",
+          "30.00",
+          "cop[tikv]",
+          "table:research_jobs, index:idx_job_started(started_at)",
+          "keep order:true, desc, stats:pseudo"
+        ],
+        [
+          "\u2514\u2500TableRowIDScan_16(Probe)",
+          "30.00",
+          "cop[tikv]",
+          "table:research_jobs",
+          "keep order:false, stats:pseudo"
+        ]
+      ]
+    },
+    "state_lookup": {
+      "seconds": 0.0253,
+      "rows": 1,
+      "explain": [
+        [
+          "Point_Get_1",
+          "1.00",
+          "root",
+          "table:engine_state, clustered index:PRIMARY(state_key)",
+          ""
+        ]
+      ]
+    },
+    "strategy_history": {
+      "seconds": 0.0345,
+      "rows": 1,
+      "explain": [
+        [
+          "TopN_9",
+          "0.62",
+          "root",
+          "",
+          "midas.research_results.id:desc, offset:?, count:?"
+        ],
+        [
+          "\u2514\u2500TableReader_17",
+          "0.62",
+          "root",
+          "",
+          "data:TopN_16"
+        ],
+        [
+          "  \u2514\u2500TopN_16",
+          "0.62",
+          "cop[tikv]",
+          "",
+          "midas.research_results.id:desc, offset:?, count:?"
+        ],
+        [
+          "    \u2514\u2500Selection_15",
+          "0.62",
+          "cop[tikv]",
+          "",
+          "eq(midas.research_results.strategy_key, ?)"
+        ],
+        [
+          "      \u2514\u2500TableFullScan_14",
+          "620.00",
+          "cop[tikv]",
+          "table:research_results",
+          "keep order:false, stats:partial[id:unInitialized, strategy_key:unInitialized]"
+        ]
+      ]
+    }
+  },
+  "version": "8.0.11-TiDB-v8.5.3-serverless",
+  "database": "midas",
+  "tls_cipher": "TLS_AES_128_GCM_SHA256",
+  "estimated_bytes": 176348,
+  "usage_method": "information_schema estimate, not provider billed usage or quota",
+  "snapshot_tso": "470212689603854353",
+  "elapsed_seconds": 38.571,
+  "backup_bytes": 220387452,
+  "backup_manifest_sha256": "e53c3bb90cf103c4ca722c6a3f3674ffc88781c108baaf832cbe799b2e0e1051"
+}

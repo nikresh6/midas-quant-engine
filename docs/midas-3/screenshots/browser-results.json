@@ -1,0 +1,42 @@
+[
+  {
+    "viewport": "desktop",
+    "pages": 5,
+    "overflow": false,
+    "page_errors": [],
+    "interactions": [
+      "navigation",
+      "fund filter",
+      "status filter",
+      "strategy detail",
+      "lab tabs",
+      "all five twins",
+      "all five funds",
+      "comparison disclosure",
+      "refresh"
+    ],
+    "source": "Actual local vendor-history backtests; zero fabricated forward or broker results"
+  },
+  {
+    "viewport": "mobile",
+    "pages": 5,
+    "overflow": false,
+    "page_errors": [],
+    "interactions": [
+      "navigation",
+      "fund filter",
+      "status filter",
+      "strategy detail",
+      "lab tabs",
+      "all five twins",
+      "all five funds",
+      "comparison disclosure",
+      "refresh"
+    ],
+    "source": "Actual local vendor-history backtests; zero fabricated forward or broker results"
+  },
+  {
+    "error_state": "verified",
+    "successful_results_fabricated": false
+  }
+]

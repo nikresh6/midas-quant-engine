@@ -1,0 +1,106 @@
+⬥ Ignored general context env var: LANG (defined in process)
+⬥ Ignored general context env var: LC_ALL (defined in process)
+⬥ Injected netlify.toml file env vars: NODE_VERSION
+⬥ Injected .env file env vars: MIDAS_LOCAL_VALIDATION, MIDAS_API_URL, MIDAS_API_TOKEN, MIDAS_DASHBOARD_PASSWORD
+⬥ Using simple static server because '[dev.framework]' was set to '#static'
+⬥ Running static server from "web/.netlify/static"
+⬥ Building project for production
+⬥ Changes will not be hot-reloaded, so if you need to rebuild your project you must exit and run 'netlify serve' again
+​
+Netlify Build
+────────────────────────────────────────────────────────────────
+​
+❯ Version
+  @netlify/build 37.7.4
+​
+❯ Flags
+  configPath: /Users/nikreshamwala/Documents/Codex/2026-11-03/files-pasted-by-the-user-midas/work/midas-quant-engine/netlify.toml
+  offline: true
+  outputConfigPath: /Users/nikreshamwala/Documents/Codex/2026-11-03/files-pasted-by-the-user-midas/work/midas-quant-engine/web/.netlify/netlify.toml
+​
+❯ Current directory
+  /Users/nikreshamwala/Documents/Codex/2026-11-03/files-pasted-by-the-user-midas/work/midas-quant-engine/web
+​
+❯ Config file
+  /Users/nikreshamwala/Documents/Codex/2026-11-03/files-pasted-by-the-user-midas/work/midas-quant-engine/netlify.toml
+​
+❯ Context
+  production
+​
+❯ Using Next.js Runtime - v5.16.5
+​
+❯ Loading plugins
+   - ./plugins/verify-next@1.0.0 from netlify.toml
+​
+build.command from netlify.toml
+────────────────────────────────────────────────────────────────
+​
+$ npm run build
+
+> midas-quant-web@0.1.0 build
+> next build
+
+   ▲ Next.js 15.5.28
+   - Environments: .env
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 591ms
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/4) ...
+   Generating static pages (1/4)
+   Generating static pages (2/4)
+   Generating static pages (3/4)
+ ✓ Generating static pages (4/4)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                    12.4 kB         115 kB
+├ ○ /_not-found                            994 B         104 kB
+├ ƒ /api/health                            131 B         103 kB
+├ ƒ /api/overview                          131 B         103 kB
+└ ƒ /api/research/daily                    131 B         103 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/255-b1e2483a7e02feee.js       46.6 kB
+  ├ chunks/4bd1b696-c023c6e3521b1417.js  54.2 kB
+  └ other shared chunks (total)           1.9 kB
+
+
+ƒ Middleware                             34.5 kB
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+​
+(build.command completed in 5.9s)
+​
+Functions bundling
+────────────────────────────────────────────────────────────────
+​
+Packaging Functions from .netlify/functions-internal directory:
+ - ___netlify-server-handler/___netlify-server-handler.mjs
+​
+​
+(Functions bundling completed in 606ms)
+​
+Edge Functions bundling
+────────────────────────────────────────────────────────────────
+​
+Packaging Edge Functions from .netlify/edge-functions directory:
+ - ___netlify-edge-handler-middleware
+​
+(Edge Functions bundling completed in 332ms)
+​
+./plugins/verify-next (onPostBuild event)
+────────────────────────────────────────────────────────────────
+​
+MiDAS verified: SSR, middleware and safe static publication are present.
+​
+(./plugins/verify-next onPostBuild completed in 4ms)
+​
+Netlify Build Complete
+────────────────────────────────────────────────────────────────
+​
+(Netlify Build completed in 7.8s)
+

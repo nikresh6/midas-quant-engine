@@ -1,1127 +1,1364 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { strategyRows, rankedStrategies } from "../lib/strategy-data.mjs";
+import { strategyRows } from "../lib/strategy-data.mjs";
+import { provenanceForStrategy } from "../lib/strategy-provenance.mjs";
 import {
-  assess,
-  assessEvaluation,
-  rankEvidence,
-  fundComparisons,
-  latestEvaluations,
-  researchFeedback,
   FUNDS,
-} from "../lib/assessment.mjs";
-
-const NAV = ["Overview", "Strategies", "Research lab", "Market data", "System"];
-const FUND_NAMES = {
-  SPY: "US large cap",
-  QQQ: "Nasdaq 100",
-  IWM: "US small cap",
-  TLT: "Long US Treasuries",
-  GLD: "Gold",
-};
-const number = (n, digits = 0) =>
-  Number.isFinite(n)
-    ? new Intl.NumberFormat("en-US", { maximumFractionDigits: digits }).format(
-        n,
-      )
-    : "Not available";
-const pct = (n) =>
-  Number.isFinite(n)
-    ? new Intl.NumberFormat("en-US", {
-        style: "percent",
-        maximumFractionDigits: 1,
-      }).format(n)
-    : "Not available";
-const dollars = (n) =>
-  Number.isFinite(n)
-    ? new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: "USD",
-        maximumFractionDigits: 0,
-      }).format(n)
-    : "Not available";
-const when = (s, time = false) => {
-  if (!s) return "Not recorded";
-  const stamp =
-    s.length > 10 && !/Z$|[+-]\d\d:\d\d$/.test(s)
-      ? s.replace(" ", "T") + "Z"
-      : s;
-  const d = new Date(stamp.length === 10 ? stamp + "T12:00:00Z" : stamp);
-  return Number.isNaN(+d)
-    ? "Not recorded"
-    : new Intl.DateTimeFormat("en-US", {
-        timeZone: "America/New_York",
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        ...(time ? { hour: "numeric", minute: "2-digit" } : {}),
-      }).format(d);
-};
-const label = (row) =>
-  `${row.symbol} · ${row.family.replaceAll("_", " ")} ${row.fast}/${row.slow}`;
-const strategyExplanation = (row) => {
-  const {fast, slow, family} = row;
-  return {
-    trend: `Invests when the average of the last ${fast} closes is above the ${slow}-close average. Otherwise holds cash.`,
-    reversion: `Looks for a pullback below the ${fast}-close average while price stays within 6% of the ${slow}-close average.`,
-    breakout: `Invests after a new ${fast}-bar high when price is also above its ${slow}-close average.`,
-    momentum: `Invests when price has risen over both the ${fast}-bar and roughly ${slow}-bar windows.`,
-    volatility: `Looks for a ${fast}-bar breakout when volatility over the ${slow}-close window is within the preset range.`,
-    variance_ratio: `Checks whether ${fast}-bar moves show statistical persistence in the latest ${slow} closes, together with positive drift.`,
-  }[family] || "Uses a registered signal computed from completed market bars.";
-};
-const tone = (n) =>
-  Number.isFinite(n) ? (n > 0 ? "positive" : n < 0 ? "negative" : "") : "muted";
-function Empty({ title, children }) {
+  NAMES,
+  finite,
+  number,
+  pct,
+  date,
+  title,
+  ranked,
+  winners,
+  latest,
+  stateClass,
+} from "../lib/research-v3.mjs";
+const NAV = [
+  "Overview",
+  "Strategies",
+  "Research lab",
+  "Market conditions",
+  "System",
+];
+function Tag({ children, state }) {
+  return (
+    <span className={`tag ${stateClass(state || children)}`}>{children}</span>
+  );
+}
+function Empty({ children = "No verified observations are available yet." }) {
   return (
     <div className="empty">
-      <h3>{title}</h3>
+      <span className="empty-mark">∅</span>
       <p>{children}</p>
     </div>
   );
 }
-function Heading({ kicker, title, children }) {
+function Panel({ kicker, heading, action, children, className = "" }) {
   return (
-    <div className="section-heading">
-      <div>
-        <p className="eyebrow">{kicker}</p>
-        <h2>{title}</h2>
-      </div>
+    <section className={`panel ${className}`}>
+      <header className="panel-head">
+        <div>
+          <p className="eyebrow">{kicker}</p>
+          <h2>{heading}</h2>
+        </div>
+        {action}
+      </header>
       {children}
+    </section>
+  );
+}
+function Metric({ label, value, note }) {
+  return (
+    <div className="metric">
+      <span>{label}</span>
+      <strong>{value}</strong>
+      {note && <small>{note}</small>}
     </div>
   );
 }
-function Score({ value, large = false }) {
+function Score({ value }) {
   return (
-    <span className={"score " + (large ? "score-large" : "")}>
-      <strong>{value ?? "N/A"}</strong>
-      {value !== null && value !== undefined && <span> / 100</span>}
+    <span className="score">
+      {number(value, 1)}
+      <small> /100</small>
     </span>
   );
 }
-function StatusStrip({ data }) {
-  const h = data?.research_health;
-  const status =
-    {
-      healthy: "Responding",
-      outside_window: "Outside research hours",
-      stale: "Heartbeat overdue",
-      degraded: "Needs attention",
-      unverified: "Unverified",
-      storage_unavailable: "Storage unavailable",
-    }[h?.status] || "Unverified";
+function Tabs({ items, value, onChange, label }) {
   return (
-    <div className="status-strip">
-      <span>
-        <span
-          className={
-            "dot " +
-            (["healthy", "outside_window"].includes(h?.status) ? "good" : "")
-          }
-        />
-        Research loop <b>{status}</b>
-      </span>
-      <span>
-        Last completed <b>{when(h?.last_completed_at, true)} ET</b>
-      </span>
-      <span>
-        Paper orders{" "}
-        <b>{data?.paper_execution_enabled ? "Opt-ins enabled" : "Disabled"}</b>
-      </span>
+    <div className="tabs" role="tablist" aria-label={label}>
+      {items.map((x) => (
+        <button
+          key={x}
+          role="tab"
+          aria-selected={value === x}
+          className={value === x ? "selected" : ""}
+          onClick={() => onChange(x)}
+        >
+          {x}
+        </button>
+      ))}
     </div>
   );
 }
-function Overview({ data, rows, openStrategy }) {
-  const funds = fundComparisons(rows),
-    ranked = rankEvidence(rows).filter((x) => x.assessment.score !== null);
-  const leader = ranked[0],
-    a = leader?.assessment;
-  const full = ranked.filter((x) => x.assessment.score === 100).length;
-  const adaptive = data?.adaptive_learning;
-  return (
+function Feed({ jobs = [] }) {
+  return jobs.length ? (
+    <ol className="feed">
+      {jobs.map((j) => (
+        <li key={j.key}>
+          <span className={`feed-dot ${stateClass(j.status)}`} />
+          <div>
+            <div className="feed-top">
+              <b>{j.key.split(":").slice(1).join(" · ")}</b>
+              <Tag>{j.status}</Tag>
+            </div>
+            {j.result?.context && <p>{j.result.context}</p>}
+            <p>
+              {date(j.started_at, true)} CT · Attempt {j.attempts ?? "—"}
+              {j.result?.scored != null
+                ? ` · ${j.result.scored} ETFs scored`
+                : ""}
+              {j.result?.variants_evaluated != null
+                ? ` · ${j.result.variants_evaluated} variants`
+                : ""}
+            </p>
+            {j.result?.error && <p className="negative">{j.result.error}</p>}
+            {j.result?.errors?.map((e, i) => (
+              <p className="negative" key={i}>
+                {e}
+              </p>
+            ))}
+          </div>
+        </li>
+      ))}
+    </ol>
+  ) : (
+    <Empty>
+      No jobs have been returned. Scheduled activity is not counted as completed
+      research.
+    </Empty>
+  );
+}
+function Improvements({ data }) {
+  const a = data?.adaptive_learning,
+    accepted = a?.accepted;
+  return !a ? (
+    <Empty>No verified improvement run has been recorded.</Empty>
+  ) : (
     <>
-      <section className="review-lead">
-        <div>
-          <p className="eyebrow">DAILY STRATEGY REVIEW</p>
-          <h2>
-            {!ranked.length
-              ? "Waiting for completed tests"
-              : full
-                ? "Historical finalists to inspect"
-                : "Strategies still need evidence"}
-          </h2>
+      <p className="body-note">
+        {date(a.date)} · {String(a.status).replaceAll("_", " ")}.{" "}
+        {number(a.proposals_screened)} controlled proposals screened on training
+        data.
+      </p>
+      {accepted ? (
+        <>
+          <h3>
+            {accepted.family} · {accepted.fast}/{accepted.slow}
+          </h3>
           <p>
-            {!ranked.length
-              ? "Saved research will appear here when the engine returns completed evaluations."
-              : `${ranked.length} daily variants assessed. ${full} passed every historical checklist item. Forward results remain a separate requirement.`}
+            Parent {accepted.parent?.join(" / ")} → challenger. Registered for
+            research; forward evidence starts at admission.
           </p>
-          <button className="button" onClick={() => openStrategy(leader?.row)}>
-            Review strategies <span aria-hidden="true">→</span>
-          </button>
-        </div>
-        <div className="lead-assessment">
-          <span className="eyebrow">HIGHEST HISTORICAL SCORE</span>
-          <Score value={a?.score} large />
-          <b>{leader ? label(leader.row) : "No scored candidate"}</b>
-          <p>
-            {a?.next || "No score is assigned without a saved test result."}
-          </p>
-          <span className="quiet">
-            Data through {when(a?.evidence?.asof)}. Checklist score, not a
-            chance of profit.
-          </span>
-        </div>
-      </section>
-      <section className="panel">
-        <Heading kicker="DAILY SELF-IMPROVEMENT" title="Training-only challenger research">
-          <span className="quiet">Research only, never automatic paper approval</span>
-        </Heading>
-        {!adaptive ? (
-          <p className="section-note">
-            No verified adaptive-learning run is saved. Repeated backtests alone
-            do not create improved strategies.
-          </p>
-        ) : (
-          <p className="section-note">
-            {when(adaptive.date)}: {String(adaptive.status || "UNKNOWN").replaceAll("_", " ")}.
-            {" "}Screened {adaptive.proposals_screened ?? 0} parameter challengers
-            against training-only data. Registered library:
-            {" "}{adaptive.strategy_count_before ?? "?"} to
-            {" "}{adaptive.strategy_count_after ?? "?"} configurations.
-            {adaptive.accepted
-              ? ` New research challenger: ${adaptive.accepted.family} ${adaptive.accepted.fast}/${adaptive.accepted.slow}.`
-              : " No challenger was admitted this run."}
-            {" "}Protected holdout and forward records are not used to tune challengers.
-            New variants start their own forward observation history.
-          </p>
-        )}
-      </section>
-      <section className="panel">
-        <Heading
-          kicker="FIVE FUND COMPARISON"
-          title="Best historical candidate per fund"
-        >
-          <span className="quiet">Daily bars only</span>
-        </Heading>
-        <p className="section-note">
-          This scores the evidence for a strategy, not the quality of an ETF.
-          Click a fund to inspect its tests.
-        </p>
-        <div className="table-scroll">
-          <table className="fund-table">
-            <thead>
-              <tr>
-                <th scope="col">Fund</th>
-                <th scope="col">Best candidate</th>
-                <th scope="col">Score</th>
-                <th scope="col">Total test return</th>
-                <th scope="col">Forward sessions</th>
-                <th scope="col">Assessment</th>
-              </tr>
-            </thead>
-            <tbody>
-              {funds.map(({ symbol, count, best }) => (
-                <tr key={symbol}>
-                  <td>
-                    <button
-                      className="text-button fund-button"
-                      onClick={() => openStrategy(best?.row, symbol)}
-                    >
-                      {symbol}
-                      <small>{FUND_NAMES[symbol]}</small>
-                    </button>
-                  </td>
-                  <td>
-                    {best
-                      ? `${best.row.family.replaceAll("_", " ")} ${best.row.fast}/${best.row.slow}`
-                      : "Awaiting tests"}
-                    <small>
-                      {count} evaluated variants ·{" "}
-                      {when(best?.assessment.evidence?.asof)}
-                    </small>
-                  </td>
-                  <td>
-                    <Score value={best?.assessment.score} />
-                  </td>
-                  <td className={tone(best?.assessment.oos?.total_return)}>
-                    {pct(best?.assessment.oos?.total_return)}
-                    <small>
-                      Since{" "}
-                      {when(
-                        best?.assessment.evidence?.holdout_start ??
-                          best?.assessment.evidence?.result?.holdout_start,
-                      )}
-                    </small>
-                  </td>
-                  <td>
-                    {best?.assessment.forward?.observations ?? 0}
-                    <span className="quiet"> / 60</span>
-                  </td>
-                  <td>{best?.assessment.status || "Awaiting test"}</td>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fund</th>
+                  <th>Parent training score</th>
+                  <th>Challenger score</th>
+                  <th>Change</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-      <div className="split">
-        <section className="panel">
-          <Heading
-            kicker="WHAT IS LEARNING"
-            title="Parameters first. New sessions next."
-          />
-          <ol className="process-list">
-            <li>
-              <b>Select for resilience</b>
-              <span>
-                The first 55% of prices test each candidate at base cost,
-                higher cost and delayed execution across up to 100 historical
-                checks. Weak periods reduce its training rank.
-              </span>
-            </li>
-            <li>
-              <b>Inspect historical weaknesses</b>
-              <span>
-                Compare costs, buy and hold, consistency and stress. Re-running
-                the same bars adds no new forward evidence.
-              </span>
-            </li>
-            <li>
-              <b>Grade saved signals prospectively</b>
-              <span>
-                At least 60 independently observed daily sessions are required.
-                Shadow results model returns, not broker fills.
-              </span>
-            </li>
-          </ol>
-        </section>
-        <Account data={data} />
-      </div>
+              </thead>
+              <tbody>
+                {accepted.evidence?.asset_evidence?.map((x) => (
+                  <tr key={x.symbol}>
+                    <td>{x.symbol}</td>
+                    <td>{number(x.parent_train_score, 2)}</td>
+                    <td>{number(x.challenger_train_score, 2)}</td>
+                    <td>{number(x.delta, 2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <p>
+          No accepted improvement in the latest run. Rejected proposals remain
+          in the audit record.
+        </p>
+      )}
+      <p className="footnote">
+        Training-score changes are not improved forward returns or paper
+        authorization.
+      </p>
     </>
   );
 }
-function Account({ data }) {
+function Paper({ data }) {
+  const ledger = data?.paper_reconciliation,
+    active = data?.paper_execution_enabled && ledger?.status === "reconciled";
   return (
-    <section className="panel account-panel">
-      <Heading
-        kicker="ALPACA PAPER"
-        title="Account is separate from research"
-      />
-      <dl className="fact-list">
-        <div>
-          <dt>Broker connection</dt>
-          <dd>
-            {data?.broker_status === "connected" ? "Connected" : "Not verified"}
-          </dd>
-        </div>
-        <div>
-          <dt>Whole paper account</dt>
-          <dd>{dollars(data?.account?.equity)}</dd>
-        </div>
-        <div>
-          <dt>Midas paper sleeve cap</dt>
-          <dd>$1,000</dd>
-        </div>
-        <div>
-          <dt>Verified open positions</dt>
-          <dd>
-            {data?.broker_status === "connected"
-              ? number(data?.positions?.length ?? 0)
-              : "Not verified"}
-          </dd>
-        </div>
-        <div>
-          <dt>Live-money orders</dt>
-          <dd>Prohibited</dd>
-        </div>
-      </dl>
-      <p className="quiet">
-        The broker balance is simulated capital. It is not strategy profit or
-        the amount Midas can allocate.
-      </p>
-      {!!data?.positions?.length && (
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Holding</th>
-                <th scope="col">Market value</th>
-                <th scope="col">Unrealized P&amp;L</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.positions.map((p) => (
-                <tr key={p.symbol}>
-                  <td>{p.symbol}</td>
-                  <td>{dollars(p.market_value)}</td>
-                  <td>{dollars(p.unrealized_pl)}</td>
+    <section className={`paper-card ${active ? "expanded" : ""}`}>
+      <div>
+        <p className="eyebrow">ALPACA / PAPER ONLY</p>
+        <h2>
+          {active ? "Paper portfolio" : "Research first. Orders stay disabled."}
+        </h2>
+        <p>
+          {active
+            ? "Reconciled broker fills and owned cash flows."
+            : "Activation requires verified reconciliation, qualification, 60 genuine forward sessions, and explicit authorization."}
+        </p>
+      </div>
+      <Tag state={active ? "connected" : "blocked"}>
+        {active ? "Execution authorized" : "Execution disabled"}
+      </Tag>
+      {active && (
+        <>
+          <div className="metrics">
+            <Metric
+              label="Sleeve return"
+              value={pct(ledger.equity / ledger.capital_cap - 1)}
+            />
+            <Metric label="Drawdown" value={pct(ledger.drawdown)} />
+            <Metric label="Owned orders" value={number(ledger.order_count)} />
+            <Metric
+              label="SPY comparison"
+              value="Unavailable"
+              note="Needs a matched portfolio start snapshot"
+            />
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Owned fund</th>
+                  <th>Quantity</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {Object.entries(ledger.positions || {}).map(([s, q]) => (
+                  <tr key={s}>
+                    <td>{s}</td>
+                    <td>{number(q, 4)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   );
 }
-function StrategyDetail({ row, period }) {
-  if (!row)
-    return (
-      <aside className="panel detail">
-        <Empty title="Choose a strategy">
-          Your selected strategy's evidence appears here.
-        </Empty>
-      </aside>
-    );
-  const a = assess(row, period),
-    e = a.evidence,
-    d = a.diagnostics,
-    f = a.forward;
+function Overview({ data, rows, open, navigate }) {
+  const leaders = winners(rows),
+    quality = rows.filter((r) => finite(r.research_quality?.score)),
+    counts = data?.stress_review
+      ? {
+          completed: 0,
+          pending: 0,
+          running: 0,
+          failed: 0,
+          ...data.stress_review.counts,
+        }
+      : {};
   return (
-    <aside className="panel detail" id="strategy-detail" tabIndex={-1}>
-      <a className="back-to-candidates" href="#candidate-register">
-        ← Back to candidates
-      </a>
-      <p className="eyebrow">
-        SELECTED STRATEGY ·{" "}
-        {period === "midday"
-          ? "MIDDAY DAILY-BAR TEST"
-          : period.toUpperCase() + " BARS"}
-      </p>
-      <h2>{label(row)}</h2>
-      <p className="strategy-explanation">{strategyExplanation(row)} A bar is one {period === "hourly" ? "hour" : "trading session"} in this view.</p>
-      <p className="quiet">
-        Test {when(e?.holdout_start ?? e?.result?.holdout_start)} to{" "}
-        {when(e?.asof)}. Returns are cumulative, not annual.
-      </p>
-      <div className="assessment-heading">
-        <Score value={a.score} large />
-        <span className="assessment-status">{a.status}</span>
+    <>
+      <div className="intro-row">
+        <div>
+          <p className="eyebrow">THE RESEARCH BRIEF</p>
+          <h2>Evidence before conviction.</h2>
+          <p>
+            A clear view of what we know, what changed, and what still needs
+            proof.
+          </p>
+        </div>
+        <button className="button" onClick={() => navigate("Research lab")}>
+          Open research lab <span>↗</span>
+        </button>
       </div>
-      <p className="assessment-reason">{a.next}</p>
-      <div className="score-track" aria-hidden="true">
-        <span style={{ width: `${a.score ?? 0}%` }} />
+      <div className="metrics overview-metrics">
+        <Metric
+          label="Registered variants"
+          value={number(data?.registry?.registered_variants)}
+          note="Each evaluated across five funds"
+        />
+        <Metric
+          label="Daily evidence coverage"
+          value={`${quality.length} / ${rows.length}`}
+          note="Scores require saved, auditable evidence"
+        />
+        <Metric
+          label="Stress reviews completed"
+          value={number(counts.completed)}
+          note={`${number(counts.pending)} pending · ${number(counts.running)} running`}
+        />
       </div>
-      <p className="quiet">
-        {a.known} of 7 checks available.{" "}
-        {a.capped ? "Score capped at 39 for insufficient trade evidence. " : ""}
-        Missing checks earn no points. This is not a profit probability.
-      </p>
-      <dl className="metrics">
-        <div>
-          <dt>Historical test return</dt>
-          <dd className={tone(a.oos?.total_return)}>
-            {pct(a.oos?.total_return)}
-          </dd>
-        </div>
-        <div>
-          <dt>Buy and hold return</dt>
-          <dd>{pct(a.baseline?.total_return)}</dd>
-        </div>
-        <div>
-          <dt>Worst test drawdown</dt>
-          <dd className={tone(a.oos?.max_drawdown)}>
-            {pct(a.oos?.max_drawdown)}
-          </dd>
-        </div>
-        <div>
-          <dt>New test entries</dt>
-          <dd>{number(a.entries)}</dd>
-        </div>
-      </dl>
-      <HistoryCoverage coverage={e?.data_coverage ?? e?.result?.data_coverage}
-        periods={e?.trial?.period_diagnostics ?? e?.result?.period_diagnostics} />
-      <TrainingReview training={a.training} selected={e?.selected} informative={e?.trial?.informative ?? e?.result?.selection_informative} />
-      <details className="disclosure" open>
-        <summary>How this score is calculated</summary>
-        <ul className="check-list">
-          {a.checks.map((c) => (
-            <li key={c.id}>
-              <div>
-                <span className={"check-state " + c.status}>
-                  {c.status === "pass"
-                    ? "Pass"
-                    : c.status === "fail"
-                      ? "Fail"
-                      : "Missing"}
-                </span>
-                <b>{c.title}</b>
-                <span className="mono">
-                  {c.points}/{c.weight}
-                </span>
+      <Panel
+        kicker="HISTORICAL RESEARCH LEADERS"
+        heading="Five funds. Comparable research."
+        action={
+          <span className="footnote">
+            Historical quality ≠ current market fit
+          </span>
+        }
+      >
+        <div className="fund-grid">
+          {leaders.map(({ symbol, row }) => (
+            <button
+              className="fund-card"
+              key={symbol}
+              onClick={() => (row ? open(row) : navigate("Strategies"))}
+            >
+              <div className="fund-top">
+                <b>{symbol}</b>
+                <span>↗</span>
               </div>
-              <p>{c.explanation}</p>
-            </li>
+              <small>{NAMES[symbol]}</small>
+              <div className="fund-score">
+                <Score value={row?.research_quality?.score} />
+              </div>
+              <h3>{row ? title(row) : "Awaiting scored evidence"}</h3>
+              <dl>
+                <div>
+                  <dt>Historical return</dt>
+                  <dd>
+                    {pct(row?.research_quality?.historical?.total_return)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Confidence</dt>
+                  <dd>{row?.research_quality?.confidence || "Unavailable"}</dd>
+                </div>
+                <div>
+                  <dt>Forward sessions</dt>
+                  <dd>{number(row?.forward?.observations)}</dd>
+                </div>
+              </dl>
+            </button>
           ))}
-        </ul>
-      </details>
-      <details className="disclosure">
-        <summary>Costs, timing and test windows</summary>
-        <dl className="fact-list">
-          <div>
-            <dt>Base cost, 8 bps</dt>
-            <dd>{pct(d?.cost_bps?.["8"]?.total_return)}</dd>
-          </div>
-          <div>
-            <dt>Double cost, 16 bps</dt>
-            <dd>{pct(d?.cost_bps?.["16"]?.total_return)}</dd>
-          </div>
-          <div>
-            <dt>Four times cost, 32 bps</dt>
-            <dd>{pct(d?.cost_bps?.["32"]?.total_return)}</dd>
-          </div>
-          <div>
-            <dt>One extra bar of delay</dt>
-            <dd>{pct(d?.one_bar_delay?.total_return)}</dd>
-          </div>
-          <div>
-            <dt>Stress scenarios</dt>
-            <dd>{number(a.stress?.simulations)}</dd>
-          </div>
-          <div>
-            <dt>Stress Sharpe, lower 5%</dt>
-            <dd>{number(a.stress?.sharpe_p05, 2)}</dd>
-          </div>
-          <div>
-            <dt>Training fold score</dt>
-            <dd>{number(e?.trial?.score, 2)}</dd>
-          </div>
-          <div>
-            <dt>Test starts</dt>
-            <dd>{when(e?.holdout_start ?? e?.result?.holdout_start)}</dd>
-          </div>
-          <div>
-            <dt>Data through</dt>
-            <dd>{when(e?.asof)}</dd>
-          </div>
-        </dl>
-        <p className="quiet">
-          Costs apply to every position change. The test inherits the position
-          at the training boundary. Buy and hold pays one entry cost. Cash earns
-          zero. No final liquidation is assumed.
-        </p>
-        {period === "hourly" && (
-          <p className="caution">
-            Legacy hourly Sharpe uses a 252-bar scale. It is not an annual
-            hourly Sharpe and should not be compared with daily values.
-          </p>
-        )}
-        {!d && (
-          <p className="caution">
-            This saved evaluation predates the detailed diagnostics. New
-            completed evaluations will populate them after the backend update.
-          </p>
-        )}
-        <p className="quiet">
-          Historical test results are repeatedly inspected and are not a fresh,
-          independent holdout. Bootstrap scenarios are resamples of the same
-          history.
-        </p>
-      </details>
-      <section className="forward-section">
-        <p className="eyebrow">INDEPENDENT FORWARD CHECK</p>
-        {period === "daily" ? (
-          <>
-            <div className="forward-heading">
-              <b>
-                {f?.observations ?? 0}
-                <span className="quiet"> / 60 sessions</span>
-              </b>
-              <span>
-                {f?.eligible_shadow
-                  ? "Forward gate passed"
-                  : "Forward gate not passed"}
-              </span>
+        </div>
+      </Panel>
+      <div className="two-col">
+        <Panel
+          kicker="WHAT MiDAS LEARNED TODAY"
+          heading="Changes backed by evidence"
+        >
+          <Improvements data={data} />
+        </Panel>
+        <Panel
+          kicker="DAILY ACTIVITY"
+          heading="The research trail"
+          action={
+            <button
+              className="text-button"
+              onClick={() => navigate("Research lab")}
+            >
+              View all ↗
+            </button>
+          }
+        >
+          <Feed jobs={(data?.jobs || []).slice(0, 4)} />
+        </Panel>
+      </div>
+      <Paper data={data} />
+    </>
+  );
+}
+function StrategyDetail({ row, onClose, period }) {
+  const p = provenanceForStrategy(row),
+    q = row.research_quality,
+    e = latest(row, period),
+    o = e?.out_of_sample || e?.result?.out_of_sample,
+    f = row.forward;
+  const regimes = q?.regimes || [];
+  return (
+    <section
+      className="panel detail"
+      aria-label="Strategy details"
+      id="strategy-detail"
+      tabIndex={-1}
+    >
+      <button className="text-button" onClick={onClose}>
+        ← Back to leaderboard
+      </button>
+      <div className="detail-head">
+        <div>
+          <p className="eyebrow">{row.symbol} / STRATEGY RESEARCH</p>
+          <h2>{title(row)}</h2>
+        </div>
+        <Tag>{q?.status || "Developing"}</Tag>
+      </div>
+      <p className="lead-copy">{p.mechanism}</p>
+      <div className="metrics">
+        <Metric label="Research score" value={<Score value={q?.score} />} />
+        <Metric label="Holdout return" value={pct(o?.total_return)} />
+        <Metric label="Sharpe ratio" value={number(o?.sharpe, 2)} />
+        <Metric label="Maximum drawdown" value={pct(o?.max_drawdown)} />
+      </div>
+      <div className="two-col">
+        <div>
+          <h3>Trading rules & rationale</h3>
+          <p>{p.mechanism}</p>
+          <dl className="facts">
+            <div>
+              <dt>Short window</dt>
+              <dd>
+                {row.fast} completed{" "}
+                {period === "hourly" ? "hours" : "sessions"}
+              </dd>
             </div>
-            <progress
-              aria-label="Independent forward sessions"
-              max="60"
-              value={Math.min(60, f?.observations ?? 0)}
-            />
-            <p className="quiet">
-              {f?.observations
-                ? `Modeled return ${pct(f.return)}. Worst drawdown ${pct(f.max_drawdown)}. Last saved signal ${when(f.latest_bar)}.`
-                : "No graded daily outcomes returned for this strategy."}{" "}
-              These sessions do not add points to the historical score.
-            </p>
-          </>
-        ) : (
-          <p className="quiet">
-            This view has no independent {period} forward track. Daily shadow
-            results are not borrowed for it.
+            <div>
+              <dt>Long window</dt>
+              <dd>
+                {row.slow} completed{" "}
+                {period === "hourly" ? "hours" : "sessions"}
+              </dd>
+            </div>
+            <div>
+              <dt>Execution model</dt>
+              <dd>
+                Next-bar position, turnover costs; shadow fills are separate.
+              </dd>
+            </div>
+            <div>
+              <dt>Failure conditions</dt>
+              <dd>{p.risk}</dd>
+            </div>
+          </dl>
+          <h3>Expected environments</h3>
+          <p>
+            {row.provenance?.expected_favorable_conditions || "Not documented"}.
+            These are hypotheses; observed regime results appear below.
           </p>
-        )}
-      </section>
-    </aside>
+          <p>
+            Created {date(row.provenance?.created_on)}. External author and
+            publication date are not documented.
+          </p>
+          <h3>Where the idea came from</h3>
+          <p className="footnote">Internal source links require access to the MiDAS GitHub repository.</p>
+          <p>{p.source_title}</p>
+          <p className="footnote">
+            {p.source_status}. {p.variant_status}
+          </p>
+          {(p.source_url || row.provenance?.source_url) && (
+            <a
+              href={p.source_url || row.provenance?.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {p.source_url ? "Read documented source ↗" : "View internal registry history ↗"}
+            </a>
+          )}
+        </div>
+        <div>
+          <h3>Evidence, without repetition</h3>
+          <dl className="facts">
+            <div>
+              <dt>Confidence</dt>
+              <dd>{q?.confidence || "Unavailable"}</dd>
+            </div>
+            <div>
+              <dt>Effective historical observations</dt>
+              <dd>{number(q?.effective_observations, 1)}</dd>
+            </div>
+            <div>
+              <dt>Historical sessions</dt>
+              <dd>{number(q?.historical_sessions)}</dd>
+            </div>
+            <div>
+              <dt>Holdout entry trades</dt>
+              <dd>{number(q?.trades ?? e?.trial?.holdout_entries)}</dd>
+            </div>
+            <div>
+              <dt>Genuine forward sessions</dt>
+              <dd>{number(f?.observations)}</dd>
+            </div>
+            <div>
+              <dt>Observed forward return</dt>
+              <dd>{pct(f?.return)}</dd>
+            </div>
+            <div>
+              <dt>Untouched qualification</dt>
+              <dd>Not established. Displayed holdout has been reused.</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+      <h3>Market-condition performance</h3>
+      {regimes.length ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Environment</th>
+                <th>Sessions</th>
+                <th>Return</th>
+                <th>Sharpe</th>
+                <th>Drawdown</th>
+              </tr>
+            </thead>
+            <tbody>
+              {regimes.map((r) => (
+                <tr key={r.name}>
+                  <td>{r.name}</td>
+                  <td>{r.bars}</td>
+                  <td>{pct(r.metrics?.total_return)}</td>
+                  <td>{number(r.metrics?.sharpe, 2)}</td>
+                  <td>{pct(r.metrics?.max_drawdown)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Empty>No condition-level evidence has been saved.</Empty>
+      )}
+      <p className="footnote">
+        Nonconsecutive regime samples are descriptive slices. Repeating a
+        historical run adds no independent observations.
+      </p>
+      <h3>Lineage & accepted improvements</h3>
+      {row.lineage ? (
+        <>
+          <p>
+            Created {date(row.lineage.created_on)} from{" "}
+            {row.lineage.parent?.join(" / ")}. Internal controlled parameter
+            search; no external attribution.
+          </p>
+          <pre>
+            {JSON.stringify(row.lineage.evidence?.asset_evidence, null, 2)}
+          </pre>
+        </>
+      ) : (
+        <p>
+          Seed registry variant. No accepted parameter improvement is recorded.
+        </p>
+      )}
+      <details>
+        <summary>How the research score is calculated</summary>
+        <p>
+          25% risk-adjusted returns, 20% performance across regimes, 20%
+          training robustness, 15% drawdown, 20% evidence quality. Documented
+          heuristics, not statistically optimal weights or a probability of
+          profit. Forward qualification and market fit remain separate.
+        </p>
+      </details>
+    </section>
   );
 }
 function Strategies({ rows, initial }) {
-  const [period, setPeriod] = useState(initial?.period || "daily"),
-    [sort, setSort] = useState("evidence"),
-    [symbol, setSymbol] = useState(initial?.symbol || "all"),
+  const [fund, setFund] = useState(initial?.symbol || "All funds"),
+    [status, setStatus] = useState("All statuses"),
     [query, setQuery] = useState(""),
-    [selected, setSelected] = useState(initial?.key || null),
+    [period, setPeriod] = useState("daily"),
+    [selection, setSelection] = useState(initial?.key || null),
     [page, setPage] = useState(0);
-  const filtered = rows.filter(
-    (r) =>
-      (symbol === "all" || r.symbol === symbol) &&
-      r.key.toLowerCase().includes(query.toLowerCase()),
+  const filtered = ranked(
+    rows.filter(
+      (r) =>
+        (fund === "All funds" || r.symbol === fund) &&
+        (status === "All statuses" ||
+          (r.research_quality?.status || "Developing") === status) &&
+        title(r).toLowerCase().includes(query.toLowerCase()),
+    ),
   );
-  const ranked =
-    sort === "evidence"
-      ? rankEvidence(filtered, period).map((x) => x.row)
-      : rankedStrategies(filtered, period, sort);
-  const chosen = ranked.find((r) => r.key === selected) || ranked[0],
-    pages = Math.max(1, Math.ceil(ranked.length / 10)),
-    current = Math.min(page, pages - 1);
-  const reset = (setter) => (event) => {
-    setter(event.target.value);
-    setPage(0);
-  };
-  const select = (row) => {
-    setSelected(row.key);
-    if (window.matchMedia("(max-width: 1000px)").matches) {
-      requestAnimationFrame(() => {
-        const panel = document.getElementById("strategy-detail");
-        panel?.scrollIntoView({ block: "start" });
-        panel?.focus({ preventScroll: true });
-      });
-    }
+  const retired = rows.filter(
+    (r) =>
+      r.research_quality?.status === "Retired" &&
+      (fund === "All funds" || r.symbol === fund) &&
+      title(r).toLowerCase().includes(query.toLowerCase()),
+  );
+  const display =
+    status === "Retired"
+      ? retired
+      : status === "All statuses"
+        ? [...filtered, ...retired]
+        : filtered;
+  const selected = rows.find((r) => r.key === selection);
+  const condition = (r, strong) => {
+    const a = (r.research_quality?.regimes || [])
+      .filter((x) => finite(x.metrics?.sharpe))
+      .sort((a, b) => b.metrics.sharpe - a.metrics.sharpe);
+    return (strong ? a[0] : a.at(-1))?.name || "Unavailable";
   };
   return (
     <>
-      <div className="page-intro">
-        <h2>Compare evidence, then inspect the trade-off.</h2>
-        <p>
-          Scores rank historical checks for review. The engine still selects
-          parameters using training folds only. A high score does not authorize
-          trading.
-        </p>
+      <div className="intro-row">
+        <div>
+          <p className="eyebrow">THE STRATEGY REGISTER</p>
+          <h2>Every hypothesis earns its evidence.</h2>
+          <p>
+            Research scores, confidence, and forward qualification are separate
+            measures.
+          </p>
+        </div>
+        <span className="count-label">
+          {number(rows.length)} fund–variant pairs
+        </span>
       </div>
-      <div className="filters">
-        <label>
-          Test frequency
-          <select
-            aria-label="Test frequency"
-            value={period}
-            onChange={reset(setPeriod)}
-          >
-            <option value="daily">Daily bars</option>
-            <option value="hourly">Hourly bars</option>
-            <option value="midday">Midday daily-bar test</option>
-          </select>
-        </label>
-        <label>
-          Order by
-          <select aria-label="Order by" value={sort} onChange={reset(setSort)}>
-            <option value="evidence">Historical score / 100</option>
-            <option value="training">Training fold score</option>
-            <option value="holdout">Historical test return</option>
-          </select>
-        </label>
-        <label>
-          Fund
-          <select aria-label="Fund" value={symbol} onChange={reset(setSymbol)}>
-            <option value="all">All five funds</option>
-            {FUNDS.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
-        <label className="search-field">
-          Find a strategy
-          <input
-            type="search"
-            aria-label="Find a strategy"
-            placeholder="Trend, reversion, 20:80…"
-            value={query}
-            onChange={reset(setQuery)}
-          />
-        </label>
-      </div>
-      <div className="strategy-workspace">
-        <section
-          className="panel candidates"
-          id="candidate-register"
-          tabIndex={-1}
-        >
-          <Heading
-            kicker="CANDIDATE REGISTER"
-            title={`${ranked.length} variants`}
-          >
-            <span className="quiet">
-              {period === "hourly" ? "Hourly evidence" : "Daily-bar evidence"}
-            </span>
-          </Heading>
-          {ranked.length ? (
+      {selected ? (
+        <StrategyDetail
+          row={selected}
+          period={period}
+          onClose={() => {
+            setSelection(null);
+            window.scrollTo(0, 0);
+          }}
+        />
+      ) : (
+        <Panel kicker="COMPARABLE EVALUATIONS" heading="Strategy leaderboard">
+          <div className="filters">
+            <label>
+              Fund
+              <select
+                aria-label="Filter by fund"
+                value={fund}
+                onChange={(e) => {
+                  setFund(e.target.value);
+                  setPage(0);
+                }}
+              >
+                {["All funds", ...FUNDS].map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Status
+              <select
+                aria-label="Filter by strategy status"
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  setPage(0);
+                }}
+              >
+                {[
+                  "All statuses",
+                  "Developing",
+                  "Evaluating",
+                  "Established",
+                  "Retired",
+                ].map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Frequency
+              <select
+                value={period}
+                onChange={(e) => setPeriod(e.target.value)}
+              >
+                <option value="daily">Daily</option>
+                <option value="hourly">Hourly</option>
+                <option value="midday">Midday experiment</option>
+              </select>
+            </label>
+            <label className="search">
+              Search
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(0);
+                }}
+                placeholder="Strategy name…"
+              />
+            </label>
+          </div>
+          {display.length ? (
             <>
-              <div className="table-scroll">
-                <table className="strategy-table">
+              <div className="table-wrap">
+                <table className="leaderboard">
                   <thead>
                     <tr>
-                      <th scope="col">Strategy</th>
-                      <th scope="col">Score</th>
-                      <th scope="col">Test return</th>
-                      <th scope="col">Entries</th>
+                      <th>Strategy / fund</th>
+                      <th>Research score</th>
+                      <th>Confidence</th>
+                      <th>Historical return</th>
+                      <th>Best environment</th>
+                      <th>Weakest environment</th>
+                      <th>Current market fit</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {ranked
-                      .slice(current * 10, current * 10 + 10)
-                      .map((r, i) => {
-                        const a = assess(r, period);
-                        return (
-                          <tr
-                            key={r.key}
-                            className={
-                              r.key === chosen?.key ? "selected-row" : ""
-                            }
+                    {display.slice(page * 15, page * 15 + 15).map((r) => (
+                      <tr key={r.key}>
+                        <td>
+                          <button
+                            className="row-link"
+                            onClick={() => {
+                              setSelection(r.key);
+                              window.scrollTo(0, 0);
+                            }}
                           >
-                            <td>
-                              <button
-                                className="text-button strategy-button"
-                                aria-pressed={r.key === chosen?.key}
-                                onClick={() => select(r)}
-                              >
-                                <span className="row-index">
-                                  {current * 10 + i + 1}
-                                </span>
-                                <span>
-                                  <b>
-                                    {r.symbol} · {r.family.replaceAll("_", " ")}
-                                  </b>
-                                  <small>
-                                    {r.fast}/{r.slow} · {a.status}
-                                  </small>
-                                </span>
-                              </button>
-                            </td>
-                            <td>
-                              <Score value={a.score} />
-                            </td>
-                            <td className={tone(a.oos?.total_return)}>
-                              {pct(a.oos?.total_return)}
-                            </td>
-                            <td>{number(a.entries)}</td>
-                          </tr>
-                        );
-                      })}
+                            {title(r)} ↗
+                          </button>
+                          <small>
+                            {r.symbol} ·{" "}
+                            {r.research_quality?.status || "Developing"}
+                          </small>
+                        </td>
+                        <td>
+                          <Score value={r.research_quality?.score} />
+                        </td>
+                        <td>
+                          {r.research_quality?.confidence || "Unavailable"}
+                        </td>
+                        <td
+                          className={stateClass(
+                            (latest(r, period)?.out_of_sample?.total_return ||
+                              0) > 0
+                              ? "completed"
+                              : "",
+                          )}
+                        >
+                          {pct(latest(r, period)?.out_of_sample?.total_return)}
+                        </td>
+                        <td>{condition(r, true)}</td>
+                        <td>{condition(r, false)}</td>
+                        <td>Not qualified</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
               <div className="pagination">
                 <span>
-                  {current * 10 + 1}–
-                  {Math.min(ranked.length, current * 10 + 10)} of{" "}
-                  {ranked.length}
+                  {number(display.length)} matching pairs · {period} returns;
+                  research score uses daily evidence
                 </span>
-                <div>
-                  <button
-                    className="button secondary"
-                    disabled={current === 0}
-                    onClick={() => setPage(current - 1)}
-                  >
-                    Previous
-                  </button>
-                  <button
-                    className="button secondary"
-                    disabled={current === pages - 1}
-                    onClick={() => setPage(current + 1)}
-                  >
-                    Next
-                  </button>
-                </div>
+                <button
+                  onClick={() => setPage((p) => p - 1)}
+                  disabled={page === 0}
+                >
+                  Previous
+                </button>
+                <button
+                  onClick={() => setPage((p) => p + 1)}
+                  disabled={(page + 1) * 15 >= display.length}
+                >
+                  Next
+                </button>
               </div>
             </>
           ) : (
-            <Empty title="No matching strategies">
-              Try another fund or clear your search. Untested variants have no
-              score.
+            <Empty>
+              No strategies match these filters, or no registry has been
+              returned.
             </Empty>
           )}
-          <p className="section-note">
-            Scores reward passed checks using fixed weights. Missing evidence
-            reduces the available points. Too few trades caps the score at 39;
-            no trades scores 0.
-          </p>
-        </section>
-        <StrategyDetail row={chosen} period={period} />
-      </div>
+        </Panel>
+      )}
     </>
   );
 }
-function HistoryCoverage({ coverage, periods }) {
-  if (!coverage) return <p className="section-note">This saved test does not record its full data range. Rerun after the history update to see verified coverage.</p>;
-  const rows = [...(periods?.regimes || []), ...(periods?.rolling_holdout || [])];
-  return <section aria-label="Historical data coverage">
-    <h3>History used in this test</h3>
-    <dl className="fact-list">
-      <div><dt>Actual history</dt><dd>{when(coverage.first_bar)} to {when(coverage.last_bar)}</dd></div>
-      <div><dt>Observed bars</dt><dd>{number(coverage.bars)} · {coverage.timeframe}</dd></div>
-      <div><dt>Price source</dt><dd>Alpaca {coverage.feed?.toUpperCase()} · {coverage.adjustment} adjustments</dd></div>
-      <div><dt>Training, first 55%</dt><dd>{when(coverage.training_start)} to {when(coverage.training_end)}</dd></div>
-      <div><dt>Holdout, final 45%</dt><dd>{when(coverage.holdout_start)} to {when(coverage.last_bar)}</dd></div>
-    </dl>
-    {rows.length > 0 && <details className="disclosure">
-      <summary>Market periods and rolling holdout results</summary>
-      <p className="section-note">These diagnostics use the saved strategy parameters. Training and mixed periods are not out of sample. Rolling windows overlap and do not add forward sessions. Dates show the actual bars available.</p>
-      <div className="table-scroll"><table>
-        <thead><tr><th scope="col">Period</th><th scope="col">Actual dates</th><th scope="col">Evidence</th><th scope="col">Strategy return</th><th scope="col">Buy and hold</th><th scope="col">Drawdown</th></tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={`${r.label}-${i}`}>
-          <td>{r.label}{r.coverage === "partial" ? " (partial)" : ""}</td>
-          <td>{r.start ? `${when(r.start)} to ${when(r.end)}` : "Unavailable"}</td>
-          <td>{r.status === "insufficient" ? "Too few bars" : r.partition}</td>
-          <td>{pct(r.strategy?.total_return)}</td><td>{pct(r.benchmark?.total_return)}</td><td>{pct(r.strategy?.max_drawdown)}</td>
-        </tr>)}</tbody>
-      </table></div>
-      <p className="section-note">Strategy returns include modeled turnover costs and inherit existing positions. Buy and hold pays one entry cost per window. No final liquidation is assumed.</p>
-    </details>}
-  </section>;
-}
-function TrainingReview({ training, selected, informative }) {
-  if (!training) return (
-    <p className="section-note">This saved test predates cost and timing checks during selection. A new evaluation will add them.</p>
-  );
-  const names = { base_8bps: "Base cost", cost_32bps: "Four times cost", delay_one_bar: "One bar later" };
+function Stress({ data }) {
+  const s = data?.stress_review,
+    counts = s
+      ? { completed: 0, pending: 0, running: 0, failed: 0, ...s.counts }
+      : {};
   return (
-    <details className="disclosure training-review" open>
-      <summary>Why the engine {selected ? "selected" : "evaluated"} this strategy</summary>
-      <p className="section-note">
-        {informative === false
-          ? "Too few training entries to support a selection. This is a diagnostic reference."
-          : training.passed
-            ? "Passed the saved training resilience checks."
-            : "Training resilience checks failed. This candidate cannot pass the research gates."}
-      </p>
-      {training.historical_checks ? (
-        <section aria-label="Historical training coverage">
-          <h3>Historical checks</h3>
-          <dl className="fact-list">
-            <div><dt>Completed checks</dt><dd>{training.historical_checks.completed_checks} / {training.historical_checks.target_checks}</dd></div>
-            <div><dt>Distinct windows</dt><dd>{training.historical_checks.window_count}</dd></div>
-            <div><dt>Profitable after costs</dt><dd>{training.historical_checks.profitable_checks} / {training.historical_checks.completed_checks}</dd></div>
-            <div><dt>Lower 10% Sharpe</dt><dd>{number(training.historical_checks.sharpe_p10, 2)}</dd></div>
-            <div><dt>Worst window drawdown</dt><dd>{pct(training.historical_checks.worst_drawdown)}</dd></div>
-          </dl>
-          <p className="section-note">Up to 25 overlapping windows of 30, 60, 90 or 126 bars, each checked with four cost and timing assumptions. These are correlated historical checks, not independent forward sessions. Repeating them does not advance the 60-session requirement.</p>
-        </section>
-      ) : <p className="section-note">Historical window coverage is unavailable for this older test.</p>}
-      <div className="table-scroll">
-        <table className="training-table">
-          <thead><tr><th scope="col">Training scenario</th><th scope="col">Period 1</th><th scope="col">Period 2</th></tr></thead>
-          <tbody>{Object.entries(training.scenarios || {}).map(([key, scenario]) => (
-            <tr key={key}><td>{names[key] || key}</td>{scenario.folds.map((fold, index) => (
-              <td key={index} className={tone(fold.total_return)}>{pct(fold.total_return)}</td>
-            ))}</tr>
-          ))}</tbody>
-        </table>
+    <Panel
+      kicker="DAILY ROBUSTNESS / RESEARCH ONLY"
+      heading="10,000 dependent scenarios per queued strategy"
+    >
+      <div className="metrics">
+        <Metric label="Completed" value={number(counts.completed)} />
+        <Metric label="Pending" value={number(counts.pending)} />
+        <Metric label="Running" value={number(counts.running)} />
+        <Metric label="Failed" value={number(counts.failed)} />
       </div>
-      <p className="section-note">Training rank {number(training.score, 2)}. {training.historical_checks ? "Uses the lower of the original fold score and the historical-check lower 10% score, including drawdown penalties." : "Based on the weakest of six risk-adjusted results, with a drawdown penalty."} Only the first 55% of prices are used.</p>
-    </details>
+      <p className="body-note">
+        A bounded queue uses frozen training research returns. Untouched
+        out-of-sample qualification is separate. 10,000 simulations add zero
+        independent market observations.
+      </p>
+      {s?.coverage?.length > 0 && (
+        <details>
+          <summary>{s.coverage.filter(x => x.eligible).length} eligible / {s.coverage.length} evaluated pairs — eligibility details</summary>
+          <p>At least 90 training returns, five entries and 20 active training bars are required. Ineligible pairs remain in the research registry.</p>
+          <ul>{s.coverage.filter(x => !x.eligible).map(x => <li key={x.strategy_key}>{x.strategy_key}: {x.reason}</li>)}</ul>
+        </details>
+      )}
+      {s?.tasks?.length ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Strategy</th>
+                <th>Status</th>
+                <th>Scenarios</th>
+                <th>Sharpe 5th–95th</th>
+                <th>Drawdown 5th</th>
+                <th>P(negative)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.tasks.slice(0, 30).map((t, i) => (
+                <tr key={`${t.strategy_key}:${i}`}>
+                  <td>{t.strategy_key}</td>
+                  <td>
+                    <Tag>{t.status}</Tag>
+                  </td>
+                  <td>{number(t.result?.simulations)}</td>
+                  <td>
+                    {number(t.result?.sharpe_p05, 2)} /{" "}
+                    {number(t.result?.sharpe_p95, 2)}
+                  </td>
+                  <td>{pct(t.result?.drawdown_p05)}</td>
+                  <td>{pct(t.result?.probability_negative)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Empty>No daily stress tasks have been persisted.</Empty>
+      )}
+    </Panel>
   );
 }
-function ResearchLab({ data, rows, openStrategy }) {
-  const [period, setPeriod] = useState("daily");
-  const feedback = researchFeedback(rows, period),
-    recent = latestEvaluations(data?.research, period);
+function Research({ data, rows }) {
+  const [tab, setTab] = useState("Activity");
+  const jobs = data?.jobs || [];
   return (
     <>
-      <div className="page-intro">
-        <h2>Understand each saved test.</h2>
-        <p>
-          Compare the saved selection, its weakest assumptions and the evidence
-          still missing. New evaluations select parameters from training data;
-          each new market session grades the saved signals.
-        </p>
+      <div className="intro-row">
+        <div>
+          <p className="eyebrow">THE RESEARCH LAB</p>
+          <h2>Progress you can trace.</h2>
+          <p>
+            Actual jobs, independent evidence, and controlled strategy changes.
+          </p>
+        </div>
+        <Tag>{data?.research_health?.status || "Unverified"}</Tag>
       </div>
-      <div className="filters compact">
-        <label>
-          Evidence to inspect
-          <select
-            aria-label="Evidence to inspect"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value)}
+      <div className="metrics overview-metrics">
+        <Metric
+          label="Latest completed cycle"
+          value={date(data?.research_health?.last_completed_at, true)}
+        />
+        <Metric
+          label="Failed / missed signals"
+          value={number(data?.research_health?.failed_periods?.length)}
+          note={`${number(data?.research_health?.stalled_periods?.length)} stalled jobs`}
+        />
+        <Metric
+          label="Variants with forward outcomes"
+          value={number(
+            rows.filter((r) => (r.forward?.observations || 0) > 0).length,
+          )}
+          note="Repeated backtests excluded"
+        />
+      </div>
+      <Tabs
+        items={["Activity", "Experiments", "Improvements"]}
+        value={tab}
+        onChange={setTab}
+        label="Research lab views"
+      />
+      {tab === "Activity" ? (
+        <div className="two-col">
+          <Panel kicker="CHRONOLOGICAL LOG" heading="Job activity">
+            <Feed jobs={jobs} />
+          </Panel>
+          <Panel kicker="SCHEDULER" heading="Expected next work">
+            <p>
+              Hourly research opportunities during the configured trading-day
+              window; separate noon experiment and after-close review.
+            </p>
+            <dl className="facts">
+              <div>
+                <dt>Latest tick</dt>
+                <dd>{date(data?.research_health?.last_tick, true)} CT</dd>
+              </div>
+              <div>
+                <dt>Noon hypothesis</dt>
+                <dd>{data?.noon_strategy?.title || "Unavailable"}</dd>
+              </div>
+              <div>
+                <dt>Midday schedule</dt>
+                <dd>12:00 CT, eligible trading days</dd>
+              </div>
+              <div>
+                <dt>After-close review</dt>
+                <dd>16:45 ET, completed sessions only</dd>
+              </div>
+            </dl>
+            <p className="footnote">
+              These are configured opportunities, not proof a job ran.
+              Free-service sleep, holidays, early closes, failures and capacity
+              can reduce completion.
+            </p>
+            {data?.research_health?.stalled_periods?.map((x) => (
+              <p className="negative" key={x}>
+                {x}
+              </p>
+            ))}
+          </Panel>
+        </div>
+      ) : tab === "Improvements" ? (
+        <Panel
+          kicker="ACCEPTED CHALLENGERS"
+          heading="Measured changes, preserved lineage"
+        >
+          <Improvements data={data} />
+        </Panel>
+      ) : (
+        <>
+          <Stress data={data} />
+          <Panel
+            kicker="BACKTEST EVIDENCE"
+            heading="Latest comparable experiments"
           >
-            <option value="daily">Daily bars</option>
-            <option value="hourly">Hourly bars</option>
-            <option value="midday">Midday daily-bar test</option>
+            {data?.experiments?.length ? (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Fund</th>
+                      <th>Frequency</th>
+                      <th>As of</th>
+                      <th>Variants evaluated</th>
+                      <th>Validation</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.experiments.map((e, i) => (
+                      <tr key={i}>
+                        <td>{e.symbol}</td>
+                        <td>{e.period}</td>
+                        <td>{date(e.asof, true)}</td>
+                        <td>{number(e.trials?.length)}</td>
+                        <td>Training selection / reused holdout reporting</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <Empty />
+            )}
+          </Panel>
+        </>
+      )}
+    </>
+  );
+}
+function Market({ data }) {
+  const [fund, setFund] = useState("SPY"),
+    [selection, setSelection] = useState(0);
+  const report = data?.market_state?.[fund],
+    matches = report?.matches || [],
+    twin = matches[selection] || matches[0];
+  return (
+    <>
+      <div className="intro-row">
+        <div>
+          <p className="eyebrow">MARKET CONDITIONS</p>
+          <h2>Today, in historical context.</h2>
+          <p>
+            Similar environments help frame uncertainty. They do not predict the
+            next return.
+          </p>
+        </div>
+        <label>
+          Fund
+          <select
+            aria-label="Historical twin fund"
+            value={fund}
+            onChange={(e) => {
+              setFund(e.target.value);
+              setSelection(0);
+            }}
+          >
+            {FUNDS.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
           </select>
         </label>
-        <p>
-          Each variant counts once. Repeated runs do not inflate the evidence.
-        </p>
       </div>
-      <section className="panel">
-        <Heading kicker="PARAMETER LEARNING" title="Choose candidates that survive execution friction" />
-        <p className="section-note">Each parameter set faces two training validation periods at 8 bps, 32 bps and one extra bar of delay. The engine ranks the weakest result. A candidate that loses money in any of those periods cannot pass the research gates. Repeated history adds no independent forward sessions.</p>
-        <p className="section-note">This is a fixed, auditable selection rule. It does not rewrite itself from the displayed holdout results.</p>
-      </section>
-      <section className="panel">
-        <Heading
-          kicker="RESEARCH FEEDBACK"
-          title="Where the evidence breaks down"
-        />
-        {feedback.length ? (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Check</th>
-                  <th scope="col">Failed</th>
-                  <th scope="col">Missing / unfinished</th>
-                  <th scope="col">Evaluated variants</th>
-                </tr>
-              </thead>
-              <tbody>
-                {feedback.map((f) => (
-                  <tr key={f.id}>
-                    <td>
-                      <b>{f.title}</b>
-                    </td>
-                    <td className={f.failed ? "negative" : ""}>{f.failed}</td>
-                    <td>{f.missing}</td>
-                    <td>{f.total}</td>
-                  </tr>
+      <Panel
+        kicker="THE MARKET FINGERPRINT"
+        heading={`${fund} · ${report ? date(report.asof) : "Awaiting verified data"}`}
+        action={<Tag>Research only</Tag>}
+      >
+        {report ? (
+          <>
+            <div className="fingerprint">
+              {Object.entries(report.features)
+                .filter(([name]) => report.included_features.includes(name))
+                .map(([name, value]) => (
+                  <div key={name}>
+                    <span>{name}</span>
+                    <strong>
+                      {name.includes("correlation")
+                        ? number(value, 2)
+                        : pct(value)}
+                    </strong>
+                    <div className="meter">
+                      <i
+                        style={{
+                          width: `${Math.min(100, Math.abs(value) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
+            </div>
+            <p className="footnote">
+              Unavailable: {report.unavailable_features.join(" · ")}. Only
+              available, causally timestamped features enter distances.
+            </p>
+          </>
         ) : (
-          <Empty title="No test evidence for this frequency">
-            Completed evaluations will show which checks need work.
+          <Empty>
+            No market fingerprint has been recorded. Match scores and historical
+            returns are never invented.
           </Empty>
         )}
-        <p className="section-note">
-          These are diagnostic counts across related strategies, not independent
-          experiments or a statistical confidence level. Use fresh forward
-          observations to evaluate a revised hypothesis.
-        </p>
-      </section>
-      <section className="panel">
-        <Heading
-          kicker="LATEST TRAINING-SELECTED TESTS"
-          title="One current result per fund"
-        >
-          <span className="quiet">{period} · duplicates collapsed</span>
-        </Heading>
-        <EvaluationTable entries={recent} openStrategy={openStrategy} />
-      </section>
-      <section className="panel">
-        <Heading
-          kicker="HOW TO READ THE SCORE"
-          title="Seven checks. Fixed weights."
-        />
-        <p className="section-note">
-          Training resilience 15, sufficient test trades 15, buy-and-hold
-          comparison 20, test consistency 15, drawdown 10, higher-cost
-          resilience 10 and final stress test 15. The score is a heuristic
-          checklist, not a calibrated forecast. It does not correct for testing
-          many strategies.
-        </p>
-        <p className="section-note">
-          Only training-selected candidates receive bootstrap tests. An
-          unselected variant can have useful diagnostics while its final stress
-          check remains missing. A 200-scenario screen does not earn the
-          10,000-scenario finalist points.
-        </p>
-      </section>
-    </>
-  );
-}
-function EvaluationTable({ entries = [], openStrategy }) {
-  if (!entries.length)
-    return (
-      <Empty title="No saved evaluations returned">
-        The API has no recent results for this frequency. The strategy register
-        can still hold older per-variant evidence.
-      </Empty>
-    );
-  return (
-    <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Fund / selected parameters</th>
-            <th scope="col">Data through</th>
-            <th scope="col">Score / 100</th>
-            <th scope="col">Test return</th>
-            <th scope="col">Stress scenarios</th>
-            <th scope="col">Research gates</th>
-          </tr>
-        </thead>
-        <tbody>
-          {entries.map((r) => (
-            <tr key={`${r.symbol}:${r.period}`}>
-              <td>
-                <button className="text-button" onClick={() => openStrategy(r)}><b>{label(r)}</b></button>
-                <small>
-                  {r.period} · training-selected
-                  {r.selection_informative === false ? " reference only" : ""}
-                </small>
-              </td>
-              <td>{when(r.asof)}</td>
-              <td><Score value={assessEvaluation(r).score} /><small>{assessEvaluation(r).status}</small></td>
-              <td className={tone(r.out_of_sample?.total_return)}>
-                {pct(r.out_of_sample?.total_return)}
-              </td>
-              <td>{number(r.robustness?.simulations)}</td>
-              <td>
-                {r.passed_research_gates
-                  ? "Passed"
-                  : r.activity_status === "TOO_FEW_TRADES"
-                    ? "Too few trades"
-                    : r.activity_status === "NO_TRADE"
-                      ? "No trades"
-                      : "Not passed"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-function MarketData({ data }) {
-  const latest = latestEvaluations(data?.research);
-  return (
-    <>
-      <div className="page-intro">
-        <h2>Completed bars, not a streaming quote feed.</h2>
-        <p>
-          Research uses Alpaca IEX observations. IEX is one venue, not the
-          consolidated market. Signals are historical-model outputs, not orders.
-        </p>
-      </div>
-      <section className="panel">
-        <Heading kicker="DATA AUDIT" title="Last observations used" />
-        <p className="section-note">
-          Broker market clock: {data?.market_status || "unknown"}. A responding
-          dashboard does not prove fresh prices.
-        </p>
-        {latest.length ? (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Fund</th>
-                  <th scope="col">Test frequency</th>
-                  <th scope="col">Last complete bar, ET</th>
-                  <th scope="col">Bars in test</th>
-                  <th scope="col">Model signal</th>
-                </tr>
-              </thead>
-              <tbody>
-                {latest.map((r) => (
-                  <tr key={`${r.symbol}:${r.period}`}>
-                    <td>
-                      <b>{r.symbol}</b>
-                    </td>
-                    <td>{r.period}</td>
-                    <td>{when(r.asof, true)}</td>
-                    <td>{number(r.bars)}</td>
-                    <td>
-                      {Number.isFinite(r.signal)
-                        ? r.signal > 0
-                          ? "Long"
-                          : "Cash"
-                        : "Not available"}
-                    </td>
+      </Panel>
+      <Panel
+        kicker="MULTIVARIATE HISTORICAL MATCHING"
+        heading="Today's Historical Twin"
+        className="twin-panel"
+      >
+        {twin ? (
+          <>
+            <div className="twin-hero">
+              <div>
+                <p className="eyebrow">
+                  {selection === 0
+                    ? "CLOSEST HISTORICAL ENVIRONMENT"
+                    : "SELECTED HISTORICAL ENVIRONMENT"}
+                </p>
+                <h3>{date(twin.date)}</h3>
+                <p>
+                  {twin.regime} · outcomes known by{" "}
+                  {date(twin.outcome_known_by)}
+                </p>
+              </div>
+              <div className="similarity">
+                <strong>
+                  {number(twin.similarity, 1)}
+                  <small>/100</small>
+                </strong>
+                <span>Similarity index</span>
+              </div>
+            </div>
+            <div
+              className="twin-matches"
+              role="group"
+              aria-label="Choose historical twin"
+            >
+              {matches.map((m, i) => (
+                <button
+                  key={m.date}
+                  className={i === selection ? "selected" : ""}
+                  onClick={() => setSelection(i)}
+                >
+                  <small>
+                    {i === 0 ? "01 / CLOSEST" : `0${i + 1} / ALTERNATIVE`}
+                  </small>
+                  <b>{date(m.date)}</b>
+                  <span>{number(m.similarity, 1)} similarity</span>
+                </button>
+              ))}
+            </div>
+            <div className="two-col comparison-copy">
+              <div>
+                <h3>What matches</h3>
+                <ul>
+                  {twin.matching_characteristics.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h3>What differs</h3>
+                <ul>
+                  {twin.important_differences.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <h3>What happened afterward</h3>
+            <div className="metrics">
+              <Metric
+                label="One week / 5 sessions"
+                value={pct(twin.subsequent_market_returns["5"])}
+              />
+              <Metric
+                label="One month / 21 sessions"
+                value={pct(twin.subsequent_market_returns["21"])}
+              />
+              <Metric
+                label="Three months / 63 sessions"
+                value={pct(twin.subsequent_market_returns["63"])}
+              />
+            </div>
+            <p className="footnote">
+              Market returns use the following session close as entry. They
+              exclude execution costs; strategy results below include modeled
+              costs.
+            </p>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Historical strategy</th>
+                    <th>Next 21 sessions, net</th>
+                    <th>Evidence status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {twin.strategies.map((s) => (
+                    <tr key={s.name}>
+                      <td>{s.name}</td>
+                      <td>{pct(s.net_21_session_return)}</td>
+                      <td>Descriptive episode · not qualified</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <details>
+              <summary>Compare the full fingerprints</summary>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Feature</th>
+                      <th>Current</th>
+                      <th>Historical twin</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.keys(report.features)
+                      .filter((k) => report.included_features.includes(k))
+                      .map((k) => (
+                        <tr key={k}>
+                          <td>{k}</td>
+                          <td>{number(report.features[k], 4)}</td>
+                          <td>{number(twin.features[k], 4)}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+            <p className="footnote">
+              {twin.similarity_definition}. {report.notes}{" "}
+              {report.validation_status}. Paper selection remains disabled.
+            </p>
+          </>
         ) : (
-          <Empty title="No verified observations returned">
-            Check the research job and data connection before interpreting
-            results.
+          <Empty>
+            Five distinct, completed historical matches will appear after a
+            successful market-state review.
           </Empty>
         )}
-      </section>
+      </Panel>
+      <Panel
+        kicker="DATA PROVENANCE"
+        heading="Long history has different meanings"
+      >
+        <p>
+          Actual ETF history begins with each fund's trading history. Macro and
+          index proxies describe older regimes; they never become pre-inception
+          ETF returns.
+        </p>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Series</th>
+                <th>Coverage</th>
+                <th>Observations</th>
+                <th>Use</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data?.operations?.macro_coverage || []).map((x) => (
+                <tr key={x.id}>
+                  <td>
+                    <a
+                      href={x.source_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {x.title} ↗
+                    </a>
+                  </td>
+                  <td>
+                    {date(x.first)} – {date(x.last)}
+                  </td>
+                  <td>{number(x.observations)}</td>
+                  <td>{x.status.replaceAll("_", " ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
     </>
   );
 }
 function System({ data }) {
-  const jobs = data?.jobs || [],
-    h = data?.research_health;
+  const op = data?.operations,
+    h = data?.research_health,
+    p = op?.process;
   return (
     <>
-      <section className="panel">
-        <Heading kicker="OPERATIONS" title="Connection is not execution" />
-        <dl className="fact-list">
-          <div>
-            <dt>Research API</dt>
-            <dd>{data?.connected ? "Responding" : "Not connected"}</dd>
+      <div className="intro-row">
+        <div>
+          <p className="eyebrow">SYSTEM OPERATIONS</p>
+          <h2>Trust starts with observability.</h2>
+          <p>
+            Measured process values and verified connections. Missing provider
+            metrics stay unavailable.
+          </p>
+        </div>
+        <Tag>{h?.status || "Unverified"}</Tag>
+      </div>
+      <div className="two-col">
+        <Panel kicker="CONNECTIONS" heading="Infrastructure">
+          <dl className="facts">
+            <div>
+              <dt>Render backend</dt>
+              <dd>{data?.connected ? "API responding" : "Unavailable"}</dd>
+            </div>
+            <div>
+              <dt>Netlify frontend</dt>
+              <dd>Page served · provider deployment status unavailable</dd>
+            </div>
+            <div>
+              <dt>TiDB / research storage</dt>
+              <dd>{data?.research_ready ? "Connected" : "Unverified"}</dd>
+            </div>
+            <div>
+              <dt>Database size</dt>
+              <dd>
+                {finite(op?.database?.bytes)
+                  ? `${number(op.database.bytes / 1048576, 2)} MB`
+                  : "Unavailable"}
+              </dd>
+            </div>
+            <div>
+              <dt>Storage measurement</dt>
+              <dd>{op?.database?.method || "Unavailable"}</dd>
+            </div>
+            <div>
+              <dt>Provider quota</dt>
+              <dd>Unavailable</dd>
+            </div>
+            <div>
+              <dt>Broker</dt>
+              <dd>{data?.broker_status || "Unverified"}</dd>
+            </div>
+            <div>
+              <dt>Paper fill reconciliation</dt>
+              <dd>{data?.paper_reconciliation?.status || "Not verified"}</dd>
+            </div>
+          </dl>
+        </Panel>
+        <Panel kicker="RESOURCE BUDGET" heading="Compute & workload">
+          <div className="metrics">
+            <Metric
+              label="Peak process memory"
+              value={p ? `${number(p.peak_memory_bytes / 1048576, 1)} MB` : "—"}
+            />
+            <Metric
+              label="Cumulative process CPU"
+              value={p ? `${number(p.cpu_seconds, 1)} s` : "—"}
+            />
           </div>
-          <div>
-            <dt>Research storage</dt>
-            <dd>{data?.research_ready ? "Connected" : "Not verified"}</dd>
-          </div>
-          <div>
-            <dt>Alpaca paper account</dt>
-            <dd>{data?.broker_status || "Not verified"}</dd>
-          </div>
-          <div>
-            <dt>Last scheduler heartbeat, ET</dt>
-            <dd>{when(h?.last_tick, true)}</dd>
-          </div>
-          <div>
-            <dt>Paper execution opt-ins</dt>
-            <dd>
-              {data?.paper_execution_enabled ? "Both enabled" : "Disabled"}
-            </dd>
-          </div>
-          <div>
-            <dt>Drawdown controls</dt>
-            <dd>Pause entries at 8% · stop at 10%</dd>
-          </div>
-          <div>
-            <dt>Live money, shorting and margin</dt>
-            <dd>Prohibited</dd>
-          </div>
-        </dl>
-        <p className="quiet">
-          Research runs in bounded jobs. Dashboard polling does not keep the
-          engine continuously running. Both execution opt-ins, the $1,000 paper
-          sleeve cap, research qualification and 60 forward sessions still
-          apply.
-        </p>
-      </section>
-      <section className="panel">
-        <Heading kicker="AUDIT LOG" title="Recent research jobs" />
-        {jobs.length ? (
-          <div className="table-scroll">
+          <dl className="facts">
+            <div>
+              <dt>Provider CPU utilization</dt>
+              <dd>Unavailable</dd>
+            </div>
+            <div>
+              <dt>Provider memory utilization</dt>
+              <dd>Unavailable</dd>
+            </div>
+            <div>
+              <dt>Scheduler</dt>
+              <dd>{h?.status || "Unverified"}</dd>
+            </div>
+            <div>
+              <dt>Last scheduler tick</dt>
+              <dd>{date(h?.last_tick, true)} CT</dd>
+            </div>
+            <div>
+              <dt>Last successful cycle</dt>
+              <dd>{date(h?.last_completed_at, true)} CT</dd>
+            </div>
+            <div>
+              <dt>Kill switch</dt>
+              <dd>
+                {op?.paper?.kill_switch === true
+                  ? "Active"
+                  : op?.paper?.kill_switch === false
+                    ? "Inactive; approval gates still apply"
+                    : "Unavailable"}
+              </dd>
+            </div>
+            <div>
+              <dt>Qualification</dt>
+              <dd>
+                60 genuine sessions + historical, reconciliation and explicit
+                approval
+              </dd>
+            </div>
+          </dl>
+        </Panel>
+      </div>
+      <Stress data={data} />
+      <Panel
+        kicker="DATA FRESHNESS & COVERAGE"
+        heading="What the engine actually used"
+      >
+        {data?.research?.length ? (
+          <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Job</th>
-                  <th scope="col">Started, ET</th>
-                  <th scope="col">Outcome</th>
+                  <th>Fund</th>
+                  <th>Frequency</th>
+                  <th>First bar</th>
+                  <th>Latest completed bar</th>
+                  <th>Bars</th>
+                  <th>Source</th>
                 </tr>
               </thead>
               <tbody>
-                {jobs.slice(0, 10).map((j) => (
-                  <tr key={j.key}>
-                    <td>{j.key}</td>
-                    <td>{when(j.started_at, true)}</td>
-                    <td className={j.status === "failed" ? "negative" : ""}>
-                      {j.status}
-                      {j.result?.errors?.length
-                        ? ` · ${j.result.errors.length} data warnings`
-                        : ""}
-                    </td>
+                {data.research.slice(0, 15).map((r, i) => (
+                  <tr key={i}>
+                    <td>{r.symbol}</td>
+                    <td>{r.period}</td>
+                    <td>{date(r.data_coverage?.first_bar)}</td>
+                    <td>{date(r.asof, r.period === "hourly")}</td>
+                    <td>{number(r.bars)}</td>
+                    <td>{r.source || "Unavailable"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         ) : (
-          <Empty title="No job records returned">
-            API connectivity alone does not verify that research is running.
-          </Empty>
+          <Empty />
         )}
-      </section>
-      <Account data={data} />
+      </Panel>
+      <Panel
+        kicker="SAFETY CONTROLS"
+        heading="Paper-only. Disabled by default."
+      >
+        <p>
+          Live-money execution is unsupported. Explicit reviewed model/account
+          approval, both opt-ins, fresh quotes, risk and position limits,
+          pending-order protection, idempotent submission, fill reconciliation
+          and emergency shutdown remain mandatory.
+        </p>
+        {data?.paper_reconciliation?.reason && (
+          <p className="negative">{data.paper_reconciliation.reason}</p>
+        )}
+        {data?.errors?.map((e, i) => (
+          <p className="negative" key={i}>
+            {e}
+          </p>
+        ))}
+      </Panel>
     </>
   );
 }
@@ -1129,18 +1366,20 @@ export default function Home() {
   const [tab, setTab] = useState("Overview"),
     [data, setData] = useState(null),
     [state, setState] = useState("loading"),
-    [updated, setUpdated] = useState(null),
     [busy, setBusy] = useState(false),
+    [updated, setUpdated] = useState(null),
     [initial, setInitial] = useState(null);
-  const running = useRef(false);
+  const inFlight = useRef(false);
   const refresh = useCallback(async () => {
-    if (running.current) return;
-    running.current = true;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
+    const abort = new AbortController(),
+      timer = setTimeout(() => abort.abort(), 58000);
     try {
       const response = await fetch("/api/overview", {
         cache: "no-store",
-        signal: AbortSignal.timeout(60000),
+        signal: abort.signal,
       });
       const payload = await response.json();
       if (!response.ok || !payload.connected) {
@@ -1148,137 +1387,155 @@ export default function Home() {
         return;
       }
       setData(payload);
-      setUpdated(payload.timestamp || new Date().toISOString());
+      setUpdated(new Date().toISOString());
       setState("connected");
     } catch {
       setState("offline");
     } finally {
-      running.current = false;
+      clearTimeout(timer);
       setBusy(false);
+      inFlight.current = false;
     }
   }, []);
   useEffect(() => {
     refresh();
-    const timer = setInterval(refresh, 30000);
-    return () => clearInterval(timer);
+    const t = setInterval(refresh, 120000);
+    return () => clearInterval(t);
   }, [refresh]);
   const rows = strategyRows(data),
-    title = tab === "Overview" ? "Strategy review" : tab;
-  const openStrategy = (row, symbol) => {
-    setInitial({ key: row?.key || row?.strategy_key, symbol: symbol || row?.symbol || "all", period: row?.period || "daily" });
-    setTab("Strategies");
-  };
-  const navigate = (name) => {
-    setInitial(null);
-    setTab(name);
-  };
+    navigate = (name) => {
+      setInitial(null);
+      setTab(name);
+      window.scrollTo(0, 0);
+    },
+    open = (row) => {
+      setInitial(row);
+      setTab("Strategies");
+      window.scrollTo(0, 0);
+    };
   return (
     <div className="workspace">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
       <aside className="sidebar">
-        <a className="wordmark" href="/" aria-label="Midas overview">
-          <span>M.</span>
+        <a className="brand" href="/" aria-label="MiDAS overview">
+          <span className="brand-mark">M.</span>
           <div>
-            MIDAS<small>QUANT RESEARCH</small>
+            MiDAS<small>QUANT RESEARCH ENGINE</small>
           </div>
         </a>
-        <p className="nav-label">WORKSPACE</p>
+        <div className="workspace-label">
+          WORKSPACE <span>3.0</span>
+        </div>
         <nav aria-label="Workspace">
           {NAV.map((name, i) => (
             <button
               key={name}
+              aria-current={tab === name ? "page" : undefined}
               className={tab === name ? "active" : ""}
               onClick={() => navigate(name)}
-              aria-current={tab === name ? "page" : undefined}
             >
-              <span className="nav-number">0{i + 1}</span>
+              <span className="nav-index">0{i + 1}</span>
               {name}
+              <span className="nav-arrow">↗</span>
             </button>
           ))}
         </nav>
-        <div className="sidebar-foot">
-          <span className="dot good" />
-          Paper research only<p>No live-money trading</p>
-          <small>Research workspace v2</small>
+        <div className="sidebar-bottom">
+          <div className="orbital">
+            <i />
+            <i />
+            <span>M.</span>
+          </div>
+          <p>
+            Find the signal.
+            <br />
+            Respect the uncertainty.
+          </p>
+          <span className="safety-dot" /> PAPER RESEARCH ONLY
+          <small>No live-money trading</small>
         </div>
       </aside>
-      <main>
+      <main id="main-content">
         <header className="topbar">
-          <div>
+          <span>
             <span className="quiet">Workspace / </span>
-            {title}
-          </div>
-          <div className="connection">
-            <span className={"dot " + (state === "connected" ? "good" : "")} />
+            {tab}
+          </span>
+          <div>
+            <span
+              className={`connection-dot ${state === "connected" ? "positive" : ""}`}
+            />
             <span>
               {state === "connected"
                 ? "API connected"
                 : state === "loading"
                   ? "Connecting"
-                  : "Not connected"}
+                  : "Connection unavailable"}
             </span>
             <button
-              className="button secondary"
+              className="refresh"
               onClick={refresh}
               disabled={busy}
               aria-label="Refresh research data"
             >
-              {busy ? "Refreshing…" : "Refresh"}
+              {busy ? "Refreshing…" : "↻ Refresh"}
             </button>
           </div>
         </header>
         <div className="content">
-          <div className="page-heading">
+          <div className="page-title">
             <div>
-              <p className="eyebrow">MIDAS / RESEARCH WORKSPACE</p>
-              <h1>{title}</h1>
+              <p className="eyebrow">MiDAS / RESEARCH WORKSPACE</p>
+              <h1>{tab}</h1>
             </div>
-            <p className="quiet">
-              Data fetched {updated ? `${when(updated, true)} ET` : "not yet"}
+            <p>
+              {updated
+                ? `Fetched ${date(updated, true)} CT`
+                : "Awaiting first response"}
               <br />
-              Historical scores do not place orders
+              <span className="quiet">Real evidence. Clear limitations.</span>
             </p>
           </div>
           {state !== "connected" && (
-            <div className="connection-banner" role="status">
+            <div className="banner" role="status">
               <b>
                 {state === "loading"
-                  ? "Loading saved research"
+                  ? "Retrieving saved research…"
                   : state === "setup_required"
-                    ? "Research connection needs setup"
+                    ? "Engine connection needs configuration"
                     : "Research connection unavailable"}
               </b>
               <p>
                 {data
-                  ? `Showing the last successful response from ${when(updated, true)} ET. Refresh failed, so these figures may be stale.`
-                  : state === "loading"
-                    ? "Retrieving verified results from the engine."
-                    : "No results are fabricated. Check the existing backend and dashboard configuration."}
+                  ? `Showing the last response fetched ${date(updated, true)} CT. Values may be stale.`
+                  : "Unavailable values stay blank. No prices, results or successful jobs are fabricated."}
               </p>
             </div>
           )}
-          <StatusStrip data={data} />
           {tab === "Overview" ? (
-            <Overview data={data} rows={rows} openStrategy={openStrategy} />
+            <Overview data={data} rows={rows} open={open} navigate={navigate} />
           ) : tab === "Strategies" ? (
             <Strategies
-              key={initial?.key || initial?.symbol || "all"}
+              key={initial?.key || "register"}
               rows={rows}
               initial={initial}
             />
           ) : tab === "Research lab" ? (
-            <ResearchLab data={data} rows={rows} openStrategy={openStrategy} />
-          ) : tab === "Market data" ? (
-            <MarketData data={data} />
+            <Research data={data} rows={rows} />
+          ) : tab === "Market conditions" ? (
+            <Market data={data} />
           ) : (
             <System data={data} />
           )}
           <footer>
             <b>M.</b>
             <span>
-              Research evidence, modeled shadow returns and broker balances are
-              different records.
+              Historical research · shadow observations · broker fills. Distinct
+              evidence, distinct meaning.
             </span>
-            <span>Paper only</span>
+            <small>MiDAS 3.0</small>
           </footer>
         </div>
       </main>

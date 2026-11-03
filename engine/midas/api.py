@@ -16,8 +16,8 @@ from .storage import Storage
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title='Midas Engine API', version='0.5.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
-# No wildcard CORS. Vercel proxies these requests server-to-server.
+app = FastAPI(title='Midas Engine API', version='3.0.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
+# No wildcard CORS. Netlify proxies these requests server-to-server.
 
 def require_token(token: str | None):
     expected = os.getenv('MIDAS_API_TOKEN')
@@ -27,7 +27,7 @@ def require_token(token: str | None):
 @app.get('/health')
 def health():
     # Only operational metadata is public, never account or strategy results.
-    result = {'service':'midas-engine','version':'0.5.0','status':'up',
+    result = {'service':'midas-engine','version':'3.0.0','status':'up',
               'checked_at':datetime.now(timezone.utc).isoformat(),
               'commit':os.getenv('RENDER_GIT_COMMIT')}
     try:
@@ -35,8 +35,10 @@ def health():
         result.update(storage_status='connected', scheduler_status=readiness['status'],
                       last_tick=readiness['last_tick'],
                       last_completed_at=readiness['last_completed_at'])
-    except Exception:
+    except Exception as exc:
         result.update(status='degraded', storage_status='unavailable', scheduler_status='unknown')
+        # Numeric driver codes aid diagnosis without publishing SQL or credentials.
+        result['storage_error_code']=exc.args[0] if exc.args and isinstance(exc.args[0],int) else None
         return JSONResponse(status_code=503, content=result)
     return result
 
@@ -70,6 +72,8 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['errors'].append(f'Broker: {err}')
     try:
         storage=Storage()
+        result['market_matching']={s:storage.get_state(f'analog-latest:{s}') for s in SYMBOLS}
+        result['paper_reconciliation']=storage.get_state('paper-reconciliation:latest')
         result['research']=storage.recent_research(20)
         result['experiments']=storage.recent_experiments(15)
         result['jobs']=storage.recent_jobs(30)
@@ -77,8 +81,23 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['adaptive_learning']=storage.get_state(LATEST_KEY)
         result['shadow_leaders']=[s['forward'] for s in result['strategies'] if s['forward'] is not None]
         result['research_health']=research_health(storage)
-        result['paper_execution_enabled']=False
-        result['paper_execution_blocker']='Independent MiDAS paper fill and cash-flow reconciliation not implemented'
+        try:
+            from .research_runtime import enrich_rows, operations
+            result['strategies']=enrich_rows(storage,result['strategies'])
+            result['market_state']=storage.get_state('market-state:latest:v3') or {}
+            result['market_state_error']=storage.get_state('market-state:error:v3')
+            result['stress_review']=storage.stress_status()
+            result['stress_review']['coverage']=[x for symbol in SYMBOLS for x in (storage.get_state('stress-coverage:v3:'+symbol) or [])]
+            result['operations']=operations(storage)
+            result['registry']={'seed_variants':len(all_candidates()),'registered_variants':len(registered_candidates(storage)),
+                                'etf_comparisons':len(result['strategies'])}
+        except Exception as exc:
+            result['errors'].append('Extended research telemetry unavailable: '+type(exc).__name__)
+
+        from .paper import enabled
+        from .paper_policy import approval_valid
+        result['paper_execution_enabled']=bool(enabled() and approval_valid(storage.get_state('paper-execution:approval:v1')))
+        result['paper_execution_blocker']='Paper execution frozen pending verified reconciliation, qualified model and independent forward evidence'
         result['research_ready']=True
     except Exception as err:
         result['research_ready']=False
@@ -90,7 +109,8 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['research_health']={'status':'storage_unavailable'}
         result['paper_execution_enabled']=False
         result['errors'].append('Research storage unavailable: '+type(err).__name__)
-    return dashboard_payload(result)
+    from .diagnostics import overview_payload
+    return overview_payload(dashboard_payload(result))
 
 
 @app.post('/v1/jobs/tick', status_code=202)

@@ -1,0 +1,8 @@
+{
+  "known_production_secret_matches": [],
+  "repository_files_scanned": 161,
+  "output_files_scanned": 54,
+  "browser_bundles_scanned": 17,
+  "public_adapter_assets_exclude_server_files": true,
+  "scope": "Exact known-secret scan and adapter artifact check, not a comprehensive security audit"
+}

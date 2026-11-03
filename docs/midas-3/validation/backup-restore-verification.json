@@ -1,0 +1,59 @@
+{
+  "scope": "Actual production snapshot restored to isolated SQLite; TiDB DDL execution is not claimed",
+  "tables": {
+    "engine_events": {
+      "rows": 125,
+      "sha256_verified": true,
+      "restored_values_match": true
+    },
+    "engine_state": {
+      "rows": 7,
+      "sha256_verified": true,
+      "restored_values_match": true
+    },
+    "paper_intents": {
+      "rows": 0,
+      "sha256_verified": true,
+      "restored_values_match": true
+    },
+    "paper_positions": {
+      "rows": 0,
+      "sha256_verified": true,
+      "restored_values_match": true
+    },
+    "research_experiments": {
+      "rows": 524,
+      "sha256_verified": true,
+      "restored_values_match": true
+    },
+    "research_jobs": {
+      "rows": 126,
+      "sha256_verified": true,
+      "restored_values_match": true
+    },
+    "research_results": {
+      "rows": 620,
+      "sha256_verified": true,
+      "restored_values_match": true
+    },
+    "strategy_shadows": {
+      "rows": 1065,
+      "sha256_verified": true,
+      "restored_values_match": true
+    }
+  },
+  "new_tables": [
+    "research_experiments",
+    "research_jobs",
+    "research_results",
+    "research_write_keys",
+    "research_evidence"
+  ],
+  "migration_reapplied": true,
+  "all_legacy_rows_preserved": true,
+  "legacy_forward_excluded": true,
+  "latest_research_readable": true,
+  "latest_experiments_readable": true,
+  "backup_manifest_sha256": "e53c3bb90cf103c4ca722c6a3f3674ffc88781c108baaf832cbe799b2e0e1051",
+  "legacy_forward_verified_as": "All restored rows default legacy; new observations=0 and eligible_shadow=false"
+}

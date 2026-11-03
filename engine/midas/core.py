@@ -204,24 +204,35 @@ def bootstrap_stress(returns, n=10_000, block=10, seed=2026):
     Outputs only aggregate quantiles; avoids storing simulated price paths.
     """
     r = np.asarray(returns, dtype=float)
-    if len(r) < 90 or n < 1 or block < 2 or block > len(r):
+    if (r.ndim != 1 or len(r) < 90 or not np.isfinite(r).all() or (r <= -1).any()
+            or type(n) is not int or not 1 <= n <= 10000
+            or type(block) is not int or not 2 <= block <= len(r)):
         raise ValueError('Insufficient OOS returns or invalid bootstrap config')
     rng = np.random.default_rng(seed)
     out = np.empty((n, 3), dtype=float)
-    blocks = int(np.ceil(len(r) / block))
-    for i in range(n):
-        starts = rng.integers(0, len(r) - block + 1, size=blocks)
-        sample = np.concatenate([r[s:s+block] for s in starts])[:len(r)]
-        # Avoid pathological overfit to a single optimistic execution cost.
-        sample = sample - rng.uniform(0, 0.00012)
-        m = metrics(sample)
-        out[i] = (m['cagr'], m['sharpe'], m['max_drawdown'])
-    return {'simulations': n, 'block_size': block, 'seed': seed,
-            'cagr_mean': float(out[:,0].mean()),
-            'cagr_p05': float(np.quantile(out[:,0], .05)),
-            'sharpe_mean': float(out[:,1].mean()),
-            'sharpe_p05': float(np.quantile(out[:,1], .05)),
-            'drawdown_p05': float(np.quantile(out[:,2], .05))}
+    blocks = int(np.ceil(len(r)/block))
+    # At most 16 paths at once; no N x history allocation on Render Free.
+    for lo in range(0, n, 16):
+        count = min(16, n-lo)
+        starts = rng.integers(0, len(r)-block+1, size=(count, blocks))
+        indices = (starts[:,:,None]+np.arange(block)).reshape(count,-1)[:,:len(r)]
+        sample = r[indices]-rng.uniform(0,.00012,size=(count,1))
+        equity = np.cumprod(1+sample,axis=1)
+        peaks = np.maximum.accumulate(np.column_stack((np.ones(count),equity)),axis=1)[:,1:]
+        vol = sample.std(axis=1,ddof=1)
+        sharpe = np.divide(sample.mean(axis=1),vol,out=np.zeros(count),where=vol>1e-15)*np.sqrt(252)
+        out[lo:lo+count,0]=equity[:,-1]**(252/len(r))-1
+        out[lo:lo+count,1]=sharpe
+        out[lo:lo+count,2]=(equity/peaks-1).min(axis=1)
+    return {'simulations':n,'block_size':block,'seed':seed,'method':'dependent-moving-block-v2',
+            'cagr_mean':float(out[:,0].mean()),'cagr_p05':float(np.quantile(out[:,0],.05)),
+            'sharpe_mean':float(out[:,1].mean()),'sharpe_p05':float(np.quantile(out[:,1],.05)),
+            'sharpe_p95':float(np.quantile(out[:,1],.95)),
+            'drawdown_p05':float(np.quantile(out[:,2],.05)),
+            'drawdown_p50':float(np.quantile(out[:,2],.5)),
+            'probability_negative':float(np.mean(out[:,0]<0)),
+            'probability_negative_sharpe':float(np.mean(out[:,1]<0)),
+            'extra_cost_bps_per_bar':[0.,1.2], 'independent_observations_added':0}
 
 
 def risk_allocation(strategies_with_scores, equity: float, drawdown: float):

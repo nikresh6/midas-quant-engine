@@ -1,0 +1,81 @@
+{
+  "scope": "Earlier local Netlify proxy pointed at the existing production backend; degraded results are NOT a successful production launch",
+  "requests": [
+    {
+      "path": "/",
+      "authorized": false,
+      "status": 401,
+      "content_type": "text/plain;charset=UTF-8",
+      "cache_control": "no-store",
+      "seconds": 0.29,
+      "has_dashboard": false
+    },
+    {
+      "path": "/api/overview",
+      "authorized": false,
+      "status": 401,
+      "content_type": "text/plain;charset=UTF-8",
+      "cache_control": "no-store",
+      "seconds": 0.21,
+      "has_dashboard": false
+    },
+    {
+      "path": "/api/health",
+      "authorized": false,
+      "status": 503,
+      "content_type": "application/json",
+      "cache_control": "no-store",
+      "seconds": 1.18,
+      "health": {
+        "dashboard_version": "3.0.0",
+        "checked_at": "2026-11-03T15:22:03.661Z",
+        "status": "degraded",
+        "backend_version": null,
+        "daily_trigger_auth_configured": false,
+        "daily_trigger_schedule": "External caller required; a secret alone does not schedule jobs",
+        "storage_status": "unverified",
+        "broker_status": "connected",
+        "strategy_variants": 0,
+        "variants_with_daily_stats": 0,
+        "strategies_with_forward_evidence": 0,
+        "max_forward_sessions": 0,
+        "scheduler_status": "unverified",
+        "last_tick": null,
+        "research": {
+          "recorded": false,
+          "last_completed_at": null,
+          "latest_periods": {}
+        }
+      }
+    },
+    {
+      "path": "/api/research/daily",
+      "authorized": false,
+      "status": 401,
+      "content_type": "application/json",
+      "cache_control": null,
+      "seconds": 0.22
+    },
+    {
+      "path": "/",
+      "authorized": true,
+      "status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "cache_control": "public, max-age=0, must-revalidate",
+      "seconds": 0.24,
+      "has_dashboard": true
+    },
+    {
+      "path": "/api/overview",
+      "authorized": true,
+      "status": 200,
+      "content_type": "application/json",
+      "cache_control": "no-store",
+      "seconds": 0.77,
+      "connected": true,
+      "research_ready": false,
+      "strategies": 0,
+      "paper_execution_enabled": false
+    }
+  ]
+}

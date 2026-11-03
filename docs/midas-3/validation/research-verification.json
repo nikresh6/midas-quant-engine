@@ -1,0 +1,223 @@
+{
+  "scope": "Persisted real local vendor dataset, not production 91-pair claim",
+  "pairs": 105,
+  "eligible": 91,
+  "ineligible": [
+    {
+      "strategy_key": "SPY:variance_ratio:2:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 4672,
+        "training_entries": 2,
+        "active_training_bars": 19
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 2 < 5; active training bars: 19 < 20"
+    },
+    {
+      "strategy_key": "SPY:variance_ratio:4:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 4672,
+        "training_entries": 0,
+        "active_training_bars": 0
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 0 < 5; active training bars: 0 < 20"
+    },
+    {
+      "strategy_key": "SPY:variance_ratio:8:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 4672,
+        "training_entries": 0,
+        "active_training_bars": 0
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 0 < 5; active training bars: 0 < 20"
+    },
+    {
+      "strategy_key": "QQQ:variance_ratio:4:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 3824,
+        "training_entries": 3,
+        "active_training_bars": 4
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 3 < 5; active training bars: 4 < 20"
+    },
+    {
+      "strategy_key": "QQQ:variance_ratio:8:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 3824,
+        "training_entries": 1,
+        "active_training_bars": 7
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 1 < 5; active training bars: 7 < 20"
+    },
+    {
+      "strategy_key": "IWM:variance_ratio:2:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 3655,
+        "training_entries": 2,
+        "active_training_bars": 38
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 2 < 5"
+    },
+    {
+      "strategy_key": "IWM:variance_ratio:4:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 3655,
+        "training_entries": 1,
+        "active_training_bars": 4
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 1 < 5; active training bars: 4 < 20"
+    },
+    {
+      "strategy_key": "IWM:variance_ratio:8:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 3655,
+        "training_entries": 5,
+        "active_training_bars": 7
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "active training bars: 7 < 20"
+    },
+    {
+      "strategy_key": "TLT:variance_ratio:2:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 3356,
+        "training_entries": 2,
+        "active_training_bars": 3
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 2 < 5; active training bars: 3 < 20"
+    },
+    {
+      "strategy_key": "TLT:variance_ratio:4:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 3356,
+        "training_entries": 1,
+        "active_training_bars": 16
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 1 < 5; active training bars: 16 < 20"
+    },
+    {
+      "strategy_key": "TLT:variance_ratio:8:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 3356,
+        "training_entries": 2,
+        "active_training_bars": 14
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 2 < 5; active training bars: 14 < 20"
+    },
+    {
+      "strategy_key": "GLD:variance_ratio:2:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 3036,
+        "training_entries": 3,
+        "active_training_bars": 7
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 3 < 5; active training bars: 7 < 20"
+    },
+    {
+      "strategy_key": "GLD:variance_ratio:4:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 3036,
+        "training_entries": 0,
+        "active_training_bars": 0
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 0 < 5; active training bars: 0 < 20"
+    },
+    {
+      "strategy_key": "GLD:variance_ratio:8:126",
+      "eligible": false,
+      "counts": {
+        "training_returns": 3036,
+        "training_entries": 2,
+        "active_training_bars": 3
+      },
+      "minimums": {
+        "training_returns": 90,
+        "training_entries": 5,
+        "active_training_bars": 20
+      },
+      "reason": "training entries: 2 < 5; active training bars: 3 < 20"
+    }
+  ],
+  "completed_tasks": 91,
+  "simulations": 910000,
+  "evidence_unchanged_after_repeated_audit": true,
+  "subsequent_returns_checked": 75,
+  "all_twins_distinct": true,
+  "forward_sessions_added": 0
+}

@@ -61,6 +61,7 @@ def test_midday_research_scores_five_symbols_and_saves_experiments(monkeypatch):
             assert days==900
             return {s:[] for s in symbols}
     class Store:
+        def get_state(self,*args): return None
         def add_research(self,r): recorded.append(("research",r["symbol"]))
         def add_experiment(self,p,r): recorded.append((p,r["symbol"]))
         def event(self,*args): pass
@@ -109,6 +110,7 @@ def test_cron_tick_deduplicates_noon_job(monkeypatch):
             if key in claimed:return False
             claimed.add(key)
             return True
+        def stress_status(self): return {"counts":{}}
         def complete_job(self,key,status,result): pass
         def set_state(self,key,value): pass
     def research(period,now,**kwargs):
@@ -118,6 +120,8 @@ def test_cron_tick_deduplicates_noon_job(monkeypatch):
     monkeypatch.setattr(pipeline,"run_research",research)
     monkeypatch.setattr(pipeline,"paper_cycle",lambda now:{"status":"disabled"})
     noon=datetime(2026,10,16,17,0,tzinfo=timezone.utc)
+    monkeypatch.setattr('midas.research_calendar.market_calendar',lambda *args:[{'date':'2026-10-15','open':'09:30','close':'16:00'},{'date':'2026-10-16','open':'09:30','close':'16:00'}])
+    monkeypatch.setattr(pipeline,'Alpaca',lambda:object())
     first=pipeline.tick(noon)
     second=pipeline.tick(noon)
     assert any(j["job"]=="research:midday:20261016" and j["status"]=="completed"

@@ -47,6 +47,32 @@ class Alpaca:
     def clock(self): return self.get('/v2/clock')
     def orders(self): return self.get('/v2/orders',params={'status':'all','limit':20})
 
+    def open_orders(self):
+        rows=self.get('/v2/orders',params={'status':'open','limit':500,'nested':'false'})
+        if not isinstance(rows,list) or len(rows)>=500:
+            raise AlpacaError('Cannot verify complete open-order inventory')
+        return rows
+
+    def order_by_client_id(self, client_id):
+        if not client_id.startswith('midas-'):
+            raise ValueError('Only owned order IDs may be reconciled')
+        return self.get('/v2/orders:by_client_order_id',params={'client_order_id':client_id})
+
+    def account_activities(self):
+        # Fail closed on pagination exhaustion; never assume a truncated ledger.
+        rows=[];token=None;seen=set()
+        for _ in range(20):
+            params={'direction':'asc','page_size':100}
+            if token: params['page_token']=token
+            batch=self.get('/v2/account/activities',params=params)
+            if not isinstance(batch,list): raise AlpacaError('Invalid activities response')
+            rows.extend(batch)
+            if len(batch)<100: return rows
+            token=batch[-1]['id']
+            if token in seen: raise AlpacaError('Repeated activity pagination token')
+            seen.add(token)
+        raise AlpacaError('Activity history exceeds reconciliation capacity')
+
     def daily_bars(self, symbols, days=1000, *, start=None, now=None, feed='iex'):
         now = now or datetime.now(timezone.utc)
         if now.tzinfo is None:
@@ -106,6 +132,39 @@ class Alpaca:
             'symbol':symbol,'side':side,'type':'market','time_in_force':'day',
             'qty':str(round(qty,6)),'client_order_id':client_order_id},timeout=15)
         if not r.ok: raise AlpacaError(f'Paper order HTTP {r.status_code}: {r.text[:200]}')
+        return r.json()
+
+    def cancel_paper_order(self, order_id):
+        if (os.getenv('MIDAS_PAPER_ORDERS_ENABLED','false').lower()!='true' or
+            os.getenv('MIDAS_AUTO_PAPER_ENABLED','false').lower()!='true'):
+            raise AlpacaError('Both paper opt-ins are required')
+        import uuid
+        safe_id=str(uuid.UUID(order_id))
+        r=self.session.delete(PAPER_URL+'/v2/orders/'+safe_id,timeout=15)
+        if r.status_code not in (204,404):
+            raise AlpacaError(f'Paper cancel HTTP {r.status_code}')
+
+    def latest_quote(self, symbol):
+        if symbol not in ('SPY','QQQ','IWM','TLT','GLD'):
+            raise ValueError('Unsupported paper symbol')
+        q=self.get(f'/v2/stocks/{symbol}/quotes/latest',data=True,params={'feed':'iex'})['quote']
+        return {'bid':q['bp'],'ask':q['ap'],'timestamp':q['t']}
+
+    def paper_limit_order(self,symbol,side,qty,limit_price,client_order_id):
+        from .ledger import amount
+        if (os.getenv('MIDAS_PAPER_ORDERS_ENABLED','false').lower()!='true' or
+            os.getenv('MIDAS_AUTO_PAPER_ENABLED','false').lower()!='true'):
+            raise AlpacaError('Both paper opt-ins are required')
+        if symbol not in ('SPY','QQQ','IWM','TLT','GLD') or side not in ('buy','sell'):
+            raise ValueError('Unsupported paper order')
+        quantity,price=amount(qty,True),amount(limit_price,True)
+        if not client_order_id.startswith('midas-'): raise ValueError('Missing idempotency key')
+        if side=='buy' and quantity*price>1000: raise ValueError('Paper cap exceeded')
+        r=self.session.post(PAPER_URL+'/v2/orders',json={
+            'symbol':symbol,'side':side,'type':'limit','time_in_force':'day',
+            'qty':str(quantity),'limit_price':str(price),'client_order_id':client_order_id},
+            timeout=15)
+        if not r.ok: raise AlpacaError(f'Paper limit order HTTP {r.status_code}: {r.text[:200]}')
         return r.json()
 
     def hourly_bars(self, symbols, days=210):

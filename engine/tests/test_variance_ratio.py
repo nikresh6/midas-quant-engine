@@ -1,5 +1,6 @@
 """Synthetic fixtures verify mechanics, never establish a profitable edge."""
 from datetime import date, datetime, timedelta, timezone
+from test_pipeline import observe
 from fractions import Fraction
 import numpy as np
 import pytest
@@ -13,8 +14,8 @@ def prices(n=652):
 
 
 def bars(p):
-    start = datetime(2022, 1, 1, tzinfo=timezone.utc)
-    return [{'t': (start + timedelta(days=i)).isoformat(), 'c': float(v)} for i, v in enumerate(p)]
+    from test_pipeline import make_bars
+    return [dict(b,c=float(v)) for b,v in zip(make_bars(len(p)),p)]
 
 
 def strategy(q=4):
@@ -152,10 +153,11 @@ def test_new_family_must_accumulate_independent_forward_observations(tmp_path,mo
     monkeypatch.setenv('MIDAS_SQLITE_PATH',str(tmp_path/'forward.db'))
     store=Storage()
     b=bars(prices(600))
-    assert store.observe_shadow('SPY',b[:500],[strategy()])['resolved']==0
-    assert store.observe_shadow('SPY',b[:500],[strategy()])['recorded']==0
-    for end in range(501,560):
-        assert store.observe_shadow('SPY',b[:end],[strategy()])['resolved']==1
+    assert observe(store,b[:500],[strategy()])['resolved']==0
+    assert observe(store,b[:500],[strategy()])['recorded']==0
+    assert observe(store,b[:501],[strategy()])['resolved']==0
+    for end in range(502,561):
+        assert observe(store,b[:end],[strategy()])['resolved']==1
     leaders=store.shadow_leaders(min_observations=60)
     assert leaders[0]['observations']==59
     assert leaders[0]['eligible_shadow'] is False
@@ -186,8 +188,9 @@ def test_paper_cap_configuration_never_bypasses_reconciliation_block(monkeypatch
         def __init__(self):
             raise AssertionError('No broker access while paper accounting is blocked')
     class Store:
-        def __init__(self):
-            raise AssertionError('No ledger can establish independent fill provenance yet')
+        def get_state(self,key):
+            assert key=='paper-execution:approval:v1'
+            return None  # Cap and opt-ins cannot substitute for reviewed approval.
     monkeypatch.setattr(paper,'Alpaca',Broker)
     monkeypatch.setattr(paper,'Storage',Store)
     monkeypatch.setenv('MIDAS_PAPER_ORDERS_ENABLED','true')
@@ -204,7 +207,7 @@ def test_daily_finalist_still_gets_10000_simulations(monkeypatch):
     class Broker:
         def daily_bars(self,symbols,days): return {s:[] for s in symbols}
     class Store:
-        def observe_shadow(self,*args): return {'recorded':0,'resolved':0}
+        def observe_shadow(self,*args,**kwargs): return {'recorded':0,'resolved':0}
         def add_research(self,result): pass
         def add_experiment(self,period,result): pass
         def shadow_leaders(self,min_observations,limit):
@@ -241,3 +244,4 @@ def test_cash_bootstrap_stays_finite_and_fails_positive_sharpe_gate():
     result=core.bootstrap_stress(np.zeros(428),n=100)
     assert result['sharpe_p05']==result['sharpe_mean']==0
     assert result['cagr_p05']<0
+

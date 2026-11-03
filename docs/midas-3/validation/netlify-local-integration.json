@@ -1,0 +1,109 @@
+{
+  "scope": "Local Netlify adapter + real local v3 API + persisted vendor data; not production deployment",
+  "requests": [
+    {
+      "path": "/",
+      "authorized": false,
+      "status": 401,
+      "content_type": "text/plain;charset=UTF-8",
+      "cache_control": "no-store",
+      "bytes": 23,
+      "seconds": 0.02
+    },
+    {
+      "path": "/api/overview",
+      "authorized": false,
+      "status": 401,
+      "content_type": "text/plain;charset=UTF-8",
+      "cache_control": "no-store",
+      "bytes": 23,
+      "seconds": 0.0
+    },
+    {
+      "path": "/api/health",
+      "authorized": false,
+      "status": 200,
+      "content_type": "application/json",
+      "cache_control": "no-store",
+      "bytes": 675,
+      "seconds": 0.47,
+      "health": {
+        "dashboard_version": "3.0.0",
+        "checked_at": "2026-11-03T15:48:22.269Z",
+        "status": "connected",
+        "backend_version": "3.0.0",
+        "daily_trigger_auth_configured": false,
+        "daily_trigger_schedule": "External caller required; a secret alone does not schedule jobs",
+        "storage_status": "connected",
+        "broker_status": "unverified",
+        "strategy_variants": 105,
+        "variants_with_daily_stats": 105,
+        "strategies_with_forward_evidence": 0,
+        "max_forward_sessions": 0,
+        "scheduler_status": "unverified",
+        "last_tick": null,
+        "research": {
+          "recorded": true,
+          "last_completed_at": "2026-11-03T07:09:07.489473",
+          "latest_periods": {
+            "daily": {
+              "scored": 1,
+              "variants_evaluated": 21,
+              "status": "completed",
+              "started_at": "2026-11-03T07:09:07.489473"
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "/api/research/daily",
+      "authorized": false,
+      "status": 401,
+      "content_type": "application/json",
+      "cache_control": null,
+      "bytes": 24,
+      "seconds": 0.21
+    },
+    {
+      "path": "/",
+      "authorized": true,
+      "status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "cache_control": "public, max-age=0, must-revalidate",
+      "bytes": 10787,
+      "seconds": 0.23
+    },
+    {
+      "path": "/api/overview",
+      "authorized": true,
+      "status": 200,
+      "content_type": "application/json",
+      "cache_control": "no-store",
+      "bytes": 1271482,
+      "seconds": 0.46,
+      "connected": true,
+      "research_ready": true,
+      "strategies": 105,
+      "paper_execution_enabled": false
+    },
+    {
+      "path": "/server/app/api/overview/route.js",
+      "authorized": true,
+      "status": 404,
+      "content_type": "text/html; charset=utf-8",
+      "cache_control": "private, no-cache, no-store, max-age=0, must-revalidate",
+      "bytes": 6014,
+      "seconds": 0.23
+    },
+    {
+      "path": "/required-server-files.json",
+      "authorized": true,
+      "status": 404,
+      "content_type": "text/html; charset=utf-8",
+      "cache_control": "private, no-cache, no-store, max-age=0, must-revalidate",
+      "bytes": 6014,
+      "seconds": 1.96
+    }
+  ]
+}

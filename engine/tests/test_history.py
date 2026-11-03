@@ -28,13 +28,14 @@ def test_persistent_cache_reused_then_refreshed_as_complete_adjusted_snapshot(tm
     class Broker:
         def daily_bars(self, symbols, **kw):
             calls.append(kw)
-            assert kw['start'] == HISTORY_START and kw['feed'] == 'sip'
-            return {s:fixture_bars() for s in symbols}
+            assert kw['feed'] == 'sip'
+            assert kw['start'] == HISTORY_START if len(calls)==1 else kw['start'] > HISTORY_START
+            return {s:[b for b in fixture_bars() if b['t']>=kw['start']] for s in symbols}
     a = daily_history(Broker(), Storage(), ['SPY'], NOW)
     b = daily_history(Broker(), Storage(), ['SPY'], NOW+timedelta(minutes=45))
     assert a == b and len(calls) == 1
     daily_history(Broker(), Storage(), ['SPY'], NOW+timedelta(days=1))
-    assert len(calls) == 2  # Full snapshot avoids mixing adjustment vintages.
+    assert len(calls) == 2  # Incremental overlap is checked against the same adjusted vintage.
 
 
 def test_missing_symbol_aborts_before_cache_write():

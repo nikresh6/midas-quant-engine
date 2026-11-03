@@ -1,0 +1,958 @@
+{
+  "asof": "2026-10-30",
+  "source": "Actual Alpaca SIP connector responses; adjustment and cross-vintage consistency unverified",
+  "forward_sessions_created": 0,
+  "orders_submitted": 0,
+  "results": {
+    "SPY": {
+      "model_id": "analog-v1-c7d283d8ac832b5a",
+      "version": "analog-v1",
+      "training_end": "2021-12-10",
+      "training_count": 1497,
+      "first_bar": "2016-01-04",
+      "last_bar": "2026-10-29",
+      "bars": 2722,
+      "holdout_start": "2021-12-15",
+      "historical": {
+        "cagr": -0.03938139593957202,
+        "sharpe": -0.6129878516507964,
+        "max_drawdown": -0.261401186418287,
+        "volatility": 0.06235433546141325,
+        "total_return": -0.17715710474423296,
+        "observations": 1223
+      },
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.05401243082807771,
+        "cagr_p05": -0.10165915865404741,
+        "sharpe_mean": -0.8561440443704119,
+        "sharpe_p05": -1.5767842969154937,
+        "drawdown_p05": -0.4215389673609252
+      },
+      "gates": {
+        "positive_return": false,
+        "drawdown": false,
+        "stress": false,
+        "beats_fixed_rule": true,
+        "sufficient_activity": true
+      },
+      "historical_gates_passed": false,
+      "fixed_control": {
+        "rule": "breakout",
+        "metrics": {
+          "cagr": -0.07899402642431141,
+          "sharpe": -1.7040738660451205,
+          "max_drawdown": -0.3292519551387362,
+          "volatility": 0.047613728232315126,
+          "total_return": -0.3292519551387362,
+          "observations": 1223
+        }
+      },
+      "buy_hold": {
+        "cagr": 0.10995181784356567,
+        "sharpe": 0.6909548739404016,
+        "max_drawdown": -0.25360574407067027,
+        "volatility": 0.17246242822877825,
+        "total_return": 0.6590857671058232,
+        "observations": 1223
+      },
+      "cash": {
+        "cagr": 0.0,
+        "sharpe": 0.0,
+        "max_drawdown": 0.0,
+        "volatility": 0.0,
+        "total_return": 0.0,
+        "observations": 1223
+      },
+      "latest": {
+        "model_id": "analog-v1-c7d283d8ac832b5a",
+        "date": "2026-10-29",
+        "features": {
+          "20-session return": 0.007028887812667639,
+          "63-session return": 0.029891704483086423,
+          "20-session annualized volatility": 0.10085364191372942,
+          "63-session drawdown": -0.012488929391982984
+        },
+        "matches": [
+          {
+            "date": "2018-06-20",
+            "label_end": "2018-06-28",
+            "distance": 0.10162285982381768
+          },
+          {
+            "date": "2018-09-07",
+            "label_end": "2018-09-17",
+            "distance": 0.12612115592211973
+          },
+          {
+            "date": "2018-07-19",
+            "label_end": "2018-07-27",
+            "distance": 0.15220043944897124
+          },
+          {
+            "date": "2019-07-18",
+            "label_end": "2019-07-26",
+            "distance": 0.1723601296564084
+          },
+          {
+            "date": "2017-07-07",
+            "label_end": "2017-07-17",
+            "distance": 0.1742437135849053
+          },
+          {
+            "date": "2017-06-08",
+            "label_end": "2017-06-16",
+            "distance": 0.17595436398816003
+          },
+          {
+            "date": "2017-04-26",
+            "label_end": "2017-05-04",
+            "distance": 0.1761927319433672
+          },
+          {
+            "date": "2016-12-29",
+            "label_end": "2017-01-09",
+            "distance": 0.17712860002672634
+          },
+          {
+            "date": "2018-08-16",
+            "label_end": "2018-08-24",
+            "distance": 0.18029491580602636
+          },
+          {
+            "date": "2017-09-01",
+            "label_end": "2017-09-12",
+            "distance": 0.1833893088292326
+          },
+          {
+            "date": "2017-03-28",
+            "label_end": "2017-04-05",
+            "distance": 0.18420614331183296
+          },
+          {
+            "date": "2018-10-05",
+            "label_end": "2018-10-15",
+            "distance": 0.18844267115628177
+          }
+        ],
+        "match_count": 12,
+        "signal": 0.0,
+        "selected_rule": "cash",
+        "scores": [
+          {
+            "rule": "trend",
+            "mean_5_session_return": -0.0068876984616568675,
+            "penalized_score": -0.011850674953560425
+          },
+          {
+            "rule": "reversion",
+            "mean_5_session_return": -0.003436414841040051,
+            "penalized_score": -0.008654232455798121
+          },
+          {
+            "rule": "breakout",
+            "mean_5_session_return": -0.0015666790227858995,
+            "penalized_score": -0.0027953302612225223
+          },
+          {
+            "rule": "momentum",
+            "mean_5_session_return": -0.007680123912248001,
+            "penalized_score": -0.012889873404730544
+          },
+          {
+            "rule": "volatility",
+            "mean_5_session_return": -0.0015666790227858995,
+            "penalized_score": -0.0027953302612225223
+          }
+        ],
+        "reason": "No positive cost-adjusted analogue score"
+      },
+      "independent_program_holdout": false,
+      "price_adjustment_independently_verified": false,
+      "status": "RESEARCH_ONLY",
+      "promotion": false,
+      "forward_sessions_required": 60,
+      "execution_model": "One full bar delay, daily round-trip cost 16 bps; no broker fills",
+      "input_sha256": "98bf6904bd663c48d9e331ac785846c50ebf844cdbf185cf56e64e31d9e95c3b",
+      "elapsed_seconds": 1.5857963439998457,
+      "forward": {
+        "sessions": 0,
+        "active_sessions": 0,
+        "required": 60,
+        "metrics": null,
+        "eligible": false
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "Historical gates failed",
+          "Need 60 independent forward sessions and passing forward metrics",
+          "Independent price-adjustment verification required",
+          "Paper execution remains frozen until broker reconciliation is verified"
+        ]
+      }
+    },
+    "QQQ": {
+      "model_id": "analog-v1-3e942c37875af361",
+      "version": "analog-v1",
+      "training_end": "2021-12-10",
+      "training_count": 1497,
+      "first_bar": "2016-01-04",
+      "last_bar": "2026-10-29",
+      "bars": 2722,
+      "holdout_start": "2021-12-15",
+      "historical": {
+        "cagr": -0.007007076180798433,
+        "sharpe": -0.07799213649833253,
+        "max_drawdown": -0.14183204439034247,
+        "volatility": 0.06393411916258689,
+        "total_return": -0.03355053370461181,
+        "observations": 1223
+      },
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.02475449867917099,
+        "cagr_p05": -0.06698225208069243,
+        "sharpe_mean": -0.36362319752675104,
+        "sharpe_p05": -1.0277892750798385,
+        "drawdown_p05": -0.31235767991591173
+      },
+      "gates": {
+        "positive_return": false,
+        "drawdown": false,
+        "stress": false,
+        "beats_fixed_rule": true,
+        "sufficient_activity": true
+      },
+      "historical_gates_passed": false,
+      "fixed_control": {
+        "rule": "reversion",
+        "metrics": {
+          "cagr": -0.08606704230667261,
+          "sharpe": -0.585963737509716,
+          "max_drawdown": -0.38286164098499453,
+          "volatility": 0.1373949865255784,
+          "total_return": -0.3538840501317475,
+          "observations": 1223
+        }
+      },
+      "buy_hold": {
+        "cagr": 0.13403791290070788,
+        "sharpe": 0.6592440964196472,
+        "max_drawdown": -0.35535838207594017,
+        "volatility": 0.23133514798191626,
+        "total_return": 0.841268633669445,
+        "observations": 1223
+      },
+      "cash": {
+        "cagr": 0.0,
+        "sharpe": 0.0,
+        "max_drawdown": 0.0,
+        "volatility": 0.0,
+        "total_return": 0.0,
+        "observations": 1223
+      },
+      "latest": {
+        "model_id": "analog-v1-3e942c37875af361",
+        "date": "2026-10-29",
+        "features": {
+          "20-session return": -0.03596889613627474,
+          "63-session return": 0.039753484789023075,
+          "20-session annualized volatility": 0.20012782953535344,
+          "63-session drawdown": -0.05834188979280197
+        },
+        "matches": [
+          {
+            "date": "2019-05-14",
+            "label_end": "2019-05-22",
+            "distance": 0.16824313464318258
+          },
+          {
+            "date": "2018-03-26",
+            "label_end": "2018-04-04",
+            "distance": 0.18643823011559182
+          },
+          {
+            "date": "2017-07-07",
+            "label_end": "2017-07-17",
+            "distance": 0.23181622425141973
+          },
+          {
+            "date": "2021-05-21",
+            "label_end": "2021-06-01",
+            "distance": 0.2365085769893974
+          },
+          {
+            "date": "2021-10-13",
+            "label_end": "2021-10-21",
+            "distance": 0.2950439021224028
+          },
+          {
+            "date": "2021-09-29",
+            "label_end": "2021-10-07",
+            "distance": 0.3239074237101649
+          },
+          {
+            "date": "2021-02-25",
+            "label_end": "2021-03-05",
+            "distance": 0.32498888737948506
+          },
+          {
+            "date": "2019-08-08",
+            "label_end": "2019-08-16",
+            "distance": 0.32739757264668
+          },
+          {
+            "date": "2019-08-22",
+            "label_end": "2019-08-30",
+            "distance": 0.34870893337812575
+          },
+          {
+            "date": "2019-06-05",
+            "label_end": "2019-06-13",
+            "distance": 0.35033808222550844
+          },
+          {
+            "date": "2021-12-02",
+            "label_end": "2021-12-10",
+            "distance": 0.4124788923333234
+          },
+          {
+            "date": "2016-06-24",
+            "label_end": "2016-07-05",
+            "distance": 0.4491518107465507
+          }
+        ],
+        "match_count": 12,
+        "signal": 1.0,
+        "selected_rule": "reversion",
+        "scores": [
+          {
+            "rule": "trend",
+            "mean_5_session_return": 0.00481958875763186,
+            "penalized_score": -0.001405501801881072
+          },
+          {
+            "rule": "reversion",
+            "mean_5_session_return": 0.006598630438814525,
+            "penalized_score": 0.0011856431490478514
+          },
+          {
+            "rule": "breakout",
+            "mean_5_session_return": 0.0003755826977438666,
+            "penalized_score": -1.0842021724855044e-19
+          },
+          {
+            "rule": "momentum",
+            "mean_5_session_return": -0.0016564845014554648,
+            "penalized_score": -0.007331831493441745
+          },
+          {
+            "rule": "volatility",
+            "mean_5_session_return": 0.0003755826977438666,
+            "penalized_score": -1.0842021724855044e-19
+          }
+        ],
+        "reason": "Historical analogue winner"
+      },
+      "independent_program_holdout": false,
+      "price_adjustment_independently_verified": false,
+      "status": "RESEARCH_ONLY",
+      "promotion": false,
+      "forward_sessions_required": 60,
+      "execution_model": "One full bar delay, daily round-trip cost 16 bps; no broker fills",
+      "input_sha256": "ddd330367fcba7a32e15c466702de61bc0e2596c684f2ffef0aaf6d0183fb426",
+      "elapsed_seconds": 1.5747988779999105,
+      "forward": {
+        "sessions": 0,
+        "active_sessions": 0,
+        "required": 60,
+        "metrics": null,
+        "eligible": false
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "Historical gates failed",
+          "Need 60 independent forward sessions and passing forward metrics",
+          "Independent price-adjustment verification required",
+          "Paper execution remains frozen until broker reconciliation is verified"
+        ]
+      }
+    },
+    "IWM": {
+      "model_id": "analog-v1-f1a09e02a6e98d68",
+      "version": "analog-v1",
+      "training_end": "2021-12-10",
+      "training_count": 1497,
+      "first_bar": "2016-01-04",
+      "last_bar": "2026-10-29",
+      "bars": 2722,
+      "holdout_start": "2021-12-15",
+      "historical": {
+        "cagr": -0.03544774715979371,
+        "sharpe": -0.39579346751572436,
+        "max_drawdown": -0.3391031394669176,
+        "volatility": 0.08255880568647381,
+        "total_return": -0.16067496904298506,
+        "observations": 1223
+      },
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.05631016332979112,
+        "cagr_p05": -0.121850249670688,
+        "sharpe_mean": -0.6687893596086804,
+        "sharpe_p05": -1.4699542109119637,
+        "drawdown_p05": -0.4911690526323414
+      },
+      "gates": {
+        "positive_return": false,
+        "drawdown": false,
+        "stress": false,
+        "beats_fixed_rule": true,
+        "sufficient_activity": true
+      },
+      "historical_gates_passed": false,
+      "fixed_control": {
+        "rule": "volatility",
+        "metrics": {
+          "cagr": -0.06365219231608288,
+          "sharpe": -0.9276645959645171,
+          "max_drawdown": -0.28499104844125245,
+          "volatility": 0.06837029304933916,
+          "total_return": -0.27325887860720266,
+          "observations": 1223
+        }
+      },
+      "buy_hold": {
+        "cagr": 0.05969768679769727,
+        "sharpe": 0.3710525601139089,
+        "max_drawdown": -0.2800905379016497,
+        "volatility": 0.2234200701074457,
+        "total_return": 0.3249899264699252,
+        "observations": 1223
+      },
+      "cash": {
+        "cagr": 0.0,
+        "sharpe": 0.0,
+        "max_drawdown": 0.0,
+        "volatility": 0.0,
+        "total_return": 0.0,
+        "observations": 1223
+      },
+      "latest": {
+        "model_id": "analog-v1-f1a09e02a6e98d68",
+        "date": "2026-10-29",
+        "features": {
+          "20-session return": 0.01788402265070599,
+          "63-session return": -0.024690934065934034,
+          "20-session annualized volatility": 0.15409166050868306,
+          "63-session drawdown": -0.06909436559703686
+        },
+        "matches": [
+          {
+            "date": "2019-06-26",
+            "label_end": "2019-07-05",
+            "distance": 0.1258778893152685
+          },
+          {
+            "date": "2021-08-17",
+            "label_end": "2021-08-25",
+            "distance": 0.21658211441854203
+          },
+          {
+            "date": "2019-09-27",
+            "label_end": "2019-10-07",
+            "distance": 0.22442341086337866
+          },
+          {
+            "date": "2021-09-15",
+            "label_end": "2021-09-23",
+            "distance": 0.24642959050174576
+          },
+          {
+            "date": "2019-06-12",
+            "label_end": "2019-06-20",
+            "distance": 0.27208890108177086
+          },
+          {
+            "date": "2019-07-11",
+            "label_end": "2019-07-19",
+            "distance": 0.2880724044539267
+          },
+          {
+            "date": "2019-02-08",
+            "label_end": "2019-02-19",
+            "distance": 0.2911280642000361
+          },
+          {
+            "date": "2017-05-17",
+            "label_end": "2017-05-25",
+            "distance": 0.29206264664869463
+          },
+          {
+            "date": "2018-05-01",
+            "label_end": "2018-05-09",
+            "distance": 0.31016769173174696
+          },
+          {
+            "date": "2019-07-25",
+            "label_end": "2019-08-02",
+            "distance": 0.32485671486320883
+          },
+          {
+            "date": "2021-05-07",
+            "label_end": "2021-05-17",
+            "distance": 0.32780920902124894
+          },
+          {
+            "date": "2021-08-31",
+            "label_end": "2021-09-09",
+            "distance": 0.36135192973245944
+          }
+        ],
+        "match_count": 12,
+        "signal": 0.0,
+        "selected_rule": "cash",
+        "scores": [
+          {
+            "rule": "trend",
+            "mean_5_session_return": -0.0018404028492618185,
+            "penalized_score": -0.007329805998879998
+          },
+          {
+            "rule": "reversion",
+            "mean_5_session_return": 0.0028238595442683276,
+            "penalized_score": -0.0017690240854351023
+          },
+          {
+            "rule": "breakout",
+            "mean_5_session_return": -0.0013792110138449165,
+            "penalized_score": -0.0037048744576439465
+          },
+          {
+            "rule": "momentum",
+            "mean_5_session_return": -0.007003801617525636,
+            "penalized_score": -0.010987985755809778
+          },
+          {
+            "rule": "volatility",
+            "mean_5_session_return": -0.001091859601854317,
+            "penalized_score": -0.0034505327772237455
+          }
+        ],
+        "reason": "No positive cost-adjusted analogue score"
+      },
+      "independent_program_holdout": false,
+      "price_adjustment_independently_verified": false,
+      "status": "RESEARCH_ONLY",
+      "promotion": false,
+      "forward_sessions_required": 60,
+      "execution_model": "One full bar delay, daily round-trip cost 16 bps; no broker fills",
+      "input_sha256": "7cb6510677b50a3579464bb9c0bd0d70d0b5dafb65f262b0d775daa44087a0d9",
+      "elapsed_seconds": 1.5221076609998363,
+      "forward": {
+        "sessions": 0,
+        "active_sessions": 0,
+        "required": 60,
+        "metrics": null,
+        "eligible": false
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "Historical gates failed",
+          "Need 60 independent forward sessions and passing forward metrics",
+          "Independent price-adjustment verification required",
+          "Paper execution remains frozen until broker reconciliation is verified"
+        ]
+      }
+    },
+    "TLT": {
+      "model_id": "analog-v1-2c73942aad348497",
+      "version": "analog-v1",
+      "training_end": "2021-12-10",
+      "training_count": 1497,
+      "first_bar": "2016-01-04",
+      "last_bar": "2026-10-29",
+      "bars": 2722,
+      "holdout_start": "2021-12-15",
+      "historical": {
+        "cagr": -0.012580717988450063,
+        "sharpe": -0.40290006886515844,
+        "max_drawdown": -0.08190792171549299,
+        "volatility": 0.030282718664764924,
+        "total_return": -0.059594148295274985,
+        "observations": 1223
+      },
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.025975120306770662,
+        "cagr_p05": -0.0566343910768886,
+        "sharpe_mean": -0.8820299775267895,
+        "sharpe_p05": -1.8573606795156117,
+        "drawdown_p05": -0.25523546604918784
+      },
+      "gates": {
+        "positive_return": false,
+        "drawdown": true,
+        "stress": false,
+        "beats_fixed_rule": true,
+        "sufficient_activity": true
+      },
+      "historical_gates_passed": false,
+      "fixed_control": {
+        "rule": "breakout",
+        "metrics": {
+          "cagr": -0.0524395897621871,
+          "sharpe": -1.2132295139068376,
+          "max_drawdown": -0.24077706425907908,
+          "volatility": 0.04360549585691999,
+          "total_return": -0.23003809813821607,
+          "observations": 1223
+        }
+      },
+      "buy_hold": {
+        "cagr": -0.11913306261326406,
+        "sharpe": -0.735262980292086,
+        "max_drawdown": -0.4887621825896712,
+        "volatility": 0.15594482037144397,
+        "total_return": -0.4596935989125016,
+        "observations": 1223
+      },
+      "cash": {
+        "cagr": 0.0,
+        "sharpe": 0.0,
+        "max_drawdown": 0.0,
+        "volatility": 0.0,
+        "total_return": 0.0,
+        "observations": 1223
+      },
+      "latest": {
+        "model_id": "analog-v1-2c73942aad348497",
+        "date": "2026-10-29",
+        "features": {
+          "20-session return": 0.04864238836700552,
+          "63-session return": -0.009240121580547211,
+          "20-session annualized volatility": 0.10820872188825131,
+          "63-session drawdown": -0.023721097400263624
+        },
+        "matches": [
+          {
+            "date": "2020-07-15",
+            "label_end": "2020-07-23",
+            "distance": 0.146543184335598
+          },
+          {
+            "date": "2019-04-01",
+            "label_end": "2019-04-09",
+            "distance": 0.32133376643703165
+          },
+          {
+            "date": "2018-12-26",
+            "label_end": "2019-01-04",
+            "distance": 0.3637577184368707
+          },
+          {
+            "date": "2017-04-11",
+            "label_end": "2017-04-20",
+            "distance": 0.38275691350793534
+          },
+          {
+            "date": "2018-06-20",
+            "label_end": "2018-06-28",
+            "distance": 0.39841875584535663
+          },
+          {
+            "date": "2020-07-29",
+            "label_end": "2020-08-06",
+            "distance": 0.40202468774388217
+          },
+          {
+            "date": "2020-02-06",
+            "label_end": "2020-02-14",
+            "distance": 0.40839880825411273
+          },
+          {
+            "date": "2020-01-23",
+            "label_end": "2020-01-31",
+            "distance": 0.43052165459852426
+          },
+          {
+            "date": "2018-12-11",
+            "label_end": "2018-12-19",
+            "distance": 0.4444166363857192
+          },
+          {
+            "date": "2021-10-27",
+            "label_end": "2021-11-04",
+            "distance": 0.4501873799326666
+          },
+          {
+            "date": "2017-11-28",
+            "label_end": "2017-12-06",
+            "distance": 0.4566384287598896
+          },
+          {
+            "date": "2018-04-10",
+            "label_end": "2018-04-18",
+            "distance": 0.4851191977486187
+          }
+        ],
+        "match_count": 12,
+        "signal": 0.0,
+        "selected_rule": "breakout",
+        "scores": [
+          {
+            "rule": "trend",
+            "mean_5_session_return": 0.0019238846531408522,
+            "penalized_score": -0.0005848351393650697
+          },
+          {
+            "rule": "reversion",
+            "mean_5_session_return": -0.001474863139262576,
+            "penalized_score": -0.00352372645058767
+          },
+          {
+            "rule": "breakout",
+            "mean_5_session_return": 0.0033502481857007327,
+            "penalized_score": 0.0012583358627498453
+          },
+          {
+            "rule": "momentum",
+            "mean_5_session_return": 0.0013466316525761284,
+            "penalized_score": -0.0011611635139523286
+          },
+          {
+            "rule": "volatility",
+            "mean_5_session_return": 0.0033502481857007327,
+            "penalized_score": 0.0012583358627498453
+          }
+        ],
+        "reason": "Chosen rule currently holds cash"
+      },
+      "independent_program_holdout": false,
+      "price_adjustment_independently_verified": false,
+      "status": "RESEARCH_ONLY",
+      "promotion": false,
+      "forward_sessions_required": 60,
+      "execution_model": "One full bar delay, daily round-trip cost 16 bps; no broker fills",
+      "input_sha256": "b711975553a14a5648188e921744b2c0ed14618a4ce346bb98d6bbf425cab845",
+      "elapsed_seconds": 1.5001958359998753,
+      "forward": {
+        "sessions": 0,
+        "active_sessions": 0,
+        "required": 60,
+        "metrics": null,
+        "eligible": false
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "Historical gates failed",
+          "Need 60 independent forward sessions and passing forward metrics",
+          "Independent price-adjustment verification required",
+          "Paper execution remains frozen until broker reconciliation is verified"
+        ]
+      }
+    },
+    "GLD": {
+      "model_id": "analog-v1-6ef234e91fb1237e",
+      "version": "analog-v1",
+      "training_end": "2021-12-10",
+      "training_count": 1497,
+      "first_bar": "2016-01-04",
+      "last_bar": "2026-10-29",
+      "bars": 2722,
+      "holdout_start": "2021-12-15",
+      "historical": {
+        "cagr": -0.02430979696425728,
+        "sharpe": -0.5703410712297247,
+        "max_drawdown": -0.12004420210105138,
+        "volatility": 0.0416160347106492,
+        "total_return": -0.11258043541617246,
+        "observations": 1223
+      },
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "cagr_mean": -0.03682781814004403,
+        "cagr_p05": -0.06625570123874942,
+        "sharpe_mean": -0.9062551189220176,
+        "sharpe_p05": -1.589525487734494,
+        "drawdown_p05": -0.29301355965540093
+      },
+      "gates": {
+        "positive_return": false,
+        "drawdown": false,
+        "stress": false,
+        "beats_fixed_rule": false,
+        "sufficient_activity": true
+      },
+      "historical_gates_passed": false,
+      "fixed_control": {
+        "rule": "breakout",
+        "metrics": {
+          "cagr": -0.02979538603273657,
+          "sharpe": -0.2928744854704563,
+          "max_drawdown": -0.18629839106473212,
+          "volatility": 0.08937139715509677,
+          "total_return": -0.13653353705643967,
+          "observations": 1223
+        }
+      },
+      "buy_hold": {
+        "cagr": 0.17925979697010974,
+        "sharpe": 0.9583982340346286,
+        "max_drawdown": -0.26404517039725695,
+        "volatility": 0.19127031675050934,
+        "total_return": 1.226042093765336,
+        "observations": 1223
+      },
+      "cash": {
+        "cagr": 0.0,
+        "sharpe": 0.0,
+        "max_drawdown": 0.0,
+        "volatility": 0.0,
+        "total_return": 0.0,
+        "observations": 1223
+      },
+      "latest": {
+        "model_id": "analog-v1-6ef234e91fb1237e",
+        "date": "2026-10-29",
+        "features": {
+          "20-session return": -0.03707283937715544,
+          "63-session return": -0.007993755719438056,
+          "20-session annualized volatility": 0.17664422004563896,
+          "63-session drawdown": -0.1389959586049011
+        },
+        "matches": [
+          {
+            "date": "2021-03-18",
+            "label_end": "2021-03-26",
+            "distance": 0.6610611301149308
+          },
+          {
+            "date": "2021-03-04",
+            "label_end": "2021-03-12",
+            "distance": 0.6891689678507152
+          },
+          {
+            "date": "2020-09-24",
+            "label_end": "2020-10-02",
+            "distance": 0.886545768846503
+          },
+          {
+            "date": "2021-08-10",
+            "label_end": "2021-08-18",
+            "distance": 0.8922467939035207
+          },
+          {
+            "date": "2020-10-29",
+            "label_end": "2020-11-06",
+            "distance": 0.9165389806968391
+          },
+          {
+            "date": "2016-11-22",
+            "label_end": "2016-12-01",
+            "distance": 0.9223886440264637
+          },
+          {
+            "date": "2021-02-18",
+            "label_end": "2021-02-26",
+            "distance": 0.9688344190018067
+          },
+          {
+            "date": "2017-01-06",
+            "label_end": "2017-01-17",
+            "distance": 0.9802056466308496
+          },
+          {
+            "date": "2020-11-27",
+            "label_end": "2020-12-07",
+            "distance": 1.0198734348070961
+          },
+          {
+            "date": "2016-10-18",
+            "label_end": "2016-10-26",
+            "distance": 1.041738333474123
+          },
+          {
+            "date": "2020-10-08",
+            "label_end": "2020-10-16",
+            "distance": 1.052907289627026
+          },
+          {
+            "date": "2021-04-01",
+            "label_end": "2021-04-12",
+            "distance": 1.0902066357600049
+          }
+        ],
+        "match_count": 12,
+        "signal": 0.0,
+        "selected_rule": "cash",
+        "scores": [
+          {
+            "rule": "trend",
+            "mean_5_session_return": -0.0005008724274179662,
+            "penalized_score": -0.0024082463694913045
+          },
+          {
+            "rule": "reversion",
+            "mean_5_session_return": 0.0033381207434261817,
+            "penalized_score": -0.0004014504077395607
+          },
+          {
+            "rule": "breakout",
+            "mean_5_session_return": 0.0,
+            "penalized_score": 0.0
+          },
+          {
+            "rule": "momentum",
+            "mean_5_session_return": -6.845141841849145e-05,
+            "penalized_score": -0.0001369028368369829
+          },
+          {
+            "rule": "volatility",
+            "mean_5_session_return": 0.0008083165864883982,
+            "penalized_score": -0.0008255500509923387
+          }
+        ],
+        "reason": "No positive cost-adjusted analogue score"
+      },
+      "independent_program_holdout": false,
+      "price_adjustment_independently_verified": false,
+      "status": "RESEARCH_ONLY",
+      "promotion": false,
+      "forward_sessions_required": 60,
+      "execution_model": "One full bar delay, daily round-trip cost 16 bps; no broker fills",
+      "input_sha256": "346def10cc3eac331c0b7e81fc3c05bfb02e76e2da8ec34bcadf8478736c9480",
+      "elapsed_seconds": 1.4435988509999333,
+      "forward": {
+        "sessions": 0,
+        "active_sessions": 0,
+        "required": 60,
+        "metrics": null,
+        "eligible": false
+      },
+      "readiness": {
+        "ready": false,
+        "blockers": [
+          "Historical gates failed",
+          "Need 60 independent forward sessions and passing forward metrics",
+          "Independent price-adjustment verification required",
+          "Paper execution remains frozen until broker reconciliation is verified"
+        ]
+      }
+    }
+  }
+}
