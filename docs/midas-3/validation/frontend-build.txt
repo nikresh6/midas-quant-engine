@@ -1,11 +1,11 @@
+
 > midas-quant-web@0.1.0 build
 > next build
 
    ▲ Next.js 15.5.28
-   - Environments: .env
 
    Creating an optimized production build ...
- ✓ Compiled successfully in 591ms
+ ✓ Compiled successfully in 789ms
    Linting and checking validity of types ...
    Collecting page data ...
    Generating static pages (0/4) ...
@@ -33,6 +33,3 @@ Route (app)                                 Size  First Load JS
 ○  (Static)   prerendered as static content
 ƒ  (Dynamic)  server-rendered on demand
 
-​
-(build.command completed in 5.9s)
-​

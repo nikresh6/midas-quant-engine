@@ -14,5 +14,6 @@ export function researchReady(healthOK, overviewOK, saved) {
 }
 
 export function validDashboardPassword(value) {
-  return typeof value === 'string' && value.length >= 16;
+  // Preserve the owner's configured credential; an absent password must fail closed.
+  return typeof value === 'string' && value.length > 0;
 }

@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {engineURL,researchReady,validDashboardPassword} from '../lib/engine-connection.mjs';
 
-test('missing and weak dashboard credentials fail closed',()=>{
-  for(const value of [undefined,'','short','x'.repeat(15)])assert.equal(validDashboardPassword(value),false);
+test('configured dashboard credentials remain compatible; missing credentials fail closed',()=>{
+  for(const value of [undefined,null,'',123])assert.equal(validDashboardPassword(value),false);
+  assert.equal(validDashboardPassword('abc'),true); // Synthetic short legacy credential.
   assert.equal(validDashboardPassword('local-preview-only'),true);
 });
 

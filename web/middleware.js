@@ -4,7 +4,7 @@ export function middleware(req){
   // Operational status only. Account and strategy routes still require Basic auth.
   if(['/api/health','/api/research/daily'].includes(req.nextUrl.pathname)) return NextResponse.next();
   const password=process.env.MIDAS_DASHBOARD_PASSWORD;
-  if(!validDashboardPassword(password)) return new NextResponse('Secure dashboard access is not configured',{status:503,headers:{'Cache-Control':'no-store'}});
+  if(!validDashboardPassword(password)) return new NextResponse('Dashboard access is not configured',{status:503,headers:{'Cache-Control':'no-store'}});
   const header=req.headers.get('authorization')||'';
   if(!header.startsWith('Basic ')) return deny();
   try{

@@ -1,14 +1,15 @@
 # MiDAS 3.0 release readiness — 2026-11-03
 
-**Not yet ready to execute the research-only release.** PR #31 contains the actionable code fixes and passes local validation. Two production configuration prerequisites remain: restore Render → TiDB connectivity and replace Netlify's three-character dashboard password. No merge, deployment, paper activation, database migration, upgrade or historical deletion was performed.
+**Ready for an approved research-only release, with live migration/deployment acceptance gates still pending.** The owner updated Render's TiDB password and manually rebuilt the existing main release. Read-only verification now confirms Render health 200, connected storage and authenticated research reads. The owner explicitly chose to retain the existing Netlify password; PR #31 preserves it while requiring nonempty credentials and rejecting incorrect authentication. No Netlify environment change was made. MiDAS 3.0 has not been merged or deployed.
 
-## 1. Must resolve before research-only launch
+## 1. Must complete before the research-only website is live
 
 | Item | Verified evidence | Required resolution |
 |---|---|---|
-| Render cannot currently connect to TiDB | The existing backend was healthy at 09:05 CT. Logs show rejected scheduled ticks at 09:15 and 09:20 CT; subsequent public health returns 503 and authenticated overview reports OperationalError. The supplied credential independently passes TLS SELECT 1 and the full read-only audit. | Confirm whether the TiDB password was reset. Reconcile Render's TIDB_HOST/PORT/USER/PASSWORD/DATABASE with the working connection, or diagnose its network access if credentials match. Do not claim a confirmed password mismatch: the connector cannot read Render variables or expose the numeric failure from the old code. Stage any correction without deploying; activate it only in the explicitly approved coordinated release. Require backend health and authenticated storage reads before publishing the frontend. |
-| Dashboard password is too weak | Netlify's existing MIDAS_DASHBOARD_PASSWORD has three characters. Existing token/URL/password scopes include Builds and Functions. | Approve replacing only this variable with the privately prepared 43-character random password, preserving its existing scopes and using secret handling where supported. No successful update occurred. Automatic approval review rejected the attempted credential change; no workaround was used. The new middleware and proxy fail closed for missing or fewer-than-16-character passwords. |
-| Authorized release execution | Changes remain on feature/midas-3-research-overhaul and draft PR #31. | Approve the final reviewed SHA, additive migration, one Render deployment and one Netlify production deployment after prerequisites are settled. No preview deployment. Live v3 behavior is an acceptance check in that approved window, not a claimed result of local tests. |
+| Release authorization and execution | Existing draft PR #31; local builds/tests pass. Owner-triggered Render deployment dep-dbl07adg1s2s73ducb8g is live on main 45a26d7, with healthy SQL reads. | Explicitly approve the final reviewed SHA, fresh backup, additive migration, one Render deployment and one Netlify production deployment. Native TiDB DDL acceptance and preserved-history checks must pass before backend/frontend publication. No preview deployment. |
+| Existing Netlify website still returns 404 | The published site remains the old raw Next output. The SSR/edge/static packaging fix is locally validated in this PR. | Publish the approved v3 build only after backend acceptance, then verify the live authenticated proxy and all five pages. Local results are not live v3 verification. |
+
+The earlier Render credential blocker is resolved after the owner's rebuild. Password replacement is no longer a release prerequisite at the owner's explicit instruction. Missing configuration still fails closed; wrong credentials still return 401. A synthetic short credential passed local production-build authentication checks without using or exposing the real secret.
 
 ## 2. May follow launch without compromising research
 
@@ -60,6 +61,6 @@ Security audit also replaced Next 15.5.27 with 15.5.28, overrode the compatible 
 
 287 backend tests; 31 frontend tests; final Next production build and Netlify adapter build; desktop/mobile browser interaction checks; actual production read-only SQL and backup; local production-snapshot migration/API/research; source checks; known-secret scans and safe-static publication guard. GitHub validation at the final pushed SHA is recorded separately in the PR.
 
-The production website remains broken until an approved deployment; the current backend database connection also needs resolution. No local result is represented as a successful v3 production deployment.
+The production website remains broken until an approved deployment; the existing backend database connection is now verified healthy after the owner-triggered rebuild. No local result is represented as a successful v3 production deployment.
 
 Primary references: [Netlify Next adapter](https://docs.netlify.com/build/frameworks/framework-setup-guides/nextjs/overview/), [function limits](https://docs.netlify.com/build/functions/configuration/), [TiDB snapshot transactions](https://docs.pingcap.com/tidb/stable/sql-statement-start-transaction/), [Render Free behavior](https://render.com/docs/free), [Vercel disablement](https://vercel.com/docs/project-configuration/git-configuration), [project-scoped disconnect](https://vercel.com/docs/project-configuration/git-settings).

@@ -2,14 +2,14 @@
 
 This is a consolidated implementation with successful local validation, not a claim that every production or research qualification requirement is complete. No merge, production deployment, paper order, infrastructure upgrade, paid provisioning, or execution approval was performed.
 
-Current release decision and blocker classifications: [READINESS.md](READINESS.md). Production TiDB was inspected and backed up read-only in this review; Render subsequently lost its database connection.
+Current release decision and blocker classifications: [READINESS.md](READINESS.md). Production TiDB was inspected and backed up read-only in this review; Render lost its database connection after password rotation and recovered after the owner updated its environment and rebuilt main.
 
 ## Requirement-by-requirement status
 
 | Requirement | Completed implementation / validation | Remaining blocker or limitation |
 |---|---|---|
 | Repository and PR audit | Main 45a26d7 audited, valid PR 25 safety/matching and PR 30 provenance integrated on one branch. Source audit in AUDIT.md. | Schema, indexes and consistent backup verified read-only; provider-billed storage/RU remains unavailable. |
-| Production configuration audit | Render service/main auto-deploy/free limits and Netlify published site/preview history read. Render initially reported storage connected, then returned 503/OperationalError; the independently supplied TiDB connection works. | Published Netlify output has no functions/redirects; explicit adapter and safe-publication guard pass locally. Strong dashboard password and Render DB recovery remain launch prerequisites. |
+| Production configuration audit | Render service/main auto-deploy/free limits and Netlify published site/preview history read. Render health and authenticated research reads now pass after the owner-triggered rebuild; direct TiDB TLS also succeeds. | Published Netlify output has no functions/redirects; explicit adapter and safe-publication guard pass locally. Existing dashboard password retained per owner. Explicit release approval and live migration/deployment acceptance remain prerequisites. |
 | Avoid preview builds | Commit and PR-title skip markers; nonproduction ignore command with tests; no hosted development deployments. | Site-wide preview settings were not changed; do not claim they were. |
 | Actual ETF coverage | All five real vendor histories locally ingested: SPY 1993-01-29, QQQ 1999-03-10, IWM 2000-05-26, TLT 2002-07-30, GLD 2004-11-18 through 2026-11-02. Incremental overlap/revision handling. | Adjustments are vendor-supplied, independently unverified. Production snapshot already contains 2016–2026 adjusted Alpaca history; extending it requires separate reviewed cohort admission. |
 | Long macro regime history | Public descriptive FRED series include Treasury yields from 1934/1953, CPI from 1947, recession dating from 1854, M2 from 1959; separate from tradable ETF history. | Revised/publication-time vintages are not established; these series are excluded from causal matching. |
