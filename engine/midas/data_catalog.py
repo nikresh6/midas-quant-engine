@@ -76,7 +76,12 @@ def refresh_macro(store, now=None, fetcher=fred_series, full=False, max_fetch=1)
             result.append({'id':series,'status':'blocked_rights_review','rows':[]})
             continue
         key='macro:v3:'+series
+        retry_key='macro-retry:v3:'+series
         old=store.get_state(key)
+        retry=store.get_state(retry_key) or {}
+        if not full and retry.get('not_before') and datetime.fromisoformat(retry['not_before'])>now:
+            result.append(old if old else {'id':series,'status':'retry_deferred','rows':[]})
+            continue
         if not full and old and (now-datetime.fromisoformat(old['downloaded_at'])).total_seconds()<86400:
             result.append(old)
             continue
@@ -93,8 +98,15 @@ def refresh_macro(store, now=None, fetcher=fred_series, full=False, max_fetch=1)
             new['rows']=sorted(merged.values(),key=lambda x:x['date'])
             new['fingerprint']=hashlib.sha256(json.dumps(new['rows'],sort_keys=True).encode()).hexdigest()
             store.set_state(key,new)
+            store.set_state(retry_key,None)
             result.append(new)
         except (requests.RequestException, ValueError,KeyError) as exc:
+            # One unavailable series must not starve the rest of the catalog.
+            store.set_state(retry_key,{
+                'attempted_at':now.isoformat(),
+                'not_before':(now+timedelta(days=5)).isoformat(),
+                'error_type':type(exc).__name__,
+            })
             result.append({'id':series,'status':'unavailable','error_type':type(exc).__name__})
     return result
 
@@ -167,12 +179,15 @@ def refresh_long_history(store, now=None, fetcher=yahoo_history, max_fetch=1):
         key = 'long-history:v3:' + symbol
         summary_key = 'long-history-summary:v3:' + symbol
         old_summary = store.get_state(summary_key) or {}
+        retry_key = 'long-history-retry:v3:' + symbol
+        retry = store.get_state(retry_key) or {}
+        deferred = retry.get('not_before') and datetime.fromisoformat(retry['not_before']) > now
         stamp = old_summary.get('downloaded_at')
         fresh = False
         if stamp:
             fresh = 0 <= (now - datetime.fromisoformat(stamp)).total_seconds() < 4 * 86400
-        if fresh or fetched >= max_fetch:
-            results.append({'symbol':symbol,'status':'cached' if old_summary else 'pending'})
+        if fresh or deferred or fetched >= max_fetch:
+            results.append({'symbol':symbol,'status':'cached' if fresh else 'retry_deferred' if deferred else 'pending'})
             continue
         fetched += 1
         try:
@@ -195,9 +210,16 @@ def refresh_long_history(store, now=None, fetcher=yahoo_history, max_fetch=1):
                 'causal_eligible':False,
                 'limitation':'Vendor adjustments unverified; not used in execution or forward outcomes',
             })
+            store.set_state(retry_key,None)
             results.append({'symbol':symbol,'status':'staged_unverified',
                             'observations':len(bars)})
         except Exception as exc:
+            # A provider outage must not block other ETFs indefinitely.
+            store.set_state(retry_key,{
+                'attempted_at':now.isoformat(),
+                'not_before':(now+timedelta(days=5)).isoformat(),
+                'error_type':type(exc).__name__,
+            })
             results.append({'symbol':symbol,'status':'unavailable',
                             'error_type':type(exc).__name__})
     return results
