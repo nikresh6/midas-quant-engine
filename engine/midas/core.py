@@ -28,6 +28,8 @@ class Strategy:
             raise ValueError('Invalid max weight')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
+        if self.family == 'efficiency_ratio' and self.fast < 2:
+            raise ValueError('Efficiency ratio needs at least 2 return intervals')
 
 DEFAULT_STRATEGIES = [
     Strategy('Trend · 20/80', 'trend', 20, 80),
@@ -40,6 +42,20 @@ def to_returns(prices):
     if a.ndim != 1 or len(a) < 3 or np.any(~np.isfinite(a)) or np.any(a <= 0):
         raise ValueError('Prices must be a finite, positive series with >= 3 bars')
     return a[1:] / a[:-1] - 1
+
+
+def signed_efficiency_ratio(prices):
+    """Signed Kaufman directional efficiency, calculated from completed closes.
+
+    Net price change / total absolute bar-to-bar price change, in [-1, 1].
+    Flat windows return 0 (no directional evidence), not a trading signal.
+    Unlike a momentum rule, this distinguishes smooth trends from noisy paths.
+    """
+    p = np.asarray(prices, dtype=float)
+    if p.ndim != 1 or len(p) < 3 or not np.isfinite(p).all() or (p <= 0).any():
+        raise ValueError('Efficiency ratio needs >= 3 finite positive prices')
+    travelled = float(np.abs(np.diff(p)).sum())
+    return float((p[-1] - p[0]) / travelled) if travelled > 0 else 0.0
 
 
 def variance_ratio_statistic(prices, q):
@@ -110,6 +126,11 @@ def signal(strategy: Strategy, prices):
         elif strategy.family == 'variance_ratio':
             _, z, drift = variance_ratio_statistic(p[t-strategy.slow+1:t+1], strategy.fast)
             pos[t] = float(drift > 0 and z > PERSISTENCE_Z)
+        elif strategy.family == 'efficiency_ratio':
+            # Kaufman-inspired signed efficiency plus a long-window trend filter.
+            # Fixed threshold, declared before holdout inspection: NOT proven alpha.
+            efficiency = signed_efficiency_ratio(p[t-strategy.fast:t+1])
+            pos[t] = float(efficiency > 0.30 and p[t] > slow_mean)
         else:
             raise ValueError('Unknown strategy family')
     return pos
