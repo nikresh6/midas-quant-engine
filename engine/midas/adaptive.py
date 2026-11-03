@@ -138,7 +138,7 @@ def _compare_on_training(parent, challenger, price_data):
     usable = [x for x in per_asset if x["challenger_train_informative"] and x["challenger_train_robust"]]
     improved = sum(x["improved"] for x in per_asset)
     mean_delta = (sum(x["delta"] for x in per_asset) / len(per_asset)
-                  if per_asset else float("-inf"))
+                  if per_asset else None)
     passed = (len(per_asset) >= MIN_ASSETS and len(usable) >= MIN_ASSETS
               and improved >= max(MIN_IMPROVED_ASSETS, ceil(len(per_asset) * 0.6))
               and mean_delta >= MIN_MEAN_IMPROVEMENT
