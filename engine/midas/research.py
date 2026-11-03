@@ -20,6 +20,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'Positive drift with statistically detectable return persistence',
         ((2, 126), (4, 126), (8, 126)),
     ),
+    '2026-11-02': (
+        'efficiency_ratio',
+        'Kaufman signed directional efficiency above a fixed threshold, confirmed by long mean',
+        ((10, 60), (20, 90), (30, 120)),
+    ),
 })
 
 def daily_idea(on_date:date):
