@@ -62,7 +62,7 @@ def test_daily_finalist_does_not_waste_10k_sims_when_none_has_trade_evidence(mon
     monkeypatch.setattr(pipeline,"daily_history",lambda broker,store,symbols,now: {s:[] for s in symbols})
     result=pipeline.run_research("daily",datetime(2026,10,16,21,tzinfo=timezone.utc))
     assert len(trials)==5
-    assert all(x[2]==200 and x[3]=="diversified" for x in trials)
+    assert all(x[2]==200 and x[3]=="full_registry" for x in trials)
     assert result["final_stress_simulations"]==0
     assert result["research_qualified"]==0
 

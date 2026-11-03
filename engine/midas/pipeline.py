@@ -105,11 +105,18 @@ def run_research(period, now=None, record_forward=True):
     if period not in ("hourly", "midday", "daily"):
         raise ValueError("Invalid research period")
     research_date = now.astimezone(CT).date()
-    idea = latest_dated_idea(research_date) if period == "midday" else diversified_idea(research_date)
-    if period == "daily":
-        # A complete, predeclared registry audit provides stats for every
-        # variant. The historical holdout remains reporting-only.
-        idea = {**idea, "candidates": all_candidates()}
+    if period == "midday":
+        # A separate new-hypothesis experiment, not the main all-strategy audit.
+        idea = latest_dated_idea(research_date)
+    else:
+        # Fair hourly and after-close comparisons: every registered strategy
+        # variant receives the same train/OOS evaluation opportunity on each
+        # of the five ETFs. Do not sample or rotate only a small subset.
+        idea = {
+            "title": "Complete registered strategy library",
+            "family": "full_registry",
+            "candidates": all_candidates(),
+        }
     data = broker.hourly_bars(SYMBOLS, 210) if period == "hourly" else daily_history(broker, store, SYMBOLS, now)
     valid, errors = [], []
     shadow_activity = []

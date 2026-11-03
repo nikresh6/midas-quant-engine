@@ -108,3 +108,54 @@ def test_enabled_paper_stays_fail_closed_without_independent_sleeve_ledger(monke
     result = paper.paper_cycle(datetime(2026,10,27,17,tzinfo=timezone.utc))
     assert result['status']=='blocked'
     assert 'reconciliation' in result['reason']
+
+
+def test_hourly_research_evaluates_every_registered_variant_for_all_five_etfs(monkeypatch):
+    """Hourly research must never silently fall back to a rotating subset."""
+    from midas import pipeline
+
+    registry = {(s.family, s.fast, s.slow) for s in all_candidates()}
+    symbols_seen = []
+    saved = []
+
+    class FakeAlpaca:
+        def hourly_bars(self, symbols, days):
+            assert tuple(symbols) == pipeline.SYMBOLS
+            return {symbol: [{"t": "2026-11-02T15:00:00+00:00", "c": 100.0}]
+                    for symbol in symbols}
+
+    class FakeStore:
+        def add_research(self, result):
+            saved.append(result)
+        def add_experiment(self, period, result):
+            assert period == "hourly"
+        def event(self, event, payload):
+            assert event == "research_cycle"
+
+    def fake_evaluate(symbol, bars, idea, timeframe, simulations):
+        assert timeframe == "hourly"
+        assert simulations == 200
+        inspected = {(s.family, s.fast, s.slow) for s in idea["candidates"]}
+        assert inspected == registry
+        assert len(inspected) == len(idea["candidates"])
+        symbols_seen.append(symbol)
+        return {
+            "symbol": symbol,
+            "strategy_key": f"{symbol}:full-registry-audit",
+            "selection_informative": True,
+            "gates": {"min_holdout_trades": False},
+            "passed_research_gates": False,
+            "robustness": {"sharpe_p05": None, "simulations": 0},
+        }
+
+    monkeypatch.setattr(pipeline, "Alpaca", FakeAlpaca)
+    monkeypatch.setattr(pipeline, "Storage", FakeStore)
+    monkeypatch.setattr(pipeline, "evaluate", fake_evaluate)
+
+    result = pipeline.run_research(
+        "hourly", datetime(2026, 11, 2, 16, 30, tzinfo=timezone.utc)
+    )
+    assert set(symbols_seen) == set(pipeline.SYMBOLS)
+    assert len(saved) == len(pipeline.SYMBOLS)
+    assert result["variants_evaluated"] == len(registry) * len(pipeline.SYMBOLS)
+    assert result["scored"] == len(pipeline.SYMBOLS)
