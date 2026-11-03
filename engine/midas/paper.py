@@ -26,10 +26,7 @@ def submit_once(store, broker, symbol, side, qty, strategy_key, day):
     try:
         result = broker.paper_order(symbol,side,qty,client)
         store.complete_paper_intent(client,str(result.get("id") or ""),"submitted")
-        if side == "buy":
-            # Requested maximum, not a fabricated filled quantity. Broker positions
-            # remain the source of truth for any subsequent sell.
-            store.save_paper_position(symbol,qty,strategy_key)
+        # Submission is not a fill. Holdings are reconstructed by the ledger.
         return {"status":"submitted", "symbol":symbol, "side":side, "qty":qty,
                 "broker_order_id":str(result.get("id") or "")}
     except Exception:
@@ -43,14 +40,36 @@ def paper_cycle(now=None):
     The previous implementation derived a $1,000 sleeve drawdown from changes
     in total Alpaca account equity and recorded pending buys as positions.
     Other holdings, deposits, partial fills or cancelled orders could therefore
-    contaminate risk limits. No accurate standalone sleeve P&L is available.
+    contaminate risk limits. The new read-only ledger monitor must still be
+    verified against production broker records before execution can resume.
     Do not permit new orders or autonomous exits on an unverified ledger.
     Existing paper positions, if any, require manual broker review.
     """
     if not enabled():
         return {"status":"disabled", "reason":"Explicit paper execution authorization required"}
-    return {"status":"blocked", "reason":(
-        "Independent MiDAS-only fill, cash-flow and position reconciliation is "
-        "required before automated paper orders or drawdown exits can run. "
-        "Review any existing broker paper positions manually."
-    )}
+    if os.getenv("MIDAS_PAPER_KILL_SWITCH","false").lower()=="true":
+        return {"status":"blocked","reason":"Paper kill switch active; existing positions require manual review"}
+    from .paper_policy import approval_valid, cycle
+    store=Storage()
+    approval=store.get_state('paper-execution:approval:v1')
+    if not approval_valid(approval):
+        return {"status":"blocked","reason":(
+            "Reviewed paper release approval, independently verified reconciliation "
+            "and price adjustments are required. Research never creates this approval.")}
+    return cycle(Alpaca(),store,approval,now or datetime.now(timezone.utc))
+
+
+
+def submit_limit_once(store, broker, order, day):
+    """An intent records authorization, never a filled position."""
+    client='midas-'+sha256(f"matched-paper-v1:{day}:{order['symbol']}:{order['side']}".encode()).hexdigest()[:32]
+    if not store.claim_paper_intent(client,order['symbol'],order['side'],float(order['qty'])):
+        return {'status':'already_submitted','client_order_id':client}
+    try:
+        result=broker.paper_limit_order(order['symbol'],order['side'],order['qty'],order['limit_price'],client)
+        store.complete_paper_intent(client,str(result['id']),'submitted')
+        return {'status':'submitted','symbol':order['symbol'],'side':order['side'],
+                'broker_order_id':str(result['id'])}
+    except Exception:
+        store.complete_paper_intent(client,'','unconfirmed')
+        raise
