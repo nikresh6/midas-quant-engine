@@ -87,6 +87,7 @@ def overview(x_midas_token: str | None = Header(default=None)):
                 result['strategies']=enrich_rows(storage,result['strategies'])
                 result['market_state']=storage.get_state('market-state:latest:v3') or {}
                 result['market_state_error']=storage.get_state('market-state:error:v3')
+                result['market_state_comparison']=storage.get_state('market-state:comparison:v3')
                 result['stress_review']=storage.stress_status()
                 result['stress_review']['coverage']=[x for symbol in SYMBOLS for x in (storage.get_state('stress-coverage:v3:'+symbol) or [])]
                 result['operations']=operations(storage)
