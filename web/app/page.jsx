@@ -381,6 +381,8 @@ function StrategyDetail({ row, onClose, period }) {
         <Metric label="Holdout return" value={pct(o?.total_return)} />
         <Metric label="Sharpe ratio" value={number(o?.sharpe, 2)} />
         <Metric label="Maximum drawdown" value={pct(o?.max_drawdown)} />
+        <Metric label="Annualized alpha vs ETF" value={pct(q?.benchmark?.etf?.annualized_excess_return)} />
+        <Metric label="Annualized alpha vs SPY" value={pct(q?.benchmark?.spy?.annualized_excess_return)} />
       </div>
       <div className="two-col">
         <div>
@@ -465,6 +467,14 @@ function StrategyDetail({ row, onClose, period }) {
               <dd>{pct(f?.return)}</dd>
             </div>
             <div>
+              <dt>Forward excess vs ETF</dt>
+              <dd>{pct(f?.excess_total_return)}</dd>
+            </div>
+            <div>
+              <dt>Forward excess vs SPY</dt>
+              <dd>{pct(f?.excess_spy_total_return)}</dd>
+            </div>
+            <div>
               <dt>Untouched qualification</dt>
               <dd>Not established. Displayed holdout has been reused.</dd>
             </div>
@@ -524,10 +534,11 @@ function StrategyDetail({ row, onClose, period }) {
       <details>
         <summary>How the research score is calculated</summary>
         <p>
-          25% risk-adjusted returns, 20% performance across regimes, 20%
-          training robustness, 15% drawdown, 20% evidence quality. Documented
-          heuristics, not statistically optimal weights or a probability of
-          profit. Forward qualification and market fit remain separate.
+          {q?.version === "research-score-v2-benchmark-alpha"
+            ? "20% risk-adjusted returns, 10% regime consistency, 15% training robustness, 10% drawdown, 10% evidence quality, 25% annualized excess return versus ETF and SPY, 10% information-ratio excess. Both benchmarks are aligned to the exact held-out sessions and include an 8bps entry cost."
+            : "Earlier score version uses historical risk, regime, robustness, drawdown and evidence checks. Benchmark-aware scores await a completed updated research run."}
+          {" "}These are reporting-only reused historical holdouts, not statistically calibrated
+          odds of profit. Forward evidence, trade qualification and broker approval remain separate.
         </p>
       </details>
     </section>
@@ -665,6 +676,8 @@ function Strategies({ rows, initial }) {
                       <th>Research score</th>
                       <th>Confidence</th>
                       <th>Historical return</th>
+                      <th>Annualized alpha vs ETF</th>
+                      <th>Annualized alpha vs SPY</th>
                       <th>Best environment</th>
                       <th>Weakest environment</th>
                       <th>Current market fit</th>
@@ -704,6 +717,8 @@ function Strategies({ rows, initial }) {
                         >
                           {pct(latest(r, period)?.out_of_sample?.total_return)}
                         </td>
+                        <td>{pct(r.research_quality?.benchmark?.etf?.annualized_excess_return)}</td>
+                        <td>{pct(r.research_quality?.benchmark?.spy?.annualized_excess_return)}</td>
                         <td>{condition(r, true)}</td>
                         <td>{condition(r, false)}</td>
                         <td>Not qualified</td>
