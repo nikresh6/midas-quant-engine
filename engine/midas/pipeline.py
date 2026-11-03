@@ -6,6 +6,7 @@ import logging
 from .alpaca import Alpaca
 from .core import TRAIN_SHARE, backtest, metrics, training_result, bootstrap_stress, signal
 from .research import daily_idea, latest_dated_idea, diversified_idea, all_candidates
+from .adaptive import registered_candidates, improve_daily
 from .learning import (walk_forward_optimize, entry_indices, MIN_HOLDOUT_ENTRIES,
                        MIN_HOLDOUT_ACTIVE_BARS)
 from .storage import Storage
@@ -115,11 +116,12 @@ def run_research(period, now=None, record_forward=True):
         idea = {
             "title": "Complete registered strategy library",
             "family": "full_registry",
-            "candidates": all_candidates(),
+            "candidates": registered_candidates(store),
         }
     data = broker.hourly_bars(SYMBOLS, 210) if period == "hourly" else daily_history(broker, store, SYMBOLS, now)
     valid, errors = [], []
     shadow_activity = []
+    learning_report = None
     # A missing/stale feed is not a valid zero-return strategy. Record a
     # visible error instead of publishing a stale series as current research.
     data_health = {}
@@ -135,7 +137,7 @@ def run_research(period, now=None, record_forward=True):
         shadow_data = broker.daily_bars(SYMBOLS, 320)
         for symbol in SYMBOLS:
             try:
-                shadow_activity.append({"symbol": symbol, **store.observe_shadow(symbol, shadow_data.get(symbol, []), all_candidates(), record_signals=record_forward)})
+                shadow_activity.append({"symbol": symbol, **store.observe_shadow(symbol, shadow_data.get(symbol, []), registered_candidates(store), record_signals=record_forward)})
             except (ValueError, TypeError, KeyError, IndexError) as exc:
                 errors.append(f"Shadow {symbol}: {exc}")
     for symbol in SYMBOLS:
@@ -163,6 +165,14 @@ def run_research(period, now=None, record_forward=True):
         store.add_research(result)
         store.add_experiment(period, result)
     if period == "daily":
+        # Daily adaptation uses ONLY newly computed training-fold scores and
+        # the earliest 55% of the real price series. Never optimize on OOS.
+        # New challengers start collecting forward observations NEXT session.
+        if record_forward:
+            try:
+                learning_report = improve_daily(store, research_date, data, valid)
+            except (ValueError, TypeError, KeyError, RuntimeError) as exc:
+                errors.append(f"Adaptive learning: {type(exc).__name__}: {str(exc)[:120]}")
         store.set_state("shadow_leaders", store.shadow_leaders(min_observations=60, limit=30))
     store.event("research_cycle", {"period": period, "idea": idea["title"],
                                   "scored": len(valid), "errors": errors,
@@ -170,6 +180,7 @@ def run_research(period, now=None, record_forward=True):
     return {"period": period, "idea": idea["title"], "scored": len(valid),
             "variants_evaluated":len(idea["candidates"])*len(valid),
             "forward_observations": shadow_activity, "data_health": data_health,
+            "adaptive_learning": learning_report,
             "leader": valid[0]["strategy_key"],
             "research_qualified":sum(bool(item["passed_research_gates"]) for item in valid),
             "final_stress_simulations":max(item["robustness"]["simulations"] for item in valid),
