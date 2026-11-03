@@ -55,9 +55,8 @@ def test_35_percent_alpha_score_rewards_real_benchmark_outperformance():
     assert SCORE_VERSION=='research-score-v2-benchmark-alpha'
     assert sum(WEIGHTS.values())==pytest.approx(1)
     assert WEIGHTS['benchmark_excess']+WEIGHTS['risk_adjusted_excess']==pytest.approx(.35)
-    n=420
-    x=np.arange(n)
-    r=.0007+.005*np.sin(x/7)
+    n=1200
+    r=np.random.default_rng(17).normal(.0007,.01,n)
     weak={'etf':{'annualized_excess_return':-.10,'information_ratio':-.8,'outperformed':False},
           'spy':{'annualized_excess_return':-.15,'information_ratio':-1.2,'outperformed':False}}
     strong={'etf':{'annualized_excess_return':.11,'information_ratio':1.6,'outperformed':True},
