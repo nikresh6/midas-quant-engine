@@ -20,7 +20,7 @@ def main():
                 'count':len(result['bars']),'first':result['bars'][0]['t'],'last':result['bars'][-1]['t']})
         except Exception as exc:
             output['etfs'].append({'symbol':symbol,'status':'unavailable','error_type':type(exc).__name__})
-    for item in refresh_macro(store,full=args.full_macro):
+    for item in refresh_macro(store,full=args.full_macro,max_fetch=8 if args.full_macro else 1):
         output['macro'].append({k:v for k,v in item.items() if k!='rows'}|{'count':len(item.get('rows',[])),
              'first':(item.get('rows') or [{}])[0].get('date'),'last':(item.get('rows') or [{}])[-1].get('date')})
     with open(args.output,'w') as f:
