@@ -148,6 +148,78 @@ def yahoo_history(symbol, old=None, now=None):
             'full_refresh_due_to_revision':revised,'fingerprint':hashlib.sha256(json.dumps(bars,sort_keys=True).encode()).hexdigest()}
 
 
+
+def refresh_long_history(store, now=None, fetcher=yahoo_history, max_fetch=1):
+    """Stage one real, independently unverified ETF history per daily cycle.
+
+    This research-only cache is never treated as point-in-time broker evidence.
+    Switching the active price cohort requires a separately reviewed decision.
+    No price series is patched onto an existing Alpaca-adjusted history.
+    """
+    from .history import completed_cutoff
+    now = now or datetime.now(timezone.utc)
+    if not 0 <= max_fetch <= len(INCEPTION):
+        raise ValueError('Invalid bounded refresh count')
+    cutoff = completed_cutoff(now)
+    results = []
+    fetched = 0
+    for symbol in INCEPTION:
+        key = 'long-history:v3:' + symbol
+        summary_key = 'long-history-summary:v3:' + symbol
+        old_summary = store.get_state(summary_key) or {}
+        stamp = old_summary.get('downloaded_at')
+        fresh = False
+        if stamp:
+            fresh = 0 <= (now - datetime.fromisoformat(stamp)).total_seconds() < 4 * 86400
+        if fresh or fetched >= max_fetch:
+            results.append({'symbol':symbol,'status':'cached' if old_summary else 'pending'})
+            continue
+        fetched += 1
+        try:
+            old = store.get_state(key)
+            candidate = fetcher(symbol, old=old, now=now)
+            if candidate.get('symbol') != symbol or candidate.get('kind') != 'actual_etf_trading_history':
+                raise ValueError('Wrong or synthetic instrument history')
+            validate_etf_history(symbol, candidate['bars'], cutoff)
+            bars = candidate['bars']
+            # Store a complete provider-consistent cohort; no mixing vendors.
+            store.set_state(key, candidate)
+            store.set_state(summary_key, {
+                'symbol':symbol, 'status':'staged_unverified',
+                'first':bars[0]['t'][:10], 'last':bars[-1]['t'][:10],
+                'observations':len(bars),
+                'provider':candidate['provider'],
+                'source_url':candidate['source_url'],
+                'fingerprint':candidate['fingerprint'],
+                'downloaded_at':candidate['downloaded_at'],
+                'causal_eligible':False,
+                'limitation':'Vendor adjustments unverified; not used in execution or forward outcomes',
+            })
+            results.append({'symbol':symbol,'status':'staged_unverified',
+                            'observations':len(bars)})
+        except Exception as exc:
+            results.append({'symbol':symbol,'status':'unavailable',
+                            'error_type':type(exc).__name__})
+    return results
+
+
+def long_history_summary(store):
+    """Small metadata only. Never read the multi-megabyte price arrays for UI."""
+    out = []
+    for symbol, inception in INCEPTION.items():
+        saved = store.get_state('long-history-summary:v3:' + symbol) or {}
+        out.append({
+            'symbol':symbol, 'inception':inception,
+            'first':saved.get('first'), 'last':saved.get('last'),
+            'observations':saved.get('observations',0),
+            'source_url':saved.get('source_url'),
+            'status':saved.get('status','not_loaded'),
+            'causal_eligible':False, 'active_for_research':False,
+            'limitation':'Actual ETF history only, no pre-inception returns. Staged prices are unverified.',
+        })
+    return out
+
+
 def validate_etf_history(symbol,bars,cutoff):
     """Reject pre-inception, unordered, future, stale and invalid cached bars."""
     if symbol not in INCEPTION or len(bars)<400:
