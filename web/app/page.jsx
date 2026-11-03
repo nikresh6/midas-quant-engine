@@ -137,6 +137,7 @@ function Overview({ data, rows, openStrategy }) {
   const leader = ranked[0],
     a = leader?.assessment;
   const full = ranked.filter((x) => x.assessment.score === 100).length;
+  const adaptive = data?.adaptive_learning;
   return (
     <>
       <section className="review-lead">
@@ -170,6 +171,30 @@ function Overview({ data, rows, openStrategy }) {
             chance of profit.
           </span>
         </div>
+      </section>
+      <section className="panel">
+        <Heading kicker="DAILY SELF-IMPROVEMENT" title="Training-only challenger research">
+          <span className="quiet">Research only, never automatic paper approval</span>
+        </Heading>
+        {!adaptive ? (
+          <p className="section-note">
+            No verified adaptive-learning run is saved. Repeated backtests alone
+            do not create improved strategies.
+          </p>
+        ) : (
+          <p className="section-note">
+            {when(adaptive.date)}: {String(adaptive.status || "UNKNOWN").replaceAll("_", " ")}.
+            {" "}Screened {adaptive.proposals_screened ?? 0} parameter challengers
+            against training-only data. Registered library:
+            {" "}{adaptive.strategy_count_before ?? "?"} to
+            {" "}{adaptive.strategy_count_after ?? "?"} configurations.
+            {adaptive.accepted
+              ? ` New research challenger: ${adaptive.accepted.family} ${adaptive.accepted.fast}/${adaptive.accepted.slow}.`
+              : " No challenger was admitted this run."}
+            {" "}Protected holdout and forward records are not used to tune challengers.
+            New variants start their own forward observation history.
+          </p>
+        )}
       </section>
       <section className="panel">
         <Heading
