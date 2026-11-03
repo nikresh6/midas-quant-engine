@@ -98,6 +98,20 @@ def refresh_macro(store, now=None, fetcher=fred_series, full=False, max_fetch=1)
             new['rows']=sorted(merged.values(),key=lambda x:x['date'])
             new['fingerprint']=hashlib.sha256(json.dumps(new['rows'],sort_keys=True).encode()).hexdigest()
             store.set_state(key,new)
+            # Cache lightweight metadata so dashboard polling never reads the
+            # entire long-form 50+ year observation array for basic coverage.
+            store.set_state('macro-summary:v3:'+series,{
+                'id':series,'title':CATALOG[series][0],
+                'category':CATALOG[series][1],
+                'status':'available_descriptive_only',
+                'first':new['rows'][0]['date'] if new['rows'] else None,
+                'last':new['rows'][-1]['date'] if new['rows'] else None,
+                'observations':len(new['rows']),
+                'downloaded_at':new['downloaded_at'],
+                'causal_eligible':False,
+                'source_url':'https://fred.stlouisfed.org/series/'+series,
+                'limitation':new['limitation'],
+            })
             store.set_state(retry_key,None)
             result.append(new)
         except (requests.RequestException, ValueError,KeyError) as exc:
@@ -114,6 +128,10 @@ def refresh_macro(store, now=None, fetcher=fred_series, full=False, max_fetch=1)
 def catalog_summary(store):
     output=[]
     for series,(title,category) in CATALOG.items():
+        summary=store.get_state('macro-summary:v3:'+series) if series not in RESTRICTED_SERIES else None
+        if summary:
+            output.append(summary)
+            continue
         item={} if series in RESTRICTED_SERIES else store.get_state('macro:v3:'+series) or {}
         rows=item.get('rows') or []
         output.append({'id':series,'title':title,'category':category,
