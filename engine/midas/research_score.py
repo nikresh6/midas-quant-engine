@@ -2,9 +2,12 @@
 import numpy as np
 from .core import metrics
 
-SCORE_VERSION = 'research-score-v1'
-WEIGHTS = {'risk_adjusted': .25, 'regime_consistency': .20, 'robustness': .20,
-           'drawdown': .15, 'evidence_quality': .20}
+SCORE_VERSION = 'research-score-v2-benchmark-alpha'
+# 35% explicitly rewards beating the ETF and SPY on the SAME holdout dates.
+# These are retrospective diagnostics only. They cannot approve orders.
+WEIGHTS = {'risk_adjusted': .20, 'regime_consistency': .10, 'robustness': .15,
+           'drawdown': .10, 'evidence_quality': .10, 'benchmark_excess': .25,
+           'risk_adjusted_excess': .10}
 
 
 def effective_size(returns):
@@ -29,7 +32,7 @@ def effective_size(returns):
     return round(float(len(x) / max(10., 1 + 2*sum(correlations))), 2)
 
 
-def summarize(returns, trades, regimes, robust, forward=None):
+def summarize(returns, trades, regimes, robust, forward=None, benchmark=None):
     r = np.asarray(returns, dtype=float)
     stats = metrics(r)
     ess = effective_size(r)
@@ -38,7 +41,25 @@ def summarize(returns, trades, regimes, robust, forward=None):
     usable = [x for x in regimes if x.get('bars', 0) >= 30 and x.get('metrics')]
     # Missing regime evidence earns no points; never impute average returns.
     consistency = sum(x['metrics']['total_return'] > 0 for x in usable) / max(3, len(usable))
+    etf = (benchmark or {}).get('etf')
+    spy = (benchmark or {}).get('spy')
+    # Missing SPY comparisons never earn alpha points or confident status.
+    has_comparable_benchmarks = isinstance(etf,dict) and isinstance(spy,dict)
+    if has_comparable_benchmarks:
+        relative = (etf,spy)
+        # +10 percentage points of annualized CAGR excess earns full return
+        # credit. Negative excess earns none. Equal weighting avoids treating
+        # the five ETF sleeves as identical to an S&P 500-only portfolio.
+        alpha_points = float(sum(np.clip(x['annualized_excess_return']/.10,0,1)
+                                 for x in relative)/2)
+        # Paired daily excess returns measure stability, not raw Sharpe alone.
+        ir_points = float(sum(np.clip(x['information_ratio']/1.5,0,1)
+                              for x in relative)/2)
+    else:
+        alpha_points=ir_points=0.
     components = {
+        'benchmark_excess':alpha_points,
+        'risk_adjusted_excess':ir_points,
         'risk_adjusted': float(np.clip(stats['sharpe']/2, 0, 1)),
         'regime_consistency': float(consistency),
         'robustness': float(bool(robust)),
@@ -46,19 +67,25 @@ def summarize(returns, trades, regimes, robust, forward=None):
         'evidence_quality': float(min(1, ess/252) * min(1, trades/30) * min(1, len(usable)/3)),
     }
     score = round(100 * sum(WEIGHTS[k]*v for k,v in components.items()), 1)
-    if trades < 5 or ess < 30:
+    if trades < 5 or ess < 30 or not has_comparable_benchmarks:
         score = min(score, 39.)
+    elif not etf['outperformed'] and not spy['outperformed']:
+        # A strategy that loses to both passive alternatives cannot receive
+        # an excellent benchmark-oriented research score on other metrics.
+        score = min(score, 59.)
     confidence = ('Limited' if ess < 60 or trades < 10 else
                   'Developing' if sessions < 60 or len(usable) < 3 else 'Supported')
     status = ('Established' if ess >= 252 and trades >= 30 and sessions >= 60 and len(usable) >= 3
               else 'Evaluating' if ess >= 60 and trades >= 10 else 'Developing')
     return {'version':SCORE_VERSION, 'score':score, 'components':components,
-            'weights':WEIGHTS, 'effective_observations':ess, 'historical_sessions':len(r),
+            'weights':WEIGHTS, 'benchmark':benchmark,
+            'benchmark_evidence_available':has_comparable_benchmarks,
+            'effective_observations':ess, 'historical_sessions':len(r),
             'trades':int(trades), 'regimes':usable, 'regime_coverage':len(usable),
             'confidence':confidence, 'status':status, 'forward_sessions':sessions,
             'historical':stats, 'paper_qualified':False,
             'current_market_fit':None, 'independent_holdout':False,
-            'notes':'Documented research heuristic, not a profit probability. Repeated windows do not increase ESS.'}
+            'notes':'Benchmark-aware historical research heuristic, not a profit probability. ETF and SPY comparisons use aligned, cost-adjusted passive baselines; reused holdouts are not independent forward evidence.'}
 
 
 def retirement_candidates(rows, limit=10):
