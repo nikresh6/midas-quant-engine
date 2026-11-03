@@ -139,6 +139,22 @@ def run_research(period, now=None, record_forward=True):
                                "feed":"iex" if period == "hourly" else "sip",
                                "latest":max((b.get("t","") for b in bars), default=None)}
     if period == "daily":
+        # FRED latest-vintage data are descriptive historical context only.
+        # They must never enter point-in-time trading features without
+        # independently verified publication vintages.
+        try:
+            from .data_catalog import refresh_macro
+            macro_rows = refresh_macro(store, now=now)
+            macro_summary = {
+                "available_descriptive": sum(bool(x.get("rows")) for x in macro_rows),
+                "blocked_rights": sum(x.get("status") == "blocked_rights_review" for x in macro_rows),
+                "unavailable": sum(x.get("status") == "unavailable" for x in macro_rows),
+                "causal_eligible": 0,
+            }
+        except Exception as exc:
+            macro_summary = {"status": "unavailable", "error_type": type(exc).__name__}
+            errors.append("Macro refresh: " + type(exc).__name__)
+    if period == "daily":
         from .ledger import monitor
         monitor(broker, store, now)
         from .matching_runtime import run_matching
@@ -232,6 +248,7 @@ def run_research(period, now=None, record_forward=True):
                                   "scored": len(valid), "errors": errors,
                                   "data_health": data_health})
     return {"period": period, "idea": idea["title"], "scored": len(valid),
+            "macro_context": macro_summary if period == "daily" else None,
             "variants_evaluated":len(idea["candidates"])*len(valid),
             "market_matching":matching_results,
             "forward_observations": shadow_activity, "data_health": data_health,
