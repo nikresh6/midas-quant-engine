@@ -48,6 +48,7 @@ def test_daily_finalist_does_not_waste_10k_sims_when_none_has_trade_evidence(mon
         def add_experiment(self,*args): pass
         def shadow_leaders(self,min_observations,limit): return []
         def set_state(self,*args): pass
+        def get_state(self,*args): return None
         def event(self,*args): pass
     def evaluated(symbol,bars,idea,period,sims):
         trials.append((symbol,period,sims,idea["family"]))
