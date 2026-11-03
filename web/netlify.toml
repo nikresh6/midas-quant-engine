@@ -1,0 +1,9 @@
+# Netlify build configuration for the MiDAS Next.js dashboard only.
+# Backend remains on Render, with persistent state in TiDB.
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+# Explicitly enable Netlify's Next.js runtime for SSR and API routes.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
