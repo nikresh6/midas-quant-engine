@@ -1,0 +1,9 @@
+# Netlify-only Next.js dashboard deploy.
+# Keep Render engine/, TiDB and the existing research scheduler unchanged.
+[build]
+  base = "web"
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "24"
