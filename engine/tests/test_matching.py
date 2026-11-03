@@ -140,7 +140,8 @@ def test_daily_pipeline_invokes_matching_without_enabling_orders(monkeypatch):
     class Broker:
         def daily_bars(self,symbols,days):return {s:[] for s in symbols}
     class Store:
-        def observe_shadow(self,*args):return {'recorded':0,'resolved':0}
+        def get_state(self,*args):return None
+        def observe_shadow(self,*args,**kwargs):return {'recorded':0,'resolved':0}
         def add_research(self,*args):pass
         def add_experiment(self,*args):pass
         def shadow_leaders(self,**kwargs):return []

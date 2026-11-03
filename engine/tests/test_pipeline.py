@@ -13,8 +13,17 @@ from midas.paper import paper_cycle
 def make_bars(n=650):
     rng = np.random.default_rng(118)
     prices = 100 * np.exp(np.cumsum(rng.normal(.0005,.008,n)))
-    start = datetime(2024,1,1,tzinfo=timezone.utc)
-    return [{'t':(start+timedelta(days=i)).isoformat(),'c':float(v)} for i,v in enumerate(prices)]
+    start = datetime(2024,1,1,5,tzinfo=timezone.utc)
+    dates=[]
+    while len(dates)<n:
+        if start.weekday()<5:dates.append(start)
+        start+=timedelta(days=1)
+    return [{'t':d.isoformat(),'c':float(v)} for d,v in zip(dates,prices)]
+
+
+def observe(store,bars,candidates,**kwargs):
+    now=datetime.fromisoformat(bars[-1]['t'])+timedelta(hours=17)
+    return store.observe_shadow('SPY',bars,candidates,observed_at=now,**kwargs)
 
 def setup_store(tmp_path,monkeypatch):
     monkeypatch.delenv('MIDAS_ENV',raising=False)
@@ -60,19 +69,19 @@ def test_forward_observation_is_not_backfilled(tmp_path,monkeypatch):
     store=setup_store(tmp_path,monkeypatch)
     bars=make_bars(500)
     candidates=[Strategy('Trend','trend',20,80)]
-    first=store.observe_shadow('SPY',bars,candidates)
+    first=observe(store,bars,candidates)
     assert first['recorded']==1
     assert first['resolved']==0
-    again=store.observe_shadow('SPY',bars,candidates)
+    again=observe(store,bars,candidates)
     assert again['recorded']==0
     assert again['resolved']==0
     expanded=bars+make_bars(501)[-1:]
-    later=store.observe_shadow('SPY',expanded,candidates)
-    assert later['resolved']==1
+    later=observe(store,expanded,candidates)
+    assert later['resolved']==0
     assert later['recorded']==1
     leaderboard = store.shadow_leaders(min_observations=60)
     assert len(leaderboard)==1
-    assert leaderboard[0]['observations']==1
+    assert leaderboard[0]['observations']==0
     assert leaderboard[0]['eligible_shadow'] is False
 
 def test_job_lease_and_audited_result(tmp_path,monkeypatch):
@@ -127,6 +136,8 @@ def test_hourly_research_evaluates_every_registered_variant_for_all_five_etfs(mo
     class FakeStore:
         def get_state(self, key):
             return None
+        def set_state(self,*args):
+            pass
         def add_research(self, result):
             saved.append(result)
         def add_experiment(self, period, result):

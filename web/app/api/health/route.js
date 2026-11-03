@@ -5,7 +5,7 @@ export const maxDuration = 60;
 export async function GET() {
   const url = process.env.MIDAS_API_URL;
   const token = process.env.MIDAS_API_TOKEN;
-  const base = {dashboard_version:'0.5.0', checked_at:new Date().toISOString()};
+  const base = {dashboard_version:'3.0.0', checked_at:new Date().toISOString()};
   const headers = {'Cache-Control':'no-store'};
   if (!url || !token) return NextResponse.json({...base,status:'setup_required'}, {status:503,headers});
   const controller = new AbortController();

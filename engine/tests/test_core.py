@@ -32,7 +32,7 @@ def test_bootstrap_is_deterministic_and_summarized():
     r=split_backtest(Strategy('test','trend',20,80),synthetic_prices())['test_returns']
     a=bootstrap_stress(r,n=50,seed=55)
     b=bootstrap_stress(r,n=50,seed=55)
-    assert a==b and len(a)==8
+    assert a==b and a['simulations']==50 and a['independent_observations_added']==0
     assert a['drawdown_p05']<=0
 
 def test_strategy_validation():

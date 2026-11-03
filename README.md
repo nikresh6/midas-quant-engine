@@ -1,3 +1,13 @@
+# MiDAS 3.0 consolidated proposal
+
+Implementation, audit, local validation, migration and release gates are documented in [docs/midas-3/ACCEPTANCE.md](docs/midas-3/ACCEPTANCE.md), [AUDIT.md](docs/midas-3/AUDIT.md), [SCORE.md](docs/midas-3/SCORE.md), and [RELEASE.md](docs/midas-3/RELEASE.md). This branch is research-only and has not been merged or deployed. Explicit release approval is required. Production database/broker verification and independent forward qualification remain separate blockers.
+
+The current proposal retains FastAPI, NumPy, TiDB, Next.js and Alpaca PAPER, integrates PRs 25/30, freezes research cohorts, excludes timing-unverified legacy forward results, adds bounded persistent bootstrap reviews, and redesigns all five workspace pages. Optional local history ingestion uses `engine/requirements-research.txt`; no paid services are provisioned.
+
+The older deployment notes below describe prior platform arrangements; use the coordinated release instructions above for the existing Render/Netlify services.
+
+---
+
 # Midas Quant Engine
 
 Real-market-data quant research with an Alpaca PAPER account. No live-money trading, invented fills, or fabricated research performance.

@@ -4,7 +4,7 @@ from midas import pipeline
 from midas.core import Strategy
 from midas.storage import Storage
 from midas.diagnostics import research_health
-from test_pipeline import setup_store, make_bars
+from test_pipeline import setup_store, make_bars, observe
 from test_learning import prices
 from midas.learning import walk_forward_optimize
 
@@ -12,7 +12,7 @@ from midas.learning import walk_forward_optimize
 def test_pending_forward_strategy_visible_without_invented_return(tmp_path, monkeypatch):
     store = setup_store(tmp_path, monkeypatch)
     candidates = [Strategy('Trend', 'trend', 10, 60)]
-    store.observe_shadow('SPY', make_bars(500), candidates)
+    observe(store,make_bars(500),candidates)
     leaders = store.shadow_leaders()
     assert len(leaders) == 1
     assert leaders[0]['observations'] == 0
@@ -29,10 +29,10 @@ def test_catchup_only_resolves_preexisting_signals(tmp_path, monkeypatch):
     store = setup_store(tmp_path, monkeypatch)
     candidates = [Strategy('Trend', 'trend', 10, 60)]
     bars = make_bars(500)
-    store.observe_shadow('SPY', bars, candidates)
-    result = store.observe_shadow('SPY', make_bars(501), candidates, record_signals=False)
+    observe(store,bars,candidates)
+    result = observe(store,make_bars(502),candidates,record_signals=False)
     assert result == {'recorded': 0, 'resolved': 1}
-    again = store.observe_shadow('SPY', make_bars(502), candidates, record_signals=False)
+    again = observe(store,make_bars(503),candidates,record_signals=False)
     assert again == {'recorded': 0, 'resolved': 0}
     assert store.shadow_leaders()[0]['observations'] == 1
 
@@ -90,6 +90,8 @@ def test_monday_recovers_friday_daily_once_without_forward_backfill(tmp_path, mo
     monkeypatch.setattr(pipeline, 'run_research', research)
     monkeypatch.setattr(pipeline, 'paper_cycle', lambda now:{'status':'disabled'})
     now = datetime(2026,10,19,13,0,tzinfo=timezone.utc)
+    monkeypatch.setattr('midas.research_calendar.market_calendar',lambda *args:[{'date':'2026-10-16','open':'09:30','close':'16:00'},{'date':'2026-10-19','open':'09:30','close':'16:00'}])
+    monkeypatch.setattr(pipeline,'Alpaca',lambda:object())
     pipeline.tick(now)
     pipeline.tick(now)
     assert calls == [('daily', {'record_forward':False})]
@@ -121,7 +123,7 @@ def test_health_only_publishes_operational_metadata(tmp_path, monkeypatch):
     result = client.get('/health')
     assert result.status_code == 200
     payload = result.json()
-    assert payload['version'] == '0.5.0'
+    assert payload['version'] == '3.0.0'
     assert payload['storage_status'] == 'connected'
     assert payload['scheduler_status'] == 'unverified'
     assert not {'account','positions','strategies','research','token'} & payload.keys()
@@ -153,7 +155,7 @@ def test_authenticated_overview_returns_all_registered_variants(tmp_path, monkey
     from midas import api
     from midas.research import all_candidates
     candidates = all_candidates()
-    store.observe_shadow('SPY', make_bars(500), candidates)
+    observe(store,make_bars(500),candidates)
     class TestBroker:
         def account(self): return {'equity':'100000','cash':'100000'}
         def positions(self): return []

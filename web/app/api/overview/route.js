@@ -8,7 +8,7 @@ export async function GET(){
   if (!process.env.MIDAS_DASHBOARD_PASSWORD) return NextResponse.json({connected:false,state:'security_required',account:null,positions:[],research:[],errors:['Configure MIDAS_DASHBOARD_PASSWORD before exposing account data.']},{status:503});
   try {
     const base=new URL(url);
-    if(base.protocol!=='https:') throw new Error('Engine URL must use HTTPS');
+    if(base.protocol!=='https:' && !(process.env.MIDAS_LOCAL_VALIDATION==='true' && base.protocol==='http:' && base.hostname==='127.0.0.1')) throw new Error('Engine URL must use HTTPS');
     const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),55000);
     try {
       const response=await fetch(new URL('/v1/overview',base),{headers:{'x-midas-token':token},cache:'no-store',signal:controller.signal});

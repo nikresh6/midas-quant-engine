@@ -1,0 +1,12 @@
+# Existing site only. Non-production contexts skip before dependency/build work.
+[build]
+  base = "web"
+  command = "npm run build"
+  publish = ".next"
+  ignore = "node ./scripts/ignore-build.cjs"
+
+[context.deploy-preview]
+  ignore = "exit 0"
+
+[context.branch-deploy]
+  ignore = "exit 0"

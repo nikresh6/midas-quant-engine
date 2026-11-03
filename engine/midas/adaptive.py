@@ -110,12 +110,13 @@ def _training_evidence(evaluations, candidates):
     return [s for _, s in eligible]
 
 
-def _compare_on_training(parent, challenger, price_data):
+def _compare_on_training(parent, challenger, price_data, training_counts=None):
     """No holdout or forward inputs are read, even to break a tie."""
     per_asset = []
     for symbol, prices in sorted(price_data.items()):
         try:
-            opt = walk_forward_optimize([parent, challenger], prices)
+            opt = walk_forward_optimize([parent, challenger], prices,
+                                        (training_counts or {}).get(symbol))
         except ValueError:
             continue
         parent_trial, child_trial = opt["trials"]
@@ -150,7 +151,7 @@ def _compare_on_training(parent, challenger, price_data):
             "protected_holdout_consulted": False}
 
 
-def improve_daily(store, day: date, bars_by_symbol: Mapping, evaluations):
+def improve_daily(store, day: date, bars_by_symbol: Mapping, evaluations, training_counts=None):
     """Attempt one training-only improvement, persist the decision every day.
 
     Successful challengers are registered as RESEARCH_ONLY. They are not
@@ -182,6 +183,15 @@ def improve_daily(store, day: date, bars_by_symbol: Mapping, evaluations):
         if len(price_data) < MIN_ASSETS:
             report["status"] = "INSUFFICIENT_REAL_PRICE_DATA"
         else:
+            # Do not re-optimize the same frozen training information each day.
+            digest = sha256(b''.join(np.asarray(p[:(training_counts or {}).get(k,int(len(p)*TRAIN_SHARE))],dtype='<f8').tobytes()
+                                     for k,p in sorted(price_data.items()))).hexdigest()
+            if store.get_state('adaptive:last-training-input:v3') == digest:
+                report['status'] = 'NO_NEW_TRAINING_EVIDENCE'
+                store.set_state(f'adaptive:decision:{day_text}:v1',report)
+                store.set_state(LATEST_KEY,report)
+                return report
+            store.set_state('adaptive:last-training-input:v3',digest)
             seen = {_identity(s) for s in registered}
             parents = _training_evidence(evaluations, registered)[:3]
             winners = []
@@ -190,7 +200,8 @@ def improve_daily(store, day: date, bars_by_symbol: Mapping, evaluations):
                 for challenger in neighbors(parent):
                     if _identity(challenger) in seen:
                         continue
-                    assessment = _compare_on_training(parent, challenger, price_data)
+                    assessment = (_compare_on_training(parent, challenger, price_data, training_counts)
+                                  if training_counts else _compare_on_training(parent, challenger, price_data))
                     report["proposals_screened"] += 1
                     evaluated.append({"parent": list(_identity(parent)),
                                       "challenger": list(_identity(challenger)),

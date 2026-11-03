@@ -16,7 +16,7 @@ from .storage import Storage
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title='Midas Engine API', version='0.5.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
+app = FastAPI(title='Midas Engine API', version='3.0.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
 # No wildcard CORS. Vercel proxies these requests server-to-server.
 
 def require_token(token: str | None):
@@ -27,7 +27,7 @@ def require_token(token: str | None):
 @app.get('/health')
 def health():
     # Only operational metadata is public, never account or strategy results.
-    result = {'service':'midas-engine','version':'0.5.0','status':'up',
+    result = {'service':'midas-engine','version':'3.0.0','status':'up',
               'checked_at':datetime.now(timezone.utc).isoformat(),
               'commit':os.getenv('RENDER_GIT_COMMIT')}
     try:
@@ -79,6 +79,19 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['adaptive_learning']=storage.get_state(LATEST_KEY)
         result['shadow_leaders']=[s['forward'] for s in result['strategies'] if s['forward'] is not None]
         result['research_health']=research_health(storage)
+        try:
+            from .research_runtime import enrich_rows, operations
+            result['strategies']=enrich_rows(storage,result['strategies'])
+            result['market_state']=storage.get_state('market-state:latest:v3') or {}
+            result['market_state_error']=storage.get_state('market-state:error:v3')
+            result['stress_review']=storage.stress_status()
+            result['stress_review']['coverage']=[x for symbol in SYMBOLS for x in (storage.get_state('stress-coverage:v3:'+symbol) or [])]
+            result['operations']=operations(storage)
+            result['registry']={'seed_variants':len(all_candidates()),'registered_variants':len(registered_candidates(storage)),
+                                'etf_comparisons':len(result['strategies'])}
+        except Exception as exc:
+            result['errors'].append('Extended research telemetry unavailable: '+type(exc).__name__)
+
         from .paper import enabled
         from .paper_policy import approval_valid
         result['paper_execution_enabled']=bool(enabled() and approval_valid(storage.get_state('paper-execution:approval:v1')))

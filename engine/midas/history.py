@@ -42,6 +42,27 @@ def validate_history(bars, cutoff):
 def daily_history(broker, store, symbols, now=None):
     now = now or datetime.now(timezone.utc)
     cutoff = completed_cutoff(now)
+    # A separately ingested, consistent-vintage long-history cache can replace
+    # the 2016-limited provider cohort. Never splice Yahoo and Alpaca prices.
+    provider=store.get_state('research-history-provider:v3')
+    long_cache={s:store.get_state('long-history:v3:'+s) for s in symbols}
+    if provider is None:
+        provider='yahoo_cache' if all(long_cache.values()) else 'alpaca_sip'
+        # Older test/fallback store adapters need no mutation for Alpaca mode.
+        if provider=='yahoo_cache':store.set_state('research-history-provider:v3',provider)
+    if provider=='yahoo_cache':
+        result={}
+        for symbol,item in long_cache.items():
+            if not item or item.get('kind')!='actual_etf_trading_history':
+                raise AlpacaError('Long-history cohort unavailable; no provider substitution')
+            bars=item['bars']
+            from .data_catalog import validate_etf_history
+            validate_etf_history(symbol,bars,cutoff)
+            if (cutoff-datetime.fromisoformat(bars[-1]['t']).date()).days>7:
+                raise AlpacaError('Long-history cache stale; refresh the same provider')
+            result[symbol]=bars
+        return result
+
     data, missing = {}, []
     for symbol in symbols:
         cached = store.get_state(f'history:{HISTORY_VERSION}:{symbol}')
@@ -54,16 +75,35 @@ def daily_history(broker, store, symbols, now=None):
                 pass  # Invalid cache must be refetched, never silently trusted.
         missing.append(symbol)
     if missing:
-        fetched = broker.daily_bars(missing, start=HISTORY_START, now=now, feed=HISTORY_FEED)
-        # Validate the entire batch before any successful cache write.
+        pending={}
         for symbol in missing:
-            validate_history(fetched.get(symbol, []), cutoff)
-        for symbol in missing:
-            data[symbol] = fetched[symbol]
-            store.set_state(f'history:{HISTORY_VERSION}:{symbol}', {
-                'cutoff':cutoff.isoformat(), 'fetched_at':now.isoformat(),
-                'requested_start':HISTORY_START, 'feed':HISTORY_FEED,
-                'adjustment':'all', 'bars':fetched[symbol]})
+            cached=store.get_state(f'history:{HISTORY_VERSION}:{symbol}')
+            start=HISTORY_START
+            if cached and cached.get('bars'):
+                # Only merge consistent adjusted vintages. Compare a 21-day
+                # overlap; any correction/corporate-action revision refetches.
+                last=datetime.fromisoformat(cached['bars'][-1]['t'].replace('Z','+00:00'))
+                start=(last-timedelta(days=21)).isoformat()
+            fetched=broker.daily_bars([symbol],start=start,now=now,feed=HISTORY_FEED)
+            incoming=fetched.get(symbol,[])
+            bars=incoming
+            if cached and start!=HISTORY_START:
+                old={b['t']:b for b in cached['bars']}
+                overlap=[b for b in incoming if b['t'] in old]
+                revised=not overlap or any(abs(float(b['c'])/float(old[b['t']]['c'])-1)>1e-8 for b in overlap)
+                if revised:
+                    bars=broker.daily_bars([symbol],start=HISTORY_START,now=now,feed=HISTORY_FEED).get(symbol,[])
+                else:
+                    old.update({b['t']:b for b in incoming})
+                    bars=sorted(old.values(),key=lambda b:b['t'])
+            validate_history(bars,cutoff)
+            pending[symbol]=bars
+        for symbol,bars in pending.items():
+            data[symbol]=bars
+            store.set_state(f'history:{HISTORY_VERSION}:{symbol}',{
+                'cutoff':cutoff.isoformat(),'fetched_at':now.isoformat(),
+                'requested_start':HISTORY_START,'feed':HISTORY_FEED,
+                'adjustment':'all','bars':bars,'update_mode':'overlap_checked_incremental'})
     return data
 
 

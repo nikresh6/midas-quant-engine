@@ -45,7 +45,7 @@ def research_health(store, now=None):
         started = datetime.fromisoformat(job['started_at']).replace(tzinfo=timezone.utc)
         if job['status'] == 'running' and (now-started).total_seconds() > 1800:
             stalled.append(job['key'])
-    state = ('unverified' if age is None else 'stale' if active and age > 1200
+    state = ('degraded' if heartbeat.get('calendar_status')=='unavailable' else 'unverified' if age is None else 'stale' if active and age > 1200
              else 'degraded' if failures or stalled else 'healthy' if active else 'outside_window')
     return {'status': state, 'last_tick': stamp, 'heartbeat_age_seconds': age,
             'scheduled_window': active, 'latest_jobs': latest,

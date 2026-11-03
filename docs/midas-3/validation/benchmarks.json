@@ -1,0 +1,72 @@
+{
+  "context": "Local real-vendor-data validation. Not Render benchmark or approved performance.",
+  "timings": {
+    "SPY": {
+      "wall_seconds": 4.163313916011248,
+      "cpu_seconds": 4.144625,
+      "bars": 8498
+    },
+    "QQQ": {
+      "wall_seconds": 3.8521877910243347,
+      "cpu_seconds": 3.8221669999999994,
+      "bars": 6956
+    },
+    "IWM": {
+      "wall_seconds": 3.280128667014651,
+      "cpu_seconds": 3.271541000000001,
+      "bars": 6648
+    },
+    "TLT": {
+      "wall_seconds": 3.017856999998912,
+      "cpu_seconds": 3.008763,
+      "bars": 6105
+    },
+    "GLD": {
+      "wall_seconds": 2.779406209010631,
+      "cpu_seconds": 2.7718289999999985,
+      "bars": 5523
+    },
+    "twins": {
+      "wall_seconds": 1.0738240419887006,
+      "cpu_seconds": 1.0726720000000007
+    },
+    "walk_forward": {
+      "wall_seconds": 1.2571094580343924,
+      "cpu_seconds": 1.2565530000000003
+    },
+    "stress": {
+      "completed": [
+        "SPY:trend:10:60",
+        "SPY:trend:20:80",
+        "SPY:trend:40:120",
+        "SPY:reversion:3:25",
+        "SPY:reversion:5:30"
+      ],
+      "cpu_seconds": 1.7281,
+      "budget_cpu_seconds": 20,
+      "max_tasks": 5,
+      "budget_note": "Non-preemptive; one bounded task may finish after the CPU budget"
+    }
+  },
+  "wall_seconds": 21.179046750010457,
+  "cpu_seconds": 21.099966,
+  "peak_rss_bytes": 83279872,
+  "queue_before": {
+    "pending": 91
+  },
+  "queue_after": {
+    "completed": 5,
+    "pending": 86
+  },
+  "database": {
+    "bytes": 16510976,
+    "method": "local SQLite pages; not TiDB usage",
+    "provider_quota": null
+  },
+  "orders_submitted": 0,
+  "forward_sessions_created": 0,
+  "variants": 21,
+  "etf_variant_pairs": 105,
+  "render_015_cpu_projection_seconds": 140.80867333333333,
+  "projection_note": "CPU share scaling estimate only; provider contention, IO and throttling unmeasured"
+}

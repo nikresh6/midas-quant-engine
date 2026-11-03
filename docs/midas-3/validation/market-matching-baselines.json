@@ -1,0 +1,239 @@
+{
+  "version": "market-fingerprint-v1",
+  "model": {
+    "version": "market-fingerprint-v1",
+    "training_count": 3037,
+    "training_end": "2016-12-09",
+    "training_hash": "1955726f7b9cacf2b88f12978e524e9b65130a877a19898f79663760e3aff2b0",
+    "feature_names": [
+      "20-session momentum",
+      "63-session momentum",
+      "200-session trend",
+      "20-session volatility",
+      "252-session drawdown",
+      "63-session SPY correlation",
+      "Five-ETF trend breadth proxy",
+      "20-session volume ratio"
+    ]
+  },
+  "results": {
+    "SPY": {
+      "matching": {
+        "cagr": 0.0,
+        "sharpe": 0.0,
+        "max_drawdown": 0.0,
+        "volatility": 0.0,
+        "total_return": 0.0,
+        "observations": 252
+      },
+      "fixed_rule": "reversion",
+      "fixed": {
+        "cagr": -0.08361592514681238,
+        "sharpe": -0.8575179583563559,
+        "max_drawdown": -0.11301914697613591,
+        "volatility": 0.09639961992961586,
+        "total_return": -0.08361592514681238,
+        "observations": 252
+      },
+      "buy_hold": {
+        "cagr": 0.1173497032249351,
+        "sharpe": 0.9324896158293171,
+        "max_drawdown": -0.08884964925337835,
+        "volatility": 0.1277306869583795,
+        "total_return": 0.1173497032249351,
+        "observations": 252
+      },
+      "cash": {
+        "cagr": 0.0,
+        "sharpe": 0.0,
+        "max_drawdown": 0.0,
+        "volatility": 0.0,
+        "total_return": 0.0,
+        "observations": 252
+      },
+      "first_decision": "2025-10-29",
+      "last_decision": "2026-10-29",
+      "beats_fixed_sharpe": true,
+      "active_outcomes": 0,
+      "activity_sufficient": false,
+      "value_demonstrated": false,
+      "independent_holdout": false,
+      "paper_qualified": false
+    },
+    "QQQ": {
+      "matching": {
+        "cagr": 0.018832277186968227,
+        "sharpe": 1.1279263326714462,
+        "max_drawdown": 0.0,
+        "volatility": 0.016662990695224096,
+        "total_return": 0.018832277186968227,
+        "observations": 252
+      },
+      "fixed_rule": "breakout",
+      "fixed": {
+        "cagr": -0.01578222515198824,
+        "sharpe": -0.23214720153446713,
+        "max_drawdown": -0.053495986713593346,
+        "volatility": 0.06063714916328884,
+        "total_return": -0.01578222515198824,
+        "observations": 252
+      },
+      "buy_hold": {
+        "cagr": 0.09215770560830294,
+        "sharpe": 0.5356981644198651,
+        "max_drawdown": -0.11723569369470066,
+        "volatility": 0.20289300579444713,
+        "total_return": 0.09215770560830294,
+        "observations": 252
+      },
+      "cash": {
+        "cagr": 0.0,
+        "sharpe": 0.0,
+        "max_drawdown": 0.0,
+        "volatility": 0.0,
+        "total_return": 0.0,
+        "observations": 252
+      },
+      "first_decision": "2025-10-29",
+      "last_decision": "2026-10-29",
+      "beats_fixed_sharpe": true,
+      "active_outcomes": 3,
+      "activity_sufficient": false,
+      "value_demonstrated": false,
+      "independent_holdout": false,
+      "paper_qualified": false
+    },
+    "IWM": {
+      "matching": {
+        "cagr": -0.003972360925797447,
+        "sharpe": -0.11758107388254493,
+        "max_drawdown": -0.027915533116798508,
+        "volatility": 0.030013911922873122,
+        "total_return": -0.003972360925797447,
+        "observations": 252
+      },
+      "fixed_rule": "reversion",
+      "fixed": {
+        "cagr": -0.08506571408274222,
+        "sharpe": -0.5823450945963036,
+        "max_drawdown": -0.13809771498882273,
+        "volatility": 0.13665003232535952,
+        "total_return": -0.08506571408274222,
+        "observations": 252
+      },
+      "buy_hold": {
+        "cagr": 0.15071155956136462,
+        "sharpe": 0.8647866693244916,
+        "max_drawdown": -0.11125791245480576,
+        "volatility": 0.18128743513223358,
+        "total_return": 0.15071155956136462,
+        "observations": 252
+      },
+      "cash": {
+        "cagr": 0.0,
+        "sharpe": 0.0,
+        "max_drawdown": 0.0,
+        "volatility": 0.0,
+        "total_return": 0.0,
+        "observations": 252
+      },
+      "first_decision": "2025-10-29",
+      "last_decision": "2026-10-29",
+      "beats_fixed_sharpe": true,
+      "active_outcomes": 4,
+      "activity_sufficient": false,
+      "value_demonstrated": false,
+      "independent_holdout": false,
+      "paper_qualified": false
+    },
+    "TLT": {
+      "matching": {
+        "cagr": 0.0,
+        "sharpe": 0.0,
+        "max_drawdown": 0.0,
+        "volatility": 0.0,
+        "total_return": 0.0,
+        "observations": 252
+      },
+      "fixed_rule": "breakout",
+      "fixed": {
+        "cagr": -0.024034124903611565,
+        "sharpe": -1.000126163979797,
+        "max_drawdown": -0.038716611229738906,
+        "volatility": 0.024035134929047824,
+        "total_return": -0.024034124903611565,
+        "observations": 252
+      },
+      "buy_hold": {
+        "cagr": -0.05639906141788509,
+        "sharpe": -0.5594505794084025,
+        "max_drawdown": -0.12468993364523773,
+        "volatility": 0.09561351918367032,
+        "total_return": -0.05639906141788509,
+        "observations": 252
+      },
+      "cash": {
+        "cagr": 0.0,
+        "sharpe": 0.0,
+        "max_drawdown": 0.0,
+        "volatility": 0.0,
+        "total_return": 0.0,
+        "observations": 252
+      },
+      "first_decision": "2025-10-29",
+      "last_decision": "2026-10-29",
+      "beats_fixed_sharpe": true,
+      "active_outcomes": 0,
+      "activity_sufficient": false,
+      "value_demonstrated": false,
+      "independent_holdout": false,
+      "paper_qualified": false
+    },
+    "GLD": {
+      "matching": {
+        "cagr": -0.01244471263737168,
+        "sharpe": -1.2432099966869674,
+        "max_drawdown": -0.015193534820102328,
+        "volatility": 0.0100322213206532,
+        "total_return": -0.01244471263737168,
+        "observations": 252
+      },
+      "fixed_rule": "breakout",
+      "fixed": {
+        "cagr": -0.02013340632526317,
+        "sharpe": -0.07805167670656038,
+        "max_drawdown": -0.16215040318121665,
+        "volatility": 0.13650400059115575,
+        "total_return": -0.02013340632526317,
+        "observations": 252
+      },
+      "buy_hold": {
+        "cagr": -0.023696837898943945,
+        "sharpe": 0.059702097684246315,
+        "max_drawdown": -0.28255696076180314,
+        "volatility": 0.28556651653801474,
+        "total_return": -0.023696837898943945,
+        "observations": 252
+      },
+      "cash": {
+        "cagr": 0.0,
+        "sharpe": 0.0,
+        "max_drawdown": 0.0,
+        "volatility": 0.0,
+        "total_return": 0.0,
+        "observations": 252
+      },
+      "first_decision": "2025-10-29",
+      "last_decision": "2026-10-29",
+      "beats_fixed_sharpe": false,
+      "active_outcomes": 4,
+      "activity_sufficient": false,
+      "value_demonstrated": false,
+      "independent_holdout": false,
+      "paper_qualified": false
+    }
+  },
+  "max_decisions": 252,
+  "cost_model": "One full bar delay, 16bps each active session; same for matcher/fixed",
+  "status": "diagnostic_only"
+}

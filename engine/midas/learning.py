@@ -60,7 +60,7 @@ def entry_indices(held):
 
 
 
-def walk_forward_optimize(candidates, prices):
+def walk_forward_optimize(candidates, prices, training_count=None, retired=()):
     """Select parameters on two NON-overlapping validation folds within train.
 
     The first 65% of the training window precedes the validation folds.
@@ -74,7 +74,9 @@ def walk_forward_optimize(candidates, prices):
     if not candidates:
         raise ValueError("At least one strategy candidate is required")
 
-    training_prices = int(len(p) * TRAIN_SHARE)
+    training_prices = int(len(p) * TRAIN_SHARE) if training_count is None else training_count
+    if type(training_prices) is not int or not 1 <= training_prices <= int(len(p)*TRAIN_SHARE):
+        raise ValueError("Frozen training boundary must remain inside first 55 percent")
     training = p[:training_prices].copy()
     count = training_prices - 1
     a, b = int(count * .65), int(count * .825)
@@ -126,7 +128,8 @@ def walk_forward_optimize(candidates, prices):
                        "validation_entries":sum(fold_entries),
                        "validation_entries_by_fold":fold_entries,
                        "informative":bool(informative)})
-    eligible = [i for i,t in enumerate(trials) if t["informative"]]
+    eligible = [i for i,t in enumerate(trials) if t["informative"] and
+                f'{t["family"]}:{t["fast"]}:{t["slow"]}' not in retired]
     # If every candidate stays in cash, report the first as a diagnostic
     # reference only, not a statistically selected strategy.
     winner = max(eligible, key=lambda i: (trials[i]["score"], -i)) if eligible else 0
