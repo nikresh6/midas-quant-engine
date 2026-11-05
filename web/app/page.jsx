@@ -392,15 +392,15 @@ function StrategyDetail({ row, onClose, period }) {
             <div>
               <dt>Short window</dt>
               <dd>
-                {row.fast} completed{" "}
-                {period === "hourly" ? "hours" : "sessions"}
+                {p.parameters ? p.parameters.fast.meaning + ': ' : ''}{row.fast}{!p.parameters && ' completed '}
+                {p.parameters ? null : period === "hourly" ? "hours" : "sessions"}
               </dd>
             </div>
             <div>
               <dt>Long window</dt>
               <dd>
-                {row.slow} completed{" "}
-                {period === "hourly" ? "hours" : "sessions"}
+                {p.parameters ? p.parameters.slow.meaning + ': ' : ''}{row.slow}{!p.parameters && ' completed '}
+                {p.parameters ? null : period === "hourly" ? "hours" : "sessions"}
               </dd>
             </div>
             <div>
@@ -420,8 +420,7 @@ function StrategyDetail({ row, onClose, period }) {
             These are hypotheses; observed regime results appear below.
           </p>
           <p>
-            Created {date(row.provenance?.created_on)}. External author and
-            publication date are not documented.
+            Created {date(row.provenance?.created_on)}. {p.author ? p.author + ', ' + p.publication_date : 'External author and publication date: Not documented.'}
           </p>
           <h3>Where the idea came from</h3>
           <p className="footnote">Internal source links require access to the MiDAS GitHub repository.</p>

@@ -12,6 +12,10 @@ export const STRATEGY_PROVENANCE = {
 };
 export function provenanceForStrategy(row) {
   const id = `${row.family}:${row.fast}:${row.slow}`;
+  const evidence = row.provenance;
+  if (evidence?.variant_id === id && evidence?.mechanism && evidence?.verified) {
+    return {...evidence,risk:evidence.expected_failure_conditions,variant_status:"Variant-specific registry rules"};
+  }
   const variant = STRATEGY_PROVENANCE[id];
   const family = STRATEGY_PROVENANCE[row.family];
   const source = variant || family;

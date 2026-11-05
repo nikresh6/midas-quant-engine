@@ -103,6 +103,25 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'ordinal_lift':
+        # Code the order of three completed returns. Ties have no ordinal state.
+        if len(p) < strategy.slow + 4:
+            return pos
+        r = to_returns(p)
+        a, b, c = r[:-2], r[1:-1], r[2:]
+        codes = 4*(a < b).astype(int) + 2*(b < c).astype(int) + (a < c)
+        codes[(a == b) | (a == c) | (b == c)] = -1
+        # At close t the last eligible label is the return ending at t.
+        for t in range(strategy.slow + 3, len(p)):
+            k = t - 3
+            history = codes[k-strategy.slow:k]
+            up = r[t-strategy.slow:t] > 0
+            match = history == codes[k]
+            n = int(match.sum())
+            if codes[k] >= 0 and n >= strategy.fast:
+                rate = (1 + up[match].sum()) / (2 + n)
+                pos[t] = rate > max(.55, up.mean() + .10)
+        return pos
     for t in range(strategy.slow - 1, len(p)):
         fast_mean = float(np.mean(p[t - strategy.fast + 1 : t + 1]))
         slow_mean = float(np.mean(p[t - strategy.slow + 1 : t + 1]))

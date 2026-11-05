@@ -23,3 +23,9 @@ test("variant-specific metadata takes priority over family metadata", () => {
   assert.equal(v.variant_status,"Variant-specific attribution");
   delete STRATEGY_PROVENANCE["trend:11:61"];
 });
+test("use verified runtime rules only for the exact requested variant", () => {
+  const row={family:"ordinal_lift",fast:12,slow:126,
+    provenance:{variant_id:"ordinal_lift:12:126",verified:true,mechanism:"Count matched outcomes",expected_failure_conditions:"Unstable order patterns"}};
+  assert.equal(provenanceForStrategy(row).risk,"Unstable order patterns");
+  assert.equal(provenanceForStrategy({...row,fast:13}).source_type,"unknown");
+});

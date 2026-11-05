@@ -12,6 +12,31 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'ordinal_lift':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'Rank the last three completed close-to-close returns. In the preceding {slow} '
+              f'labeled patterns, require at least {fast} with the same strict ordering. '
+              'Enter long only if (matched up bars + 1)/(matches + 2) exceeds both 55% and '
+              'the up-bar fraction of the whole window plus 10 percentage points. Exit to '
+              'cash whenever any condition fails, including a tied current pattern or warmup.')
+        return dict(identity=row['key'],variant_id=f'{family}:{fast}:{slow}',family_id=family,
+                    created_on=lineage['created_on'] if lineage else '2026-11-05',
+                    source_type='peer-reviewed paper',source_category='adapted ordinal encoding',
+                    source_title='Permutation Entropy: A Natural Complexity Measure for Time Series',
+                    source_url='https://doi.org/10.1103/PhysRevLett.88.174102',
+                    author='Christoph Bandt and Bernd Pompe',publication_date='2002-04-11',
+                    date_accessed='2026-11-05',verified=True,external_attribution_verified=True,
+                    source_status='Adapted rank encoding. The ETF trading rule is original to MiDAS.',
+                    source_summary='The paper encodes time-series structure by ordering neighboring values.',
+                    hypothesis='The ordering of recent returns predicts up-bar frequency beyond market drift.',
+                    mechanism=rule,entry_exit=rule,timeframe='Closed bars; daily ETF research, hourly unvalidated',
+                    markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Chronological positive ETF closes',
+                    expected_favorable_conditions='Repeating short-term return patterns with stable payoffs',
+                    expected_failure_conditions='Unstable patterns, large rare losses, or turnover costs',
+                    parent=lineage.get('parent') if lineage else None,lineage=lineage,
+                    parameters={'fast':{'value':fast,'meaning':'Minimum matching historical patterns'},
+                                'slow':{'value':slow,'meaning':'Number of completed next-bar outcomes'}},
+                    expectations_are_hypotheses=True)
     if origin is None:
         return {'source_category':'unknown','created_on':None,'source_url':None,'verified':False}
     created,commit,favorable,failure=origin

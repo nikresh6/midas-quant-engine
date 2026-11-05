@@ -25,6 +25,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'Kaufman signed directional efficiency above a fixed threshold, confirmed by long mean',
         ((10, 60), (20, 90), (30, 120)),
     ),
+    '2026-11-05': (
+        'ordinal_lift',
+        'Three-return order predicts a higher up-bar rate than the unconditional window',
+        ((12, 126),),
+    ),
 })
 
 def daily_idea(on_date:date):

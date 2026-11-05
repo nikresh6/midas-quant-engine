@@ -1,0 +1,347 @@
+{
+  "id": "ordinal_lift:12:126",
+  "date": "2026-11-05",
+  "method": "Fixed parameters, first 55% of closes training, chronological remainder reused retrospective holdout. Rolling historical labels update causally; no tuning on holdout. Cached Alpaca SIP 1Day closes; adjustment not independently confirmed. No dividends added, no end liquidation. Zero interest cash. Gross buy-and-hold comparator. No forward evidence or fills.",
+  "funds": {
+    "SPY": {
+      "bars": 2717,
+      "first": "2016-01-04",
+      "last": "2026-10-22",
+      "first_oos": "2021-12-08",
+      "source_sha256": "47105d44d383a2d10a6ea0ec5af1ee8decdf6c813af252e170800af865b7b6b3",
+      "train": {
+        "cagr": -0.03912695102158281,
+        "sharpe": -0.6857556860173735,
+        "max_drawdown": -0.26562014585943006,
+        "volatility": 0.05589982500443897,
+        "total_return": -0.21058931366089084,
+        "observations": 1493
+      },
+      "oos": {
+        "cagr": -0.036165592454842965,
+        "sharpe": -0.5534438554118274,
+        "max_drawdown": -0.20558485596571763,
+        "volatility": 0.06296643547592436,
+        "total_return": -0.16370215071569594,
+        "observations": 1223
+      },
+      "buy_hold": {
+        "cagr": 0.10611216349007924,
+        "sharpe": 0.6705570756935293,
+        "max_drawdown": -0.25360574407066994,
+        "volatility": 0.17256474440766947,
+        "total_return": 0.6314171008798142,
+        "observations": 1223
+      },
+      "double_cost": {
+        "cagr": -0.0799843413195328,
+        "sharpe": -1.281926118317332,
+        "max_drawdown": -0.3470061100727674,
+        "volatility": 0.06344626452643122,
+        "total_return": -0.3327449384685338,
+        "observations": 1223
+      },
+      "delayed": {
+        "cagr": -0.01177089776285889,
+        "sharpe": -0.18604080886004926,
+        "max_drawdown": -0.12123464570560827,
+        "volatility": 0.055393787401483645,
+        "total_return": -0.05584515673799084,
+        "observations": 1223
+      },
+      "entries": 141,
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "method": "dependent-moving-block-v2",
+        "cagr_mean": -0.049986806463497374,
+        "cagr_p05": -0.09711163259148872,
+        "sharpe_mean": -0.7973250133490861,
+        "sharpe_p05": -1.5882570332932606,
+        "sharpe_p95": 0.007733960916191821,
+        "drawdown_p05": -0.4111981630210631,
+        "drawdown_p50": -0.2627302526607801,
+        "probability_negative": 0.9554,
+        "probability_negative_sharpe": 0.9476,
+        "extra_cost_bps_per_bar": [
+          0.0,
+          1.2
+        ],
+        "independent_observations_added": 0
+      }
+    },
+    "QQQ": {
+      "bars": 2717,
+      "first": "2016-01-04",
+      "last": "2026-10-22",
+      "first_oos": "2021-12-08",
+      "source_sha256": "15f2d7156f22fa81d56430d4289308bdb67decfd50bf994bd89c88706f9b2abf",
+      "train": {
+        "cagr": -0.028494013392990403,
+        "sharpe": -0.372185929468153,
+        "max_drawdown": -0.291377528975834,
+        "volatility": 0.07090648834366883,
+        "total_return": -0.1574038745324492,
+        "observations": 1493
+      },
+      "oos": {
+        "cagr": -0.0361556934947892,
+        "sharpe": -0.4944526332718654,
+        "max_drawdown": -0.2141477849041148,
+        "volatility": 0.06955145974629286,
+        "total_return": -0.16366046544412116,
+        "observations": 1223
+      },
+      "buy_hold": {
+        "cagr": 0.12495348455741628,
+        "sharpe": 0.6242826550730428,
+        "max_drawdown": -0.3553583820759397,
+        "volatility": 0.23143821870822714,
+        "total_return": 0.7707814895809753,
+        "observations": 1223
+      },
+      "double_cost": {
+        "cagr": -0.07831190822774647,
+        "sharpe": -1.128084757011876,
+        "max_drawdown": -0.32683759418946867,
+        "volatility": 0.07008488733376565,
+        "total_return": -0.32683759418946867,
+        "observations": 1223
+      },
+      "delayed": {
+        "cagr": -0.020926109139963178,
+        "sharpe": -0.2833829781019572,
+        "max_drawdown": -0.18236345633575946,
+        "volatility": 0.06675617547784907,
+        "total_return": -0.09754434863473149,
+        "observations": 1223
+      },
+      "entries": 136,
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "method": "dependent-moving-block-v2",
+        "cagr_mean": -0.040027252141115514,
+        "cagr_p05": -0.09318926161080039,
+        "sharpe_mean": -0.5744462529573005,
+        "sharpe_p05": -1.379956307171905,
+        "sharpe_p95": 0.23747355033593676,
+        "drawdown_p05": -0.4026520690903937,
+        "drawdown_p50": -0.24323831017019698,
+        "probability_negative": 0.8902,
+        "probability_negative_sharpe": 0.8773,
+        "extra_cost_bps_per_bar": [
+          0.0,
+          1.2
+        ],
+        "independent_observations_added": 0
+      }
+    },
+    "IWM": {
+      "bars": 2717,
+      "first": "2016-01-04",
+      "last": "2026-10-22",
+      "first_oos": "2021-12-08",
+      "source_sha256": "e5f9cac1276f0f87e40337dd70e95fc91665881ffc15bff96950add8387f89f1",
+      "train": {
+        "cagr": -0.041345712052482275,
+        "sharpe": -0.6459180775367148,
+        "max_drawdown": -0.26049716274733514,
+        "volatility": 0.06227655204989665,
+        "total_return": -0.22132767341456006,
+        "observations": 1493
+      },
+      "oos": {
+        "cagr": -0.0848197910020354,
+        "sharpe": -1.0494586463379298,
+        "max_drawdown": -0.36106441000314804,
+        "volatility": 0.08128640362986758,
+        "total_return": -0.34959345193060076,
+        "observations": 1223
+      },
+      "buy_hold": {
+        "cagr": 0.044378213664112875,
+        "sharpe": 0.30573689257244996,
+        "max_drawdown": -0.28107964366440563,
+        "volatility": 0.22375808132745834,
+        "total_return": 0.23458277554663232,
+        "observations": 1223
+      },
+      "double_cost": {
+        "cagr": -0.12963429565403872,
+        "sharpe": -1.648765054786233,
+        "max_drawdown": -0.4969667768448912,
+        "volatility": 0.08213313822545787,
+        "total_return": -0.4902442175666314,
+        "observations": 1223
+      },
+      "delayed": {
+        "cagr": -0.031175198558091255,
+        "sharpe": -0.31560443560818047,
+        "max_drawdown": -0.24629719858968768,
+        "volatility": 0.08807453421849648,
+        "total_return": -0.14247698091328154,
+        "observations": 1223
+      },
+      "entries": 152,
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "method": "dependent-moving-block-v2",
+        "cagr_mean": -0.09950652266599011,
+        "cagr_p05": -0.15373497497313077,
+        "sharpe_mean": -1.2624270450071826,
+        "sharpe_p05": -2.001272190662809,
+        "sharpe_p95": -0.5255994731462489,
+        "drawdown_p05": -0.5672514645427207,
+        "drawdown_p50": -0.4227515539818395,
+        "probability_negative": 0.9985,
+        "probability_negative_sharpe": 0.9979,
+        "extra_cost_bps_per_bar": [
+          0.0,
+          1.2
+        ],
+        "independent_observations_added": 0
+      }
+    },
+    "TLT": {
+      "bars": 2717,
+      "first": "2016-01-04",
+      "last": "2026-10-22",
+      "first_oos": "2021-12-08",
+      "source_sha256": "d484f70e7e88fac6d4e44b5ce37e9cb9cca181d68e38d6f2502f40045d9ea96c",
+      "train": {
+        "cagr": -0.04845220560937524,
+        "sharpe": -0.9151049952103891,
+        "max_drawdown": -0.2639931535776455,
+        "volatility": 0.05272960495684765,
+        "total_return": -0.2549079915154179,
+        "observations": 1493
+      },
+      "oos": {
+        "cagr": -0.07574457878443963,
+        "sharpe": -1.4043528001475851,
+        "max_drawdown": -0.33372410052986035,
+        "volatility": 0.05499884877053226,
+        "total_return": -0.31768858785042764,
+        "observations": 1223
+      },
+      "buy_hold": {
+        "cagr": -0.11879131062558546,
+        "sharpe": -0.7312561294483362,
+        "max_drawdown": -0.48954057990202715,
+        "volatility": 0.1562120101720126,
+        "total_return": -0.45867549668874363,
+        "observations": 1223
+      },
+      "double_cost": {
+        "cagr": -0.1195418017420724,
+        "sharpe": -2.240642263196749,
+        "max_drawdown": -0.4711588714777529,
+        "volatility": 0.05610039264515899,
+        "total_return": -0.46090926327265314,
+        "observations": 1223
+      },
+      "delayed": {
+        "cagr": -0.05784813127475019,
+        "sharpe": -0.9445886018697012,
+        "max_drawdown": -0.27705682911498997,
+        "volatility": 0.06109909337369078,
+        "total_return": -0.2511337185395689,
+        "observations": 1223
+      },
+      "entries": 147,
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "method": "dependent-moving-block-v2",
+        "cagr_mean": -0.09165894792608532,
+        "cagr_p05": -0.13330113903228,
+        "sharpe_mean": -1.745422139605221,
+        "sharpe_p05": -2.5782635998097767,
+        "sharpe_p95": -0.9153548388011002,
+        "drawdown_p05": -0.507593770769668,
+        "drawdown_p50": -0.38798982245707825,
+        "probability_negative": 0.9997,
+        "probability_negative_sharpe": 0.9997,
+        "extra_cost_bps_per_bar": [
+          0.0,
+          1.2
+        ],
+        "independent_observations_added": 0
+      }
+    },
+    "GLD": {
+      "bars": 2717,
+      "first": "2016-01-04",
+      "last": "2026-10-22",
+      "first_oos": "2021-12-08",
+      "source_sha256": "10f58d6580f7d8c19be0afbab7ba4c8e89707beddb359ed1ea23501bafdd7406",
+      "train": {
+        "cagr": -0.007585394872504203,
+        "sharpe": -0.18219321904677535,
+        "max_drawdown": -0.11488087535757618,
+        "volatility": 0.03787035124455118,
+        "total_return": -0.04410936112230268,
+        "observations": 1493
+      },
+      "oos": {
+        "cagr": -0.016031953055410053,
+        "sharpe": -0.24489129332494416,
+        "max_drawdown": -0.0920411737017458,
+        "volatility": 0.05891395294240266,
+        "total_return": -0.07543905165280251,
+        "observations": 1223
+      },
+      "buy_hold": {
+        "cagr": 0.17773386288534332,
+        "sharpe": 0.9520982275567169,
+        "max_drawdown": -0.2640451703972575,
+        "volatility": 0.19115106588324782,
+        "total_return": 1.2120975960673808,
+        "observations": 1223
+      },
+      "double_cost": {
+        "cagr": -0.05423443099972092,
+        "sharpe": -0.9088053139598751,
+        "max_drawdown": -0.24779657152467005,
+        "volatility": 0.05940683526382689,
+        "total_return": -0.2370903754973337,
+        "observations": 1223
+      },
+      "delayed": {
+        "cagr": -0.04088466548442693,
+        "sharpe": -0.6739381705299541,
+        "max_drawdown": -0.1894462255300221,
+        "volatility": 0.05932247320934554,
+        "total_return": -0.1833875534042586,
+        "observations": 1223
+      },
+      "entries": 120,
+      "stress": {
+        "simulations": 10000,
+        "block_size": 10,
+        "seed": 2026,
+        "method": "dependent-moving-block-v2",
+        "cagr_mean": -0.03031080523020104,
+        "cagr_p05": -0.07433719928989192,
+        "sharpe_mean": -0.5037803771654737,
+        "sharpe_p05": -1.2916171639835385,
+        "sharpe_p95": 0.29191041329120976,
+        "drawdown_p05": -0.3356345130133974,
+        "drawdown_p50": -0.1988585088372935,
+        "probability_negative": 0.8709,
+        "probability_negative_sharpe": 0.8562,
+        "extra_cost_bps_per_bar": [
+          0.0,
+          1.2
+        ],
+        "independent_observations_added": 0
+      }
+    }
+  }
+}
