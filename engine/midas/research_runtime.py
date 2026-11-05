@@ -6,6 +6,7 @@ from .evidence import data_fingerprint
 from .learning import entry_indices
 from .research_score import summarize, retirement_candidates
 from .benchmark import compare_holdout, align_spy_bars
+from .window_validation import historical_window_evidence
 from .data_catalog import catalog_summary, long_history_summary
 
 
@@ -62,6 +63,12 @@ def audit_evaluation(store, result, bars, spy_bars=None):
         benchmark=compare_holdout(net,prices,spy_prices,lower)
         quality=summarize(net[lower:],int(np.count_nonzero(entry_indices(held)>=lower)),regimes,
                           trial['training_robustness']['passed'],benchmark=benchmark)
+        # A bounded multi-horizon audit is reporting-only. No sampled holdout
+        # value may enter the optimizer, score weights, or forward ledger.
+        # Hourly calls omit this extra CPU work; one daily audit is sufficient.
+        if result['period']=='daily':
+            quality['historical_windows']=historical_window_evidence(
+                prices,net,held,lower,[b['t'] for b in bars],spy_prices=spy_prices)
         store.record_evidence(key,result['period'],result['asof'],result['data_fingerprint'],quality)
         if result['period']=='daily':
             train_held=held[:lower]
