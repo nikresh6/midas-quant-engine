@@ -95,3 +95,40 @@ def test_invalid_window_inputs_fail_closed():
     prices[10] = np.nan
     with pytest.raises(ValueError):
         historical_window_evidence(prices, net, held, 500, dates)
+
+
+def test_daily_audit_persists_window_reports_without_creating_forward_evidence():
+    from datetime import datetime, timezone
+    from midas import pipeline
+    from midas.research import daily_idea
+    from midas.research_runtime import audit_evaluation
+    from midas.research_score import SCORE_VERSION
+
+    prices, _, _, dates = fixture_history(710)
+    bars = [{"t": dates[i] + "T20:00:00Z", "c": float(p)}
+            for i, p in enumerate(prices)]
+    result = pipeline.evaluate("GLD", bars, daily_idea(date(2026, 10, 16)),
+                               "daily", 20)
+
+    class RecordingStore:
+        def __init__(self):
+            self.reports = {}
+            self.states = {}
+        def record_evidence(self, key, period, asof, fingerprint, summary):
+            self.reports[key] = (period, summary)
+        def enqueue_stress(self, *args, **kwargs):
+            return True
+        def set_state(self, key, value):
+            self.states[key] = value
+
+    store = RecordingStore()
+    audit_evaluation(store, result, bars, spy_bars=bars)
+    assert len(store.reports) == len(result["optimization"]["trials"])
+    for period, q in store.reports.values():
+        assert period == "daily"
+        assert q["version"] == SCORE_VERSION
+        assert q["historical_windows"]["spy_status"] == "aligned"
+        assert q["historical_windows"]["independent_observations_added"] == 0
+        assert "forward_sessions" not in q["historical_windows"]
+        assert q["historical_windows"]["holdout"]["sessions"] > 0
+    assert result["status"] == "RESEARCH_ONLY"
