@@ -31,55 +31,62 @@ def _offsets(available, horizon, seed):
 
 def _summary(net, underlying, spy, positions, dates, first, last, seed):
     available = last - first
+
+    def measure(lo, hi):
+        sample = net[lo:hi].copy()
+        # The original backtest already charges for a new position. Charge
+        # an inherited position when a new window counterfactually starts.
+        if lo > 0 and positions[lo] > 0 and positions[lo - 1] > 0:
+            sample[0] -= ENTRY_COST
+        etf = underlying[lo:hi].copy()
+        etf[0] -= ENTRY_COST
+        strategy_metrics = metrics(sample)
+        etf_metrics = metrics(etf)
+        record = {
+            "start": dates[lo], "end": dates[hi - 1],
+            "strategy_return": strategy_metrics["total_return"],
+            "etf_return": etf_metrics["total_return"],
+            "drawdown": strategy_metrics["max_drawdown"],
+        }
+        if spy is not None:
+            spy_sample = spy[lo:hi].copy()
+            spy_sample[0] -= ENTRY_COST
+            record["spy_return"] = metrics(spy_sample)["total_return"]
+        return record
+
     results = []
     for horizon in HORIZONS:
         offsets = _offsets(available, horizon, seed)
         if not offsets:
             continue
-        records = []
-        for offset in offsets:
-            lo, hi = first + offset, first + offset + horizon
-            sample = net[lo:hi].copy()
-            # Each simulated window starts with cash. Re-enter an inherited
-            # active position at its first bar to avoid a free strategy entry.
-            if positions[lo] > 0 and (lo == 0 or positions[lo - 1] > 0):
-                sample[0] -= ENTRY_COST
-            etf = underlying[lo:hi].copy()
-            etf[0] -= ENTRY_COST
-            strategy_metrics = metrics(sample)
-            etf_metrics = metrics(etf)
-            record = {
-                "start": dates[lo], "end": dates[hi - 1],
-                "strategy_return": strategy_metrics["total_return"],
-                "etf_return": etf_metrics["total_return"],
-                "drawdown": strategy_metrics["max_drawdown"],
-            }
-            if spy is not None:
-                spy_sample = spy[lo:hi].copy()
-                spy_sample[0] -= ENTRY_COST
-                record["spy_return"] = metrics(spy_sample)["total_return"]
-            records.append(record)
+        records = [measure(first + x, first + x + horizon) for x in offsets]
+        # Strictly disjoint chronological blocks expose period sensitivity
+        # without disguising overlapping seeded windows as separate samples.
+        disjoint = [measure(first + i * horizon, first + (i + 1) * horizon)
+                    for i in range(available // horizon)]
         strategy_returns = [r["strategy_return"] for r in records]
-        etf_returns = [r["etf_return"] for r in records]
         has_spy = spy is not None
         results.append({
             "horizon_sessions": horizon,
             "window_count": len(records),
-            "max_disjoint_windows": available // horizon,
+            "disjoint_window_count": len(disjoint),
+            "disjoint_positive_count": sum(r["strategy_return"] > 0 for r in disjoint),
+            "disjoint_beat_etf_count": sum(r["strategy_return"] > r["etf_return"] for r in disjoint),
+            "disjoint_beat_spy_count": (
+                sum(r["strategy_return"] > r["spy_return"] for r in disjoint)
+                if has_spy else None),
             "profitable_count": sum(r > 0 for r in strategy_returns),
             "beat_etf_count": sum(r["strategy_return"] > r["etf_return"] for r in records),
             "beat_spy_count": (sum(r["strategy_return"] > r["spy_return"] for r in records)
                                if has_spy else None),
             "median_return": float(np.median(strategy_returns)),
-            "median_etf_return": float(np.median(etf_returns)),
+            "median_etf_return": float(np.median([r["etf_return"] for r in records])),
             "median_spy_return": (float(np.median([r["spy_return"] for r in records]))
                                   if has_spy else None),
             "median_excess_etf": float(np.median([
                 r["strategy_return"] - r["etf_return"] for r in records])),
             "worst_return": min(strategy_returns),
             "worst_drawdown": min(r["drawdown"] for r in records),
-            # A small auditable sample; never persist large overlapping
-            # date-level arrays to TiDB or imply independent trials.
             "examples": [records[i] for i in sorted(set((
                 0,
                 min(range(len(records)), key=lambda j: records[j]["strategy_return"]),
@@ -92,7 +99,6 @@ def _summary(net, underlying, spy, positions, dates, first, last, seed):
         "end": dates[last - 1] if available else None,
         "horizons": results,
     }
-
 
 def historical_window_evidence(prices, net_returns, positions, training_end,
                                dates, spy_prices=None, seed=2026):
