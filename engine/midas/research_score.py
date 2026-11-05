@@ -2,7 +2,7 @@
 import numpy as np
 from .core import metrics
 
-SCORE_VERSION = 'research-score-v2-benchmark-alpha'
+SCORE_VERSION = 'research-score-v3-benchmark-alpha-windows'
 # 35% explicitly rewards beating the ETF and SPY on the SAME holdout dates.
 # These are retrospective diagnostics only. They cannot approve orders.
 WEIGHTS = {'risk_adjusted': .20, 'regime_consistency': .10, 'robustness': .15,

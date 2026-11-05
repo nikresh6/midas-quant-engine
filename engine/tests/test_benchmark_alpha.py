@@ -52,7 +52,7 @@ def test_benchmark_diagnostics_use_matching_holdout_costs_and_no_paper_evidence(
 
 
 def test_35_percent_alpha_score_rewards_real_benchmark_outperformance():
-    assert SCORE_VERSION=='research-score-v2-benchmark-alpha'
+    assert SCORE_VERSION=='research-score-v3-benchmark-alpha-windows'
     assert sum(WEIGHTS.values())==pytest.approx(1)
     assert WEIGHTS['benchmark_excess']+WEIGHTS['risk_adjusted_excess']==pytest.approx(.35)
     n=1200

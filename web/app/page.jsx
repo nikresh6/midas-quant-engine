@@ -351,6 +351,80 @@ function Overview({ data, rows, open, navigate }) {
     </>
   );
 }
+function HistoricalWindowEvidence({ evidence }) {
+  if (!evidence) return (
+    <Empty>Multi-period historical checks await a completed updated daily research run.</Empty>
+  );
+  const periods = [
+    ["training", "Training prefix, used only for research diagnostics"],
+    ["holdout", "Reused holdout, descriptive only"],
+  ];
+  return (
+    <>
+      <p className="footnote">
+        Reproducible anchored and sampled historical periods test different
+        horizons. Positive windows and benchmark wins are counts, not profit
+        probabilities. The holdout has been inspected before and does not
+        qualify as genuine forward evidence.
+      </p>
+      {periods.map(([key, label]) => {
+        const part = evidence[key];
+        return (
+          <div key={key}>
+            <h4>{label}</h4>
+            <p className="footnote">
+              {part?.sessions ?? 0} sessions, {part?.start || "unknown"} through{" "}
+              {part?.end || "unknown"}. Disjoint counts below cover
+              nonoverlapping chronological blocks, not independent market regimes.
+            </p>
+            {part?.horizons?.length ? (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Horizon</th>
+                      <th>Sampled</th>
+                      <th>Profitable</th>
+                      <th>Beat ETF</th>
+                      <th>Beat SPY</th>
+                      <th>Median return</th>
+                      <th>Worst drawdown</th>
+                      <th>Disjoint profitable</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {part.horizons.map((w) => (
+                      <tr key={w.horizon_sessions}>
+                        <td>{number(w.horizon_sessions)} sessions</td>
+                        <td>{number(w.window_count)}</td>
+                        <td>{number(w.profitable_count)}/{number(w.window_count)}</td>
+                        <td>{number(w.beat_etf_count)}/{number(w.window_count)}</td>
+                        <td>{finite(w.beat_spy_count)
+                          ? `${number(w.beat_spy_count)}/${number(w.window_count)}`
+                          : "Unavailable"}</td>
+                        <td>{pct(w.median_return)}</td>
+                        <td>{pct(w.worst_drawdown)}</td>
+                        <td>{number(w.disjoint_positive_count)}/{number(w.disjoint_window_count)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="footnote">Not enough sessions for these horizons.</p>}
+          </div>
+        );
+      })}
+      <p className="footnote">
+        Window samples can overlap and remain correlated. Historical returns
+        include modeled turnover costs and a rebased entry charge for
+        inherited positions. Passive benchmarks pay an entry cost.
+        These checks do not select parameters, increase forward-session counts,
+        or authorize orders. SPY comparisons require exactly aligned sessions.
+      </p>
+    </>
+  );
+}
+
 function StrategyDetail({ row, onClose, period }) {
   const p = provenanceForStrategy(row),
     q = row.research_quality,
@@ -513,6 +587,8 @@ function StrategyDetail({ row, onClose, period }) {
         Nonconsecutive regime samples are descriptive slices. Repeating a
         historical run adds no independent observations.
       </p>
+      <h3>Multi-period historical validation</h3>
+      <HistoricalWindowEvidence evidence={q?.historical_windows} />
       <h3>Lineage & accepted improvements</h3>
       {row.lineage ? (
         <>
@@ -533,7 +609,8 @@ function StrategyDetail({ row, onClose, period }) {
       <details>
         <summary>How the research score is calculated</summary>
         <p>
-          {q?.version === "research-score-v2-benchmark-alpha"
+          {q?.version?.startsWith("research-score-v2-benchmark-alpha") ||
+              q?.version?.startsWith("research-score-v3-benchmark-alpha")
             ? "20% risk-adjusted returns, 10% regime consistency, 15% training robustness, 10% drawdown, 10% evidence quality, 25% annualized excess return versus ETF and SPY, 10% information-ratio excess. Both benchmarks are aligned to the exact held-out sessions and include an 8bps entry cost."
             : "Earlier score version uses historical risk, regime, robustness, drawdown and evidence checks. Benchmark-aware scores await a completed updated research run."}
           {" "}These are reporting-only reused historical holdouts, not statistically calibrated
