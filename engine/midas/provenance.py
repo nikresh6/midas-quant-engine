@@ -12,6 +12,41 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'extrema_recency':
+        fast, slow = row['fast'], row['slow']
+        rule = (
+            f'Within the last {slow + 1} completed closes, find the most recent maximum '
+            f'and minimum, including today. Enter or remain long when the maximum is '
+            f'no more than {fast} bars old and the minimum is at least {slow}/2 bars '
+            'older than the maximum. Otherwise exit to cash. Tied extremes use their '
+            'most recent occurrence. Flat windows and insufficient history stay cash. '
+            'Apply the decision only to subsequent returns; next-close execution delay '
+            'must be tested separately from idealized close-to-close accounting.')
+        return dict(
+            identity=row['key'], family_id=family, variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-06',
+            source_type='original hypothesis',
+            source_title='MiDAS closing-extrema recency gap, adapted from Chande Aroon',
+            source_url='https://store.traders.com/-v13-c09-thetime-pdf.html',
+            source_url_scope='Verified publisher excerpt for the motivating indicator, not this trading rule',
+            source_category='Original ETF rule adapted from a published technical indicator',
+            author='MiDAS research; motivating indicator by Tushar S. Chande',
+            publication_date=None, date_accessed='2026-11-06',
+            original_vs_adapted='Adapted timing concept; original close-only entry/exit thresholds',
+            source_summary='Chande describes measuring elapsed time since recent highs and lows.',
+            source_access='Publisher excerpt accessed; paid full article not accessed',
+            hypothesis='Fresh highs accompanied by older lows may identify persistent upward price discovery.',
+            mechanism=rule, entry_exit=rule, verified=True, external_attribution_verified=True,
+            source_status='Unproven ETF adaptation. No profitability claim from the cited article.',
+            timeframe='Completed bars. Daily ETF hypothesis; hourly use is exploratory and separately scored.',
+            markets='SPY, QQQ, IWM, TLT, GLD',
+            data_requirements='Ordered completed positive closes, consistent corporate-action adjustment',
+            expected_favorable_conditions='Persistent rising markets that renew highs without renewed lows',
+            expected_failure_conditions='Choppy reversals, stale extrema falling out of the window, gaps and costs',
+            parameters={'fast':{'value':fast,'meaning':'Maximum age of the most recent highest close'},
+                        'slow':{'value':slow,'meaning':'Intervals in the inclusive slow+1-close extrema window'}},
+            expectations_are_hypotheses=True, parent=lineage.get('parent') if lineage else None,
+            lineage=lineage)
     if family == 'ordinal_lift':
         fast,slow=row['fast'],row['slow']
         rule=(f'Rank the last three completed close-to-close returns. In the preceding {slow} '

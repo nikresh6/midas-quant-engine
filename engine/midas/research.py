@@ -30,6 +30,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'Three-return order predicts a higher up-bar rate than the unconditional window',
         ((12, 126),),
     ),
+    '2026-11-06': (
+        'extrema_recency',
+        'Fresh closing high and an older closing low predict sustained upward movement',
+        ((5, 25),),
+    ),
 })
 
 def daily_idea(on_date:date):

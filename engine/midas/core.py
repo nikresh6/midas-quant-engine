@@ -26,6 +26,9 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'extrema_recency' and (
+                type(self.fast) is not int or type(self.slow) is not int or self.slow < 2):
+            raise ValueError('Extrema recency needs integer horizons and slow >= 2')
         if self.family == 'variance_ratio' and not (2 <= self.fast and 4 * self.fast < self.slow):
             raise ValueError('Variance ratio needs q >= 2 and at least 4q returns')
         if self.family == 'efficiency_ratio' and self.fast < 2:
@@ -92,6 +95,19 @@ def variance_ratio_statistic(prices, q):
     return ratio, float(z), drift
 
 
+def extrema_ages(prices):
+    """Age in completed bars of the MOST RECENT maximum and minimum close.
+
+    A finite window is intentional: replaying only the last slow+1 closes must
+    reproduce the current decision without hidden position state.
+    """
+    p = np.asarray(prices, dtype=float)
+    if p.ndim != 1 or len(p) < 3 or not np.isfinite(p).all() or (p <= 0).any():
+        raise ValueError('Extrema ages need >= 3 finite positive closes')
+    reversed_prices = p[::-1]
+    return int(np.argmax(reversed_prices)), int(np.argmin(reversed_prices))
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -103,6 +119,15 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'extrema_recency':
+        if p.ndim != 1:
+            raise ValueError('Extrema recency requires one-dimensional prices')
+        for t in range(strategy.slow, len(p)):
+            high_age, low_age = extrema_ages(p[t-strategy.slow:t+1])
+            # Close-only Aroon-inspired adaptation, not intraday high/low Aroon.
+            # Integer comparison implements a >= 50 percentage-point age gap.
+            pos[t] = high_age <= strategy.fast and 2*(low_age-high_age) >= strategy.slow
+        return pos
     if strategy.family == 'ordinal_lift':
         # Code the order of three completed returns. Ties have no ordinal state.
         if len(p) < strategy.slow + 4:
