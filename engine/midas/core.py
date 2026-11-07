@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from math import sqrt
+from functools import lru_cache
 import numpy as np
 
 TRADING_DAYS = 252
@@ -26,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'harmonic_phase' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                self.fast < 4 or self.slow < 3*self.fast):
+            raise ValueError('Harmonic phase needs integer period >= 4 and >= 3 cycles')
         if self.family == 'extrema_recency' and (
                 type(self.fast) is not int or type(self.slow) is not int or self.slow < 2):
             raise ValueError('Extrema recency needs integer horizons and slow >= 2')
@@ -95,6 +100,38 @@ def variance_ratio_statistic(prices, q):
     return ratio, float(z), drift
 
 
+@lru_cache(maxsize=32)
+def _harmonic_design(period, size):
+    x = np.arange(size, dtype=float)
+    trend = np.column_stack((np.ones(size), x / size))
+    phase = 2*np.pi*x/period
+    full = np.column_stack((trend, np.sin(phase), np.cos(phase)))
+    next_row = np.array([1., 1., np.sin(2*np.pi*size/period), np.cos(2*np.pi*size/period)])
+    return trend, np.linalg.pinv(trend), full, np.linalg.pinv(full), next_row-full[-1]
+
+
+def harmonic_projection(prices, period):
+    """Return incremental cycle fit and fitted next-bar log gain.
+
+    Fit log closes to intercept, linear trend, and a fixed-period sine/cosine.
+    No period search, future padding, labels, or centered moving windows.
+    """
+    p = np.asarray(prices, dtype=float)
+    if (p.ndim != 1 or type(period) is not int or period < 4 or
+            len(p) < 3*period or not np.isfinite(p).all() or (p <= 0).any()):
+        raise ValueError('Harmonic projection needs positive closes and at least three cycles')
+    y = np.log(p) - np.log(p[0])
+    trend, trend_inv, full, full_inv, increment = _harmonic_design(period, len(p))
+    residual = y-trend@(trend_inv@y)
+    base_sse = float(residual@residual)
+    if base_sse <= 1e-16:
+        return 0., 0.
+    beta = full_inv@y
+    errors = y-full@beta
+    improvement = float(np.clip(1-float(errors@errors)/base_sse, 0, 1))
+    return improvement, float(increment@beta)
+
+
 def extrema_ages(prices):
     """Age in completed bars of the MOST RECENT maximum and minimum close.
 
@@ -119,6 +156,13 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'harmonic_phase':
+        if p.ndim != 1:
+            raise ValueError('Harmonic phase requires one-dimensional prices')
+        for t in range(strategy.slow-1, len(p)):
+            fit, gain = harmonic_projection(p[t-strategy.slow+1:t+1], strategy.fast)
+            pos[t] = fit >= .35 and gain > .0016
+        return pos
     if strategy.family == 'extrema_recency':
         if p.ndim != 1:
             raise ValueError('Extrema recency requires one-dimensional prices')

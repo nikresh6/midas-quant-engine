@@ -35,6 +35,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'Fresh closing high and an older closing low predict sustained upward movement',
         ((5, 25),),
     ),
+    '2026-11-07': (
+        'harmonic_phase',
+        'A stable fixed-period price cycle forecasts positive next-bar movement',
+        ((20, 120),),
+    ),
 })
 
 def daily_idea(on_date:date):

@@ -12,6 +12,36 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'harmonic_phase':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'Using the last {slow} completed log closes, fit an intercept, linear trend '
+              f'and sine/cosine pair with fixed period {fast} bars. Enter or stay long only '
+              'when adding the cycle reduces trend-only squared error by at least 35% '
+              'and the fitted next-bar log-price increase exceeds 0.0016. Exit to cash '
+              'otherwise. Flat or purely linear log-price windows and insufficient history '
+              'stay cash. Apply signals only to subsequent returns. The forecast compares '
+              'two fitted prices, not a guaranteed change from the actual last close.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-07',
+            source_type='original hypothesis',
+            source_title='MiDAS fixed harmonic phase, motivated by NIST sinusoidal modeling',
+            source_url='https://www.itl.nist.gov/div898/handbook/eda/section3/spectrum.htm',
+            author='MiDAS research; statistical method documented by NIST/SEMATECH',
+            publication_date=None,date_accessed='2026-11-07',
+            original_vs_adapted='Original ETF rule adapting standard harmonic regression',
+            source_category='Original research hypothesis',
+            source_url_scope='Statistical method, not evidence of profitable ETF cycles',
+            source_summary='NIST describes cyclic structure and removal of trend before frequency analysis.',
+            source_status='Unproven trading adaptation. Fixed frequency, no spectral peak selection.',
+            hypothesis='Repeating liquidity demand may create locally persistent phases; price data alone cannot identify its cause.',
+            mechanism=rule,entry_exit=rule,timeframe='Closed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered adjusted closes; regular trading-bar index',
+            expected_favorable_conditions='Stable approximately periodic fluctuations with persistent phase and amplitude',
+            expected_failure_conditions='Cycle drift, jumps, noise fitting, missing sessions, trends and execution costs',
+            parameters={'fast':{'value':fast,'meaning':'Fixed cycle period in completed bars'},
+                        'slow':{'value':slow,'meaning':'Trailing closes used for local regression'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'extrema_recency':
         fast, slow = row['fast'], row['slow']
         rule = (
