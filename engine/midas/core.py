@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'max_cooling' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                self.fast < 2 or self.slow < 2*self.fast):
+            raise ValueError('MAX cooling needs integer windows and slow >= 2*fast')
         if self.family == 'harmonic_phase' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 self.fast < 4 or self.slow < 3*self.fast):
@@ -156,6 +160,17 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'max_cooling':
+        if p.ndim != 1:
+            raise ValueError('MAX cooling requires one-dimensional prices')
+        for t in range(strategy.slow, len(p)):
+            r = p[t-strategy.slow+1:t+1] / p[t-strategy.slow:t] - 1
+            recent = float(np.max(r[-strategy.fast:]))
+            past = r[:-strategy.fast]
+            maxima = np.lib.stride_tricks.sliding_window_view(past, strategy.fast).max(axis=1)
+            # Reference windows end before the current fast-bar window begins.
+            pos[t] = 0 < recent < float(np.median(maxima))
+        return pos
     if strategy.family == 'harmonic_phase':
         if p.ndim != 1:
             raise ValueError('Harmonic phase requires one-dimensional prices')

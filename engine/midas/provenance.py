@@ -12,6 +12,34 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'max_cooling':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close compute the last {slow} simple returns from {slow+1} closes. '
+              f'Compare the maximum of the latest {fast} returns with the median of all '
+              f'overlapping {fast}-return window maxima in the preceding {slow-fast} returns. '
+              'Enter or remain long only when the recent maximum is strictly positive and '
+              'strictly below that historical median. Otherwise exit to cash, including ties '
+              'and insufficient history. Apply positions to subsequent returns only.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-08',
+            source_type='preprint',source_title='Maxing Out: Stocks as Lotteries and the Cross-Section of Expected Returns',
+            source_url='https://www.nber.org/papers/w14804',
+            author='Turan G. Bali, Nusret Cakici and Robert F. Whitelaw',
+            publication_date='2009-03',date_accessed='2026-11-08',
+            original_vs_adapted='Original ETF time-series rule inspired by stock cross-sectional MAX evidence',
+            source_category='Adapted research hypothesis',
+            source_summary='The working-paper abstract reports lower subsequent returns for stocks with larger prior-month maximum daily returns.',
+            source_access='Verified NBER abstract through search retrieval; full paper not read',
+            source_status='ETF timing adaptation is unproven and is not the published stock portfolio.',
+            hypothesis='Avoiding relatively elevated positive jumps may reduce exposure to transient exuberance.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Transient positive-jump demand followed by normalization',
+            expected_failure_conditions='Broad ETFs lack lottery demand; volatility contraction proxy, crashes without positive jumps, missed rebounds and costs',
+            parameters={'fast':{'value':fast,'meaning':'Recent maximum-return window and reference subwindow length'},
+                        'slow':{'value':slow,'meaning':'Total return intervals, including recent and preceding reference segment'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'harmonic_phase':
         fast,slow=row['fast'],row['slow']
         rule=(f'Using the last {slow} completed log closes, fit an intercept, linear trend '

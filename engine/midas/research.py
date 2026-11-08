@@ -40,6 +40,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'A stable fixed-period price cycle forecasts positive next-bar movement',
         ((20, 120),),
     ),
+    '2026-11-08': (
+        'max_cooling',
+        'Lower recent positive-return maxima than the preceding historical norm predict better returns',
+        ((21, 126),),
+    ),
 })
 
 def daily_idea(on_date:date):
