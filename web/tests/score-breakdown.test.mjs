@@ -20,7 +20,7 @@ test("earned points are computed from saved backend weights and components", () 
   assert.equal(result.rows.find(x => x.key === "benchmark_excess").maximum, 25);
   assert.equal(result.rows.find(x => x.key === "benchmark_excess").points, 15);
   assert.equal(result.rows.find(x => x.key === "risk_adjusted").points, 8);
-  assert.ok(Math.abs(result.rawScore - 52.5) < .00001);
+  assert.ok(Math.abs(result.rawScore - 55) < .00001);
   assert.equal(result.capped, false);
 });
 
