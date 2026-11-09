@@ -12,6 +12,34 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'ou_recovery':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'Fit log-price AR(1) with intercept to the {slow} completed closes BEFORE '
+              'the decision close. Require coefficient strictly between zero and one, '
+              f'estimated half-life between 1 and {fast} bars, current log price more than '
+              'one fitted stationary standard deviation below equilibrium, and forecast '
+              'next-bar log gain above 0.0016. Enter or retain long only if all conditions '
+              'hold; otherwise exit to cash. Degenerate fits and warmup stay cash. '
+              'Signals earn only subsequent returns. This is not a stationarity test.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-09',
+            source_type='preprint',source_title='Optimal Multiple Trading Times Under the Exponential OU Model with Transaction Costs',
+            source_url='https://arxiv.org/abs/1504.04682',author='Tim Leung, Xin Li and Zheng Wang',
+            publication_date='2015-04-18',date_accessed='2026-11-09',
+            original_vs_adapted='Original rolling AR(1) ETF heuristic inspired by exponential OU modeling; not optimal stopping replication',
+            source_category='Adapted model hypothesis',
+            source_summary='The authors study trading thresholds under assumed exponential mean-reverting price dynamics with transaction costs.',
+            source_access='arXiv abstract accessed; full paper not read',
+            source_status='The source does not validate this ETF rule or its fitted parameters.',
+            hypothesis='Locally stable equilibrium and sufficiently fast recovery may identify temporary price dislocations.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Consistently adjusted positive closes in chronological order',
+            expected_favorable_conditions='Stable bounded price ranges with repeatable equilibrium recovery',
+            expected_failure_conditions='Nonstationary ETF trends, biased AR estimates, shifting equilibrium, jumps and turnover costs',
+            parameters={'fast':{'value':fast,'meaning':'Maximum estimated recovery half-life in bars'},
+                        'slow':{'value':slow,'meaning':'Prior closes used for AR(1) estimation, excluding decision close'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'max_cooling':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close compute the last {slow} simple returns from {slow+1} closes. '

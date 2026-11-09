@@ -45,6 +45,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'Lower recent positive-return maxima than the preceding historical norm predict better returns',
         ((21, 126),),
     ),
+    '2026-11-09': (
+        'ou_recovery',
+        'A lagged mean-reversion fit predicts cost-covering recovery below local equilibrium',
+        ((21, 126),),
+    ),
 })
 
 def daily_idea(on_date:date):

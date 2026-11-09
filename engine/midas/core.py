@@ -27,6 +27,9 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'ou_recovery' and (
+                type(self.fast) is not int or type(self.slow) is not int or self.slow < 20):
+            raise ValueError('OU recovery needs integer horizons and at least 20 prior closes')
         if self.family == 'max_cooling' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 self.fast < 2 or self.slow < 2*self.fast):
@@ -149,6 +152,35 @@ def extrema_ages(prices):
     return int(np.argmax(reversed_prices)), int(np.argmin(reversed_prices))
 
 
+def ou_estimate(prices):
+    """Lagged log-price AR(1) equilibrium, stationary scale and half-life.
+
+    This is an indicator fit, not a stationarity test or proof of an OU law.
+    Invalid/non-mean-reverting fits return None and cannot generate a position.
+    """
+    p = np.asarray(prices, dtype=float)
+    if p.ndim != 1 or len(p) < 20 or not np.isfinite(p).all() or (p <= 0).any():
+        raise ValueError('OU estimation requires >=20 finite positive closes')
+    y = np.log(p) - np.log(p[0])
+    x, z = y[:-1], y[1:]
+    xc = x-x.mean()
+    denominator = float(xc@xc)
+    if denominator <= 1e-16:
+        return None
+    phi = float(xc@(z-z.mean())/denominator)
+    if not 0 < phi < 1:
+        return None
+    intercept = float(z.mean()-phi*x.mean())
+    residual = z-intercept-phi*x
+    variance = float(np.mean(residual**2))
+    if variance <= 1e-16:
+        return None
+    equilibrium = intercept/(1-phi)
+    scale = float(np.sqrt(variance/(1-phi*phi)))
+    half_life = float(-np.log(2)/np.log(phi))
+    return equilibrium, scale, half_life, phi
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -160,6 +192,20 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'ou_recovery':
+        if p.ndim != 1:
+            raise ValueError('OU recovery requires one-dimensional prices')
+        for t in range(strategy.slow, len(p)):
+            # Exclude decision close from estimation; include it only in deviation.
+            fit = ou_estimate(p[t-strategy.slow:t])
+            if fit is None:
+                continue
+            equilibrium, scale, half_life, phi = fit
+            current = float(np.log(p[t])-np.log(p[t-strategy.slow]))
+            deviation = (current-equilibrium)/scale
+            forecast = (1-phi)*(equilibrium-current)
+            pos[t] = 1 <= half_life <= strategy.fast and deviation < -1 and forecast > .0016
+        return pos
     if strategy.family == 'max_cooling':
         if p.ndim != 1:
             raise ValueError('MAX cooling requires one-dimensional prices')
