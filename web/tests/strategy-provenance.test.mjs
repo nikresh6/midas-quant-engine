@@ -29,3 +29,23 @@ test("use verified runtime rules only for the exact requested variant", () => {
   assert.equal(provenanceForStrategy(row).risk,"Unstable order patterns");
   assert.equal(provenanceForStrategy({...row,fast:13}).source_type,"unknown");
 });
+
+test("the documented extrema-recency rule is available when runtime metadata is missing", () => {
+  const row = {family:"extrema_recency",fast:5,slow:25};
+  const result = provenanceForStrategy(row);
+  assert.match(result.mechanism, /26 completed closes/);
+  assert.match(result.risk, /whipsaws/);
+  assert.equal(result.variant_status, "Variant-specific attribution");
+  assert.match(result.source_url, /store.traders.com/);
+  assert.equal(provenanceForStrategy({...row,fast:8}).source_type, "unknown");
+});
+
+test("verified runtime provenance always overrides static extrema fallback", () => {
+  const result = provenanceForStrategy({
+    family:"extrema_recency", fast:5, slow:25,
+    provenance: {variant_id:"extrema_recency:5:25",verified:true,mechanism:"Exact verified new rule",
+      expected_failure_conditions:"Exact verified failures",source_url:"https://example.org"}
+  });
+  assert.equal(result.mechanism, "Exact verified new rule");
+  assert.equal(result.variant_status, "Variant-specific registry rules");
+});

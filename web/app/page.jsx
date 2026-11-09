@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { strategyRows } from "../lib/strategy-data.mjs";
 import { provenanceForStrategy } from "../lib/strategy-provenance.mjs";
+import { scoreBreakdown } from "../lib/score-breakdown.mjs";
 import {
   FUNDS,
   NAMES,
@@ -67,6 +68,80 @@ function Score({ value }) {
     </span>
   );
 }
+function ResearchScoreBreakdown({ quality }) {
+  const dialogRef = useRef(null);
+  const [selected, setSelected] = useState(null);
+  const breakdown = scoreBreakdown(quality);
+  const showExplanation = (part) => {
+    setSelected(part);
+    dialogRef.current?.showModal();
+  };
+  return (
+    <section className="score-breakdown" aria-label="Research score component breakdown">
+      <div className="score-breakdown-heading">
+        <div>
+          <h3>Where the research score comes from</h3>
+          <p>Earned points from this strategy's saved evidence. Select a category to see its exact scoring rule.</p>
+        </div>
+      </div>
+      {!breakdown.available ? (
+        <p className="score-breakdown-unavailable">{breakdown.reason}</p>
+      ) : (
+        <>
+          <div className="score-breakdown-grid">
+            {breakdown.rows.map((part) => (
+              <button
+                type="button"
+                key={part.key}
+                className="score-component"
+                onClick={() => showExplanation(part)}
+                aria-label={`${part.label}: ${part.points.toFixed(1)} out of ${part.maximum.toFixed(1)} points. View scoring explanation`}
+              >
+                <span className="score-component-heading">
+                  <span>{part.label}</span>
+                  <strong>{part.points.toFixed(1)} <small>/ {part.maximum.toFixed(1)}</small></strong>
+                </span>
+                <span className="score-component-track" aria-hidden="true">
+                  <span style={{ width: `${part.fraction * 100}%` }} />
+                </span>
+                <span className="score-component-action">How is this calculated? <span aria-hidden="true">↗</span></span>
+              </button>
+            ))}
+          </div>
+          <div className="score-breakdown-total">
+            <div><span>Weighted component subtotal</span><strong>{breakdown.rawScore.toFixed(1)} / 100</strong></div>
+            <div><span>Reported research score</span><strong>{breakdown.score === null ? "Unavailable" : `${breakdown.score.toFixed(1)} / 100`}</strong></div>
+            {breakdown.capped && (
+              <p>Score cap applied: {breakdown.adjustment.toFixed(1)} points below the component subtotal. The backend limits overall scores when minimum evidence or benchmark requirements are not met. A cap is not a separate negative component.</p>
+            )}
+          </div>
+          <dialog
+            ref={dialogRef}
+            className="score-explanation-dialog"
+            aria-labelledby="score-explanation-title"
+            onClose={() => setSelected(null)}
+          >
+            {selected && (
+              <div>
+                <div className="score-explanation-top">
+                  <span className="eyebrow">SCORING METHODOLOGY</span>
+                  <button type="button" className="text-button" onClick={() => dialogRef.current?.close()} aria-label="Close scoring explanation">Close ×</button>
+                </div>
+                <h3 id="score-explanation-title">{selected.label}</h3>
+                <p className="score-explanation-points">{selected.points.toFixed(1)} / {selected.maximum.toFixed(1)} points earned</p>
+                <p><strong>Calculation.</strong> {selected.explanation.rule}</p>
+                <p><strong>What it rewards.</strong> {selected.explanation.meaning}</p>
+                <p><strong>Limitation.</strong> {selected.explanation.limitation}</p>
+                <p className="score-explanation-footnote">Saved normalized component: {(selected.fraction * 100).toFixed(1)}%. Category weight: {selected.maximum.toFixed(1)}% of the total. Historical research scores are not probabilities of profitability, independent forward validation, or paper-order authorization.</p>
+              </div>
+            )}
+          </dialog>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Tabs({ items, value, onChange, label }) {
   return (
     <div className="tabs" role="tablist" aria-label={label}>
@@ -606,17 +681,7 @@ function StrategyDetail({ row, onClose, period }) {
           Seed registry variant. No accepted parameter improvement is recorded.
         </p>
       )}
-      <details>
-        <summary>How the research score is calculated</summary>
-        <p>
-          {q?.version?.startsWith("research-score-v2-benchmark-alpha") ||
-              q?.version?.startsWith("research-score-v3-benchmark-alpha")
-            ? "20% risk-adjusted returns, 10% regime consistency, 15% training robustness, 10% drawdown, 10% evidence quality, 25% annualized excess return versus ETF and SPY, 10% information-ratio excess. Both benchmarks are aligned to the exact held-out sessions and include an 8bps entry cost."
-            : "Earlier score version uses historical risk, regime, robustness, drawdown and evidence checks. Benchmark-aware scores await a completed updated research run."}
-          {" "}These are reporting-only reused historical holdouts, not statistically calibrated
-          odds of profit. Forward evidence, trade qualification and broker approval remain separate.
-        </p>
-      </details>
+      <ResearchScoreBreakdown quality={q} />
     </section>
   );
 }

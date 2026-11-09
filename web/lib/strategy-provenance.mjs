@@ -8,6 +8,16 @@ export const STRATEGY_PROVENANCE = {
   momentum: {source_type:"seeded template",source_title:"MiDAS initial research registry",source_url:null,source_status:"Internal template, no external source documented",mechanism:"Buy when the current close is above both the short-horizon and long-horizon reference closes. Otherwise remain in cash.",risk:"Momentum reversals after strong trends."},
   volatility: {source_type:"seeded template",source_title:"MiDAS initial research registry",source_url:null,source_status:"Internal template, no external source documented",mechanism:"Buy a short-window price breakout only when long-window annualized realized volatility is between 6% and 35%. Otherwise remain in cash.",risk:"Volatility regimes can change suddenly."},
   variance_ratio: {source_type:"dated internal hypothesis",source_title:"2026-10-16 return persistence hypothesis",source_url:null,source_status:"Original dated hypothesis in MiDAS, external inspiration not documented",mechanism:"Buy only when long-window price changes have positive drift and the short-horizon variance-ratio persistence Z-statistic exceeds its fixed threshold. Otherwise remain in cash.",risk:"A statistical persistence signal can fail when return structure changes."},
+  // Exact frozen variant fallback for dashboards served by older APIs.
+  // The verified backend's per-variant provenance always takes precedence.
+  "extrema_recency:5:25": {
+    source_type:"original hypothesis",
+    source_title:"MiDAS closing-extrema recency gap, adapted from Chande's timing indicator",
+    source_url:"https://store.traders.com/-v13-c09-thetime-pdf.html",
+    source_status:"The publisher excerpt explains time since highs and lows, not validation of this specific ETF trading rule.",
+    mechanism:"Using the last 26 completed closes, locate the most recent maximum and minimum. Enter or stay long when the high is at most 5 bars old and the low is at least 12.5 bars older than the high. Otherwise exit to cash. Apply the decision only to subsequent returns.",
+    risk:"Range-bound whipsaws, stale extrema, overnight gaps, data adjustments and turnover costs."
+  },
   efficiency_ratio: {source_type:"dated internal adaptation",source_title:"2026-11-02 Kaufman-inspired signed directional efficiency hypothesis",source_url:null,source_status:"Kaufman-inspired method stated in code; exact external reference not documented",mechanism:"Buy when signed directional efficiency over the short window exceeds 0.30 and the close is above the long moving average. Otherwise remain in cash.",risk:"Smooth historical trends can reverse abruptly."},
 };
 export function provenanceForStrategy(row) {
