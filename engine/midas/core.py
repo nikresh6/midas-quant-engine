@@ -6,7 +6,7 @@ must come from a real feed, and all strategies use only previously closed bars.
 from __future__ import annotations
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
-from math import sqrt
+from math import sqrt, erf
 from functools import lru_cache
 import numpy as np
 
@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'bayes_shift' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                self.fast < 2 or self.slow < 2*self.fast):
+            raise ValueError('Bayesian shift requires integer segments and slow >= 2*fast')
         if self.family == 'ou_recovery' and (
                 type(self.fast) is not int or type(self.slow) is not int or self.slow < 20):
             raise ValueError('OU recovery needs integer horizons and at least 20 prior closes')
@@ -181,6 +185,33 @@ def ou_estimate(prices):
     return equilibrium, scale, half_life, phi
 
 
+def bayes_shift_posterior(returns, minimum):
+    """Finite-window zero/one-break Gaussian model, not full online BOCPD.
+
+    Known observation sigma=.01, segment mean prior N(0, sigma^2/minimum).
+    Half prior mass on no break; half uniform over eligible split locations.
+    Returns posterior break probability and P(current mean > .0016).
+    """
+    r = np.asarray(returns, dtype=float)
+    if (r.ndim != 1 or type(minimum) is not int or minimum < 2 or
+            len(r) < 2*minimum or not np.isfinite(r).all()):
+        raise ValueError('Need finite returns and two eligible segments')
+    n = len(r); sigma2 = .01**2
+    k = np.arange(minimum, n-minimum+1)
+    sums = np.cumsum(r); left = sums[k-1]; right = sums[-1]-left
+    def evidence(count, total):
+        # Constants and sum-of-squares cancel across every partition.
+        return -.5*np.log1p(count/minimum) + total**2/(2*sigma2*(count+minimum))
+    logs = np.r_[evidence(n,sums[-1]),
+                 evidence(k,left)+evidence(n-k,right)-np.log(len(k))]
+    weights = np.exp(logs-logs.max()); weights /= weights.sum()
+    counts = np.r_[n,n-k]; totals = np.r_[sums[-1],right]
+    means = totals/(counts+minimum)
+    sd = np.sqrt(sigma2/(counts+minimum))
+    probabilities = np.array([.5*(1+erf(float(z))) for z in (means-.0016)/(sd*np.sqrt(2))])
+    return float(weights[1:].sum()), float(weights@probabilities)
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -192,6 +223,14 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'bayes_shift':
+        if p.ndim != 1:
+            raise ValueError('Bayesian shift requires one-dimensional prices')
+        for t in range(strategy.slow,len(p)):
+            r = np.diff(np.log(p[t-strategy.slow:t+1]))
+            changed, positive = bayes_shift_posterior(r,strategy.fast)
+            pos[t] = changed > .5 and positive > .8
+        return pos
     if strategy.family == 'ou_recovery':
         if p.ndim != 1:
             raise ValueError('OU recovery requires one-dimensional prices')

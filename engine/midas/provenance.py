@@ -12,6 +12,36 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'bayes_shift':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'Use the last {slow} completed log returns. Compare no break with one break '
+              f'at every split leaving at least {fast} returns on each side. Assume independent '
+              f'Gaussian returns with fixed 1% bar standard deviation and segment-mean prior '
+              f'N(0,0.0001/{fast}). Give no break half the prior mass and divide the remaining '
+              'half equally among splits. Integrate segment means analytically. Enter or remain '
+              'long only when posterior break probability exceeds 50% and mixture probability '
+              'that the current mean exceeds 0.0016 is above 80%. Otherwise cash, including '
+              'warmup. Apply positions only to subsequent returns. Probabilities depend on '
+              'model assumptions and are not calibrated odds of trading profit.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-10',
+            source_type='preprint',source_title='Bayesian Online Changepoint Detection',
+            source_url='https://arxiv.org/abs/0710.3742',author='Ryan Prescott Adams and David J.C. MacKay',
+            publication_date='2007-10-19',date_accessed='2026-11-10',
+            original_vs_adapted='Original finite-window single-break ETF rule, not a replication of online run-length recursion',
+            source_category='Adapted statistical hypothesis',
+            source_summary='The paper models uncertainty about regime changes and the length of the current run.',
+            source_access='arXiv abstract accessed, full paper not read',
+            source_status='Methodological inspiration, no source claim of ETF profitability.',
+            hypothesis='A newly established positive mean-return regime may persist long enough to cover costs.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory with same fixed scale',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Single persistent upward mean shift with approximately stable noise',
+            expected_failure_conditions='Fat tails, varying volatility, multiple changes, short regimes, misspecified fixed scale and costs',
+            parameters={'fast':{'value':fast,'meaning':'Minimum segment length and zero-mean prior precision in observation units'},
+                        'slow':{'value':slow,'meaning':'Total trailing log-return intervals'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'ou_recovery':
         fast,slow=row['fast'],row['slow']
         rule=(f'Fit log-price AR(1) with intercept to the {slow} completed closes BEFORE '

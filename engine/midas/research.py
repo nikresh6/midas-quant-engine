@@ -50,6 +50,11 @@ DAILY_IDEA_OVERRIDES = MappingProxyType({
         'A lagged mean-reversion fit predicts cost-covering recovery below local equilibrium',
         ((21, 126),),
     ),
+    '2026-11-10': (
+        'bayes_shift',
+        'Posterior support for a recent positive drift regime predicts continuation after costs',
+        ((21, 126),),
+    ),
 })
 
 def daily_idea(on_date:date):
