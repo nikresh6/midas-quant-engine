@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-11-11': (
+        'prospect_discount',
+        'Low cumulative prospect value of completed return blocks predicts a behavioral discount',
+        ((5, 125),),
+    ),
     '2026-10-16': (
         'variance_ratio',
         'Positive drift with statistically detectable return persistence',

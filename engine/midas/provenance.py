@@ -12,6 +12,35 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'prospect_discount':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'After {slow} return intervals, partition the latest {(slow//fast)*fast} intervals '
+              f'into {slow//fast} nonoverlapping {fast}-bar simple returns ending at the decision close. '
+              'Sort returns. Apply cumulative prospect value with curvature 0.88, loss multiplier '
+              '2.25, gain weighting exponent 0.61 and loss exponent 0.69. Divide by the mean of '
+              'absolute returns each raised to 0.88. Enter or retain long only when this normalized '
+              'value is strictly below -1; otherwise cash. Flat windows and warmup stay cash. '
+              'Positions apply only to subsequent returns. Ignore any oldest incomplete block.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-11',
+            source_type='peer-reviewed paper',source_title='Prospect Theory and Stock Returns: An Empirical Test',
+            source_url='https://nicholasbarberis.github.io/bmw17b.pdf',
+            author='Nicholas Barberis, Abhiroop Mukherjee and Baolian Wang',
+            publication_date='2016-11',date_accessed='2026-11-11',
+            original_vs_adapted='Original ETF time-series adaptation; not the published stock cross-sectional strategy',
+            source_category='Adapted behavioral hypothesis',
+            source_summary='Investor demand for appealing historical distributions may depress their subsequent returns.',
+            source_access='Author-hosted paper abstract and preference/empirical-definition sections accessed',
+            source_status='Published monthly stock excess-return evidence does not validate raw-return ETF timing.',
+            hypothesis='Unappealing return distributions may temporarily discourage demand and offer a subsequent return premium.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Temporary behavioral aversion followed by demand normalization',
+            expected_failure_conditions='Persistent fundamental declines, no ETF behavioral discount, arbitrary zero reference, costs and unstable tails',
+            parameters={'fast':{'value':fast,'meaning':'Completed return intervals per nonoverlapping outcome block'},
+                        'slow':{'value':slow,'meaning':'Warmup and maximum trailing return window; discard incomplete oldest block'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'bayes_shift':
         fast,slow=row['fast'],row['slow']
         rule=(f'Use the last {slow} completed log returns. Compare no break with one break '

@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'prospect_discount' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                self.slow // self.fast < 10):
+            raise ValueError('Prospect discount needs integer horizons and at least ten blocks')
         if self.family == 'bayes_shift' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 self.fast < 2 or self.slow < 2*self.fast):
@@ -212,6 +216,31 @@ def bayes_shift_posterior(returns, minimum):
     return float(weights[1:].sum()), float(weights@probabilities)
 
 
+def prospect_value(returns, probability_weighting=True):
+    """Normalized cumulative prospect value of equally likely completed returns.
+
+    Fixed literature preference parameters, not fitted on ETF outcomes.
+    This is a descriptive score, not a probability or expected trading return.
+    """
+    r = np.asarray(returns, dtype=float)
+    if r.ndim != 1 or len(r) < 2 or not np.isfinite(r).all() or (r <= -1).any():
+        raise ValueError('Prospect value needs finite simple returns above -1')
+    r = np.sort(r)
+    magnitude = np.abs(r)**.88
+    normalizer = float(magnitude.mean())
+    if normalizer == 0:
+        return 0.
+    def weight(p, exponent):
+        return p**exponent / (p**exponent + (1-p)**exponent)**(1/exponent)
+    n = len(r)
+    rank = np.arange(n, dtype=float)
+    loss_weights = weight((rank+1)/n,.69)-weight(rank/n,.69)
+    gain_weights = weight((n-rank)/n,.61)-weight((n-rank-1)/n,.61)
+    weights = np.where(r < 0,loss_weights,gain_weights) if probability_weighting else np.full(n,1/n)
+    value = np.where(r < 0,-2.25*magnitude,magnitude)
+    return float(weights@value/normalizer)
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -223,6 +252,16 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'prospect_discount':
+        if p.ndim != 1:
+            raise ValueError('Prospect discount requires one-dimensional prices')
+        blocks = strategy.slow // strategy.fast
+        for t in range(strategy.slow,len(p)):
+            # Anchor nonoverlapping blocks at the decision close, never future bars.
+            endpoints = p[t-blocks*strategy.fast:t+1:strategy.fast]
+            r = endpoints[1:]/endpoints[:-1]-1
+            pos[t] = prospect_value(r) < -1.
+        return pos
     if strategy.family == 'bayes_shift':
         if p.ndim != 1:
             raise ValueError('Bayesian shift requires one-dimensional prices')
