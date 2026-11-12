@@ -12,6 +12,35 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'spell_hazard':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'Use the last {slow} completed simple returns. A negative spell starts after a '
+              'nonnegative return and ends on a nonnegative return. Exclude any spell whose '
+              'start precedes the window. If the current return is negative, collect observed '
+              'next returns after historical spells reached exactly the current age. Never '
+              'label the current endpoint with its unknown next return. Enter or retain long '
+              f'only with at least {fast} observed outcomes, (nonnegative outcomes + 1)/(count + 2) '
+              'strictly above 0.60 and mean next return strictly above 0.0016. Otherwise exit '
+              'to cash, including warmup and unknown starts. Apply only to subsequent returns.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-12',
+            source_type='preprint',source_title='Hysteresis and Duration Dependence of Financial Crises in the US: Evidence from 1871-2016',
+            source_url='https://arxiv.org/abs/1610.00259',author='Rui Menezes and Sonia Bentes',
+            publication_date='2016-10-02',date_accessed='2026-11-12',
+            original_vs_adapted='Original daily ETF discrete-spell rule; not the source monthly survival-model implementation',
+            source_category='Adapted duration hypothesis',
+            source_summary='The authors examine whether the probability of ending consecutive monthly declines depends on their duration.',
+            source_access='arXiv abstract accessed; full paper not read',
+            source_status='Monthly index findings do not validate daily ETF duration timing or these thresholds.',
+            hypothesis='Selling pressure may exhaust at characteristic spell ages, allowing a positive next-bar outcome after costs.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Repeatable short-lived selling spells with enough historical age-matched outcomes',
+            expected_failure_conditions='Sparse long spells, structural declines, changing hazard, large negative tails and turnover costs',
+            parameters={'fast':{'value':fast,'meaning':'Minimum observed next-return outcomes at the same spell age'},
+                        'slow':{'value':slow,'meaning':'Trailing completed return intervals for spell estimation'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'prospect_discount':
         fast,slow=row['fast'],row['slow']
         rule=(f'After {slow} return intervals, partition the latest {(slow//fast)*fast} intervals '

@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-11-12': (
+        'spell_hazard',
+        'Observed negative-spell duration predicts a cost-covering reversal',
+        ((8, 126),),
+    ),
     '2026-11-11': (
         'prospect_discount',
         'Low cumulative prospect value of completed return blocks predicts a behavioral discount',

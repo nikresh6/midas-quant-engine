@@ -27,6 +27,9 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'spell_hazard' and (
+                type(self.fast) is not int or type(self.slow) is not int or self.fast < 2):
+            raise ValueError('Spell hazard requires integer windows and at least two observations')
         if self.family == 'prospect_discount' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 self.slow // self.fast < 10):
@@ -241,6 +244,36 @@ def prospect_value(returns, probability_weighting=True):
     return float(weights@value/normalizer)
 
 
+def spell_evidence(returns, match_duration=True):
+    """Observed next returns at the current negative-spell age.
+
+    Left-censored spells are excluded until a nonnegative reset is observed.
+    The final return never supplies an unobserved future label. Zero ends a spell.
+    Returns (current age, sample count, smoothed termination hazard, mean outcome).
+    """
+    r = np.asarray(returns, dtype=float)
+    if r.ndim != 1 or len(r) < 3 or not np.isfinite(r).all() or (r <= -1).any():
+        raise ValueError('Spell evidence needs >=3 finite simple returns above -1')
+    ages = np.zeros(len(r), dtype=int)
+    known = False
+    age = 0
+    for i, value in enumerate(r):
+        if value >= 0:
+            known, age = True, 0
+        elif known:
+            age += 1
+        ages[i] = age if known else -1
+    current = int(ages[-1])
+    if current <= 0:
+        return current, 0, 0., 0.
+    eligible = (ages[:-1] == current) if match_duration else (ages[:-1] > 0)
+    outcomes = r[1:][eligible]
+    n = len(outcomes)
+    if n == 0:
+        return current, 0, 0., 0.
+    return current, n, float((np.count_nonzero(outcomes >= 0)+1)/(n+2)), float(outcomes.mean())
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -252,6 +285,14 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'spell_hazard':
+        if p.ndim != 1:
+            raise ValueError('Spell hazard requires one-dimensional prices')
+        for t in range(strategy.slow,len(p)):
+            r = p[t-strategy.slow+1:t+1]/p[t-strategy.slow:t]-1
+            age, count, hazard, expected = spell_evidence(r)
+            pos[t] = age > 0 and count >= strategy.fast and hazard > .6 and expected > .0016
+        return pos
     if strategy.family == 'prospect_discount':
         if p.ndim != 1:
             raise ValueError('Prospect discount requires one-dimensional prices')
