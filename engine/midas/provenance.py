@@ -12,6 +12,37 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'variance_compensation':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'Use the last {slow} completed simple returns. For each observed outcome with '
+              f'{fast} preceding returns inside that window, compute their sample variance '
+              f'with denominator {fast-1}, excluding the outcome. Fit OLS with an intercept '
+              'from those lagged variances to observed next returns. Standardize predictors '
+              'using only the fitted pairs. Forecast the next return from the variance of the '
+              f'latest {fast} returns. Enter or retain long only when slope is positive, forecast '
+              'exceeds 0.0016, and current variance lies within the fitted predictor range. '
+              'Otherwise cash, including warmup or predictor standard deviation <=1e-12. '
+              'Only subsequent returns earn the position.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-13',
+            source_type='preprint',source_title='There is a Risk-Return Tradeoff After All',
+            source_url='https://www.nber.org/papers/w10913',
+            author='Eric Ghysels, Pedro Santa-Clara and Rossen Valkanov',
+            publication_date='2004-11',date_accessed='2026-11-13',
+            original_vs_adapted='Original daily ETF OLS adaptation, not replication of monthly mixed-data-sampling estimation',
+            source_category='Adapted risk-compensation hypothesis',
+            source_summary='The paper studies the conditional mean-variance relation of aggregate stock returns using daily data to forecast monthly variance.',
+            source_access='Indexed NBER abstract retrieved by search; direct page returned 403; full paper not read',
+            source_status='Aggregate monthly equity findings do not validate this daily ETF timing rule or a claim of statistical significance.',
+            hypothesis='A locally positive relation between lagged variance and returns may identify periods with compensation for bearing risk.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Stable positive conditional risk-return relation with sufficient variance variation',
+            expected_failure_conditions='Noisy conditional means, negative volatility feedback, changing risk prices, outliers and non-equity ETF exposures',
+            parameters={'fast':{'value':fast,'meaning':'Strictly preceding return count for each sample-variance feature'},
+                        'slow':{'value':slow,'meaning':'Total trailing returns, producing slow minus fast observed feature/outcome pairs'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'spell_hazard':
         fast,slow=row['fast'],row['slow']
         rule=(f'Use the last {slow} completed simple returns. A negative spell starts after a '

@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'variance_compensation' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                self.fast < 2 or self.slow-self.fast < 20):
+            raise ValueError('Variance compensation needs integer windows and >=20 labeled pairs')
         if self.family == 'spell_hazard' and (
                 type(self.fast) is not int or type(self.slow) is not int or self.fast < 2):
             raise ValueError('Spell hazard requires integer windows and at least two observations')
@@ -274,6 +278,31 @@ def spell_evidence(returns, match_duration=True):
     return current, n, float((np.count_nonzero(outcomes >= 0)+1)/(n+2)), float(outcomes.mean())
 
 
+def variance_return_forecast(returns, window):
+    """OLS next return on strictly preceding sample variance, with intercept.
+
+    Fit only fully observed feature/outcome pairs. The last variance feature
+    forecasts the unobserved next bar and has no target in this fit.
+    Return standardized slope, prediction and interpolation eligibility, or None.
+    """
+    r = np.asarray(returns, dtype=float)
+    if (r.ndim != 1 or type(window) is not int or window < 2 or
+            len(r)-window < 20 or not np.isfinite(r).all() or (r <= -1).any()):
+        raise ValueError('Variance forecast needs finite returns and >=20 labeled pairs')
+    windows = np.lib.stride_tricks.sliding_window_view(r,window)
+    variance = windows.var(axis=1,ddof=1)
+    x, current = variance[:-1], float(variance[-1])
+    y = r[window:]
+    center, scale = float(x.mean()), float(x.std())
+    if scale <= 1e-12:
+        return None
+    z = (x-center)/scale
+    mean = float(y.mean())
+    slope = float(z@(y-mean)/(z@z))
+    prediction = mean+slope*(current-center)/scale
+    return slope, float(prediction), bool(x.min() <= current <= x.max())
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -285,6 +314,16 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'variance_compensation':
+        if p.ndim != 1:
+            raise ValueError('Variance compensation requires one-dimensional prices')
+        for t in range(strategy.slow,len(p)):
+            r = p[t-strategy.slow+1:t+1]/p[t-strategy.slow:t]-1
+            fit = variance_return_forecast(r,strategy.fast)
+            if fit is not None:
+                slope, forecast, interpolating = fit
+                pos[t] = slope > 0 and forecast > .0016 and interpolating
+        return pos
     if strategy.family == 'spell_hazard':
         if p.ndim != 1:
             raise ValueError('Spell hazard requires one-dimensional prices')
