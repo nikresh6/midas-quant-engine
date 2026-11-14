@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'rank_shift' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                self.fast < 5 or self.slow-self.fast < 20):
+            raise ValueError('Rank shift requires integer windows, >=5 recent and >=20 reference returns')
         if self.family == 'variance_compensation' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 self.fast < 2 or self.slow-self.fast < 20):
@@ -303,6 +307,22 @@ def variance_return_forecast(returns, window):
     return slope, float(prediction), bool(x.min() <= current <= x.max())
 
 
+def rank_superiority(recent, reference):
+    """Pairwise rank effect size, half credit for exact ties, not a p-value.
+
+    Input observations may be dependent. The number of pairs is not an
+    independent sample count. No distributional significance is asserted.
+    """
+    x, y = np.asarray(recent, dtype=float), np.asarray(reference, dtype=float)
+    if (x.ndim != 1 or y.ndim != 1 or not len(x) or not len(y) or
+            not np.isfinite(x).all() or not np.isfinite(y).all()):
+        raise ValueError('Rank superiority requires nonempty finite one-dimensional samples')
+    ordered = np.sort(y)
+    lower = np.searchsorted(ordered, x, side='left')
+    upper = np.searchsorted(ordered, x, side='right')
+    return float(np.sum(lower + upper) / (2.0 * len(x) * len(y)))
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -314,6 +334,15 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'rank_shift':
+        if p.ndim != 1:
+            raise ValueError('Rank shift requires one-dimensional prices')
+        for t in range(strategy.slow,len(p)):
+            r = p[t-strategy.slow+1:t+1]/p[t-strategy.slow:t]-1
+            recent, reference = r[-strategy.fast:], r[:-strategy.fast]
+            pos[t] = (rank_superiority(recent,reference) > .60 and
+                      np.median(recent) > 0)
+        return pos
     if strategy.family == 'variance_compensation':
         if p.ndim != 1:
             raise ValueError('Variance compensation requires one-dimensional prices')

@@ -12,6 +12,35 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'rank_shift':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'After a completed bar, form the last {slow} simple returns. Compare each '
+              f'of the latest {fast} returns with each of the preceding {slow-fast} returns, '
+              'using disjoint windows. Score one for a larger recent return, half for an '
+              'exact tie, zero otherwise; average over all pairs. Enter or retain long '
+              'only when this fraction is strictly above 0.60 and the median recent '
+              'return is strictly positive. Exit to cash otherwise, including warmup. '
+              'Apply the position only to subsequent returns. No significance or profit '
+              'probability is implied by the pairwise fraction.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-14',
+            source_type='original hypothesis',source_title='Combining Information, Probability of Superiority (method source)',
+            source_url='https://www.nist.gov/system/files/documents/2017/05/09/combine-1.pdf',
+            author='James Yen, NIST (method source)',publication_date='2002-09-26',date_accessed='2026-11-14',
+            original_vs_adapted='Original ETF hypothesis using the documented pairwise rank effect size',
+            source_category='Original trading hypothesis, verified statistical method',
+            source_summary='NIST course notes define a pairwise probability-of-superiority estimate with half credit for ties.',
+            source_access='PDF title and Probability of Superiority section, printed pages 102-105, accessed',
+            source_status='The method source offers no ETF alpha evidence; 0.60 is a fixed research threshold, not a significance cutoff.',
+            hypothesis='A broad relative improvement in daily returns may persist without requiring large outlier-driven mean gains.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Persistent broad upward distribution shift in returns',
+            expected_failure_conditions='Short-lived shifts, volatility-only distribution changes, costly turnover, rare large losses and serial dependence',
+            parameters={'fast':{'value':fast,'meaning':'Recent return count'},
+                        'slow':{'value':slow,'meaning':'Total return count; slow minus fast is disjoint older reference count'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'variance_compensation':
         fast,slow=row['fast'],row['slow']
         rule=(f'Use the last {slow} completed simple returns. For each observed outcome with '
