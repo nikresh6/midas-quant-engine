@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'latent_trend' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                self.fast < 2 or self.slow < 2*self.fast):
+            raise ValueError('Latent trend needs integer windows and slow >= 2*fast')
         if self.family == 'rank_shift' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 self.fast < 5 or self.slow-self.fast < 20):
@@ -323,6 +327,39 @@ def rank_superiority(recent, reference):
     return float(np.sum(lower + upper) / (2.0 * len(x) * len(y)))
 
 
+@lru_cache(maxsize=64)
+def _latent_trend_weights(fast, count):
+    """Finite-window filtered state weights and unit-noise slope variance.
+
+    Cache only fixed linear algebra, never prices or future observations.
+    """
+    transition = np.array([[1.,1.],[0.,1.]])
+    process = np.diag([0.,float(fast)**-3])
+    covariance = np.eye(2)
+    weights = np.zeros((2,count)); weights[0,0] = 1.
+    identity = np.eye(2); observation = np.array([1.,0.])
+    for i in range(1,count):
+        covariance = transition@covariance@transition.T + process
+        weights = transition@weights
+        gain = covariance[:,0] / (covariance[0,0]+1.)
+        residual = identity - np.outer(gain,observation)
+        weights = residual@weights; weights[:,i] += gain
+        covariance = residual@covariance@residual.T + np.outer(gain,gain)
+    weights.setflags(write=False)
+    return weights, float(covariance[1,1])
+
+
+def latent_trend_estimate(log_prices, fast):
+    """Filtered latent slope and plug-in model standard error, not calibrated odds."""
+    y = np.asarray(log_prices,dtype=float)
+    if (y.ndim != 1 or not np.isfinite(y).all() or type(fast) is not int or
+            fast < 2 or len(y) < 2*fast+1):
+        raise ValueError('Latent trend requires finite log prices and >=2*fast intervals')
+    weights, variance = _latent_trend_weights(fast,len(y))
+    noise = max(float(np.var(np.diff(y),ddof=1)),1e-12)
+    return float(weights[1]@(y-y[0])), sqrt(noise*variance)
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -334,6 +371,13 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'latent_trend':
+        if p.ndim != 1:
+            raise ValueError('Latent trend requires one-dimensional prices')
+        for t in range(strategy.slow,len(p)):
+            slope, error = latent_trend_estimate(np.log(p[t-strategy.slow:t+1]),strategy.fast)
+            pos[t] = slope > .0016 + 1.645*error
+        return pos
     if strategy.family == 'rank_shift':
         if p.ndim != 1:
             raise ValueError('Rank shift requires one-dimensional prices')

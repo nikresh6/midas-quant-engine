@@ -12,6 +12,37 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'latent_trend':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close, restart a two-state level/slope Kalman filter on '
+              f'the last {slow+1} log closes. Initialize level at the first log close, slope '
+              'zero and covariance R times identity. R is the sample variance of window '
+              'log returns, floored at 1e-12. Transition is [[1,1],[0,1]], observation [1,0], '
+              f'process covariance diag(0,R/{fast}^3), observation variance R. Process '
+              'remaining closes with prediction and measurement updates only, no backward '
+              'smoothing. Enter or retain long if final slope exceeds 0.0016 plus 1.645 '
+              'times its model standard error. Otherwise exit to cash, including warmup. '
+              'Apply positions only to subsequent returns. Plug-in uncertainty is not '
+              'a calibrated probability of profit.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-15',
+            source_type='original hypothesis',source_title='State space modeling: Local Linear Trends (method source)',
+            source_url='https://www.statsmodels.org/stable/examples/notebooks/generated/statespace_local_linear_trend.html',
+            author='statsmodels developers (documentation)',date_accessed='2026-11-15',
+            original_vs_adapted='Original ETF trading hypothesis adapted from the documented local linear trend state equations',
+            source_category='Original trading hypothesis, verified state-space method',
+            source_summary='The documentation separates an observed series from a latent level and evolving slope, with explicit state and observation noise.',
+            source_access='Official model equations and implementation documentation accessed',
+            source_status='Documentation demonstrates a statistical method, not ETF profitability. This rule uses fixed variance ratios, not source maximum likelihood fitting.',
+            hypothesis='Persistent latent price drift that exceeds model uncertainty may be more useful than raw trend signs.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Smooth persistent trends with locally stable noise',
+            expected_failure_conditions='Abrupt reversals, jumps, correlated errors, misspecified variance ratios and underestimated parameter uncertainty',
+            parameters={'fast':{'value':fast,'meaning':'Slope smoothness: slope-process variance is observation variance divided by fast cubed'},
+                        'slow':{'value':slow,'meaning':'Return intervals in the restarted filter window, requiring slow plus one closes'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'rank_shift':
         fast,slow=row['fast'],row['slow']
         rule=(f'After a completed bar, form the last {slow} simple returns. Compare each '

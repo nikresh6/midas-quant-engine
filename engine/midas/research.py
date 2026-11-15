@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-11-15': (
+        'latent_trend',
+        'A filtered latent slope above cost and model uncertainty predicts sustained gains',
+        ((21, 126),),
+    ),
     '2026-11-14': (
         'rank_shift',
         'Broad improvement in the rank distribution of recent returns predicts continuation',
