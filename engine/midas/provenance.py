@@ -12,6 +12,37 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'threshold_response':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'Use the last {slow} completed simple returns, requiring {slow+1} closes. '
+              f'Construct {slow-1} observed lag-return/next-return pairs. Keep pairs whose '
+              'lag is negative if the latest return is negative, otherwise nonnegative. '
+              f'Require at least {fast} matching pairs, predictor centered sum of squares '
+              '>1e-24, and latest return within their predictor range. Fit OLS with '
+              'intercept and slope and forecast from the latest return. Enter or retain '
+              'long only if forecast >0.0016. Otherwise exit to cash, including warmup '
+              'and unavailable fits. Apply positions only to subsequent returns. The '
+              'latest return is an observed response in the last fitted pair, but its '
+              'unknown successor is never fitted. No threshold optimization or significance claim.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-16',
+            source_type='original hypothesis',source_title='Inference in TAR Models (method source)',
+            source_url='https://users.ssc.wisc.edu/~behansen/papers/snde_97.pdf',
+            author='Bruce E. Hansen',publication_date='1997-04',date_accessed='2026-11-16',
+            original_vs_adapted='Original ETF trading hypothesis adapted from two-regime threshold autoregression',
+            source_category='Original trading hypothesis, verified peer-reviewed method',
+            source_summary='The paper fits different autoregressive coefficients in regimes separated by a lagged observable threshold.',
+            source_access='Author-hosted PDF abstract, introduction and sections 2.1-2.3 accessed',
+            source_status='Source application is unemployment, not ETF alpha. This adaptation fixes the zero threshold and one-bar lag rather than estimating them.',
+            hypothesis='Asymmetric return response after gains and losses may contain continuation or reversal information lost by a pooled linear model.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Stable asymmetric serial return dependence with enough observations in the current sign regime',
+            expected_failure_conditions='Noisy conditional means, thin regimes, changing coefficients, outliers, a wrong zero boundary and turnover costs',
+            parameters={'fast':{'value':fast,'meaning':'Minimum completed labeled pairs in the selected sign regime'},
+                        'slow':{'value':slow,'meaning':'Trailing simple-return count, with slow minus one completed response pairs'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'latent_trend':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close, restart a two-state level/slope Kalman filter on '
