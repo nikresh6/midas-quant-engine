@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'news_relief' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                self.fast < 5 or self.slow < 2*self.fast+1):
+            raise ValueError('News relief needs integer windows, fast >=5 and slow >=2*fast+1')
         if self.family == 'threshold_response' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 self.fast < 5 or self.slow < 2*self.fast):
@@ -388,6 +392,37 @@ def threshold_response_forecast(returns, minimum):
     return float(y.mean()+slope*(query-x.mean()))
 
 
+def news_impact_forecast(returns, minimum):
+    """Original finite-window asymmetric ARCH-like second-moment forecast.
+
+    Fit completed next squared returns on separate negative/positive lagged
+    squared returns. Raw returns proxy news, not estimated innovations. This
+    is not a GARCH likelihood fit or a calibrated variance/profit probability.
+    """
+    r = np.asarray(returns, dtype=float)
+    if (r.ndim != 1 or type(minimum) is not int or minimum < 5 or
+            len(r) < 2*minimum+1 or not np.isfinite(r).all() or (r <= -1).any()):
+        raise ValueError('News impact needs valid simple returns and sufficient history')
+    lag, outcome = r[:-1], r[1:]**2
+    negative = lag < 0
+    if negative.sum() < minimum or (~negative).sum() < minimum:
+        return None
+    scale = float(np.mean(lag**2))
+    if scale <= 1e-24:
+        return None
+    magnitude = lag**2/scale
+    design = np.column_stack((np.ones(len(lag)),
+                              magnitude*negative, magnitude*(~negative)))
+    beta, _, rank, _ = np.linalg.lstsq(design,outcome/scale,rcond=None)
+    if rank != 3 or not np.isfinite(beta).all():
+        return None
+    side = negative if r[-1] < 0 else ~negative
+    if abs(r[-1]) > np.max(np.abs(lag[side])):
+        return None
+    forecast = scale*(beta[0]+beta[1 if r[-1] < 0 else 2]*r[-1]**2/scale)
+    return float(forecast), float(outcome.mean()), tuple(float(b) for b in beta)
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -399,6 +434,17 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'news_relief':
+        if p.ndim != 1:
+            raise ValueError('News relief requires one-dimensional prices')
+        for t in range(strategy.slow,len(p)):
+            r = p[t-strategy.slow+1:t+1]/p[t-strategy.slow:t]-1
+            fit = news_impact_forecast(r,strategy.fast)
+            if fit is not None:
+                forecast, baseline, beta = fit
+                pos[t] = (r.mean() > 0 and beta[0] >= 0 and
+                          beta[1] > beta[2] >= 0 and 0 < forecast < .8*baseline)
+        return pos
     if strategy.family == 'threshold_response':
         if p.ndim != 1:
             raise ValueError('Threshold response requires one-dimensional prices')

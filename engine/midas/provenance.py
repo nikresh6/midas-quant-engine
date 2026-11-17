@@ -12,6 +12,38 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'news_relief':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'Use the last {slow} completed simple returns from {slow+1} closes. '
+              'Regress each observed next squared return on an intercept and separate '
+              f'negative/nonnegative lagged squared returns, requiring at least {fast} '
+              'predictors of each sign. Scale predictor and response squares by the mean '
+              'lagged square, which must exceed 1e-24. Require design rank three and '
+              'current return magnitude no larger than the observed maximum in its sign '
+              'branch. Enter or retain long only if window mean return is positive, '
+              'intercept >=0, downside slope > upside slope >=0, and forecast next squared '
+              'return is strictly between zero and 80% of mean fitted response squares. '
+              'Otherwise exit to cash, including warmup or unavailable fits. Apply only '
+              'to subsequent returns. The unknown next outcome is never fitted.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-17',
+            source_type='original hypothesis',source_title='Measuring and Testing the Impact of News on Volatility (method source)',
+            source_url='https://www.nber.org/papers/w3681',
+            author='Robert F. Engle and Victor K. Ng',publication_date='1991-04',date_accessed='2026-11-17',
+            original_vs_adapted='Original ETF risk-timing rule inspired by asymmetric news-impact research, not a replication',
+            source_category='Original trading hypothesis, verified preprint abstract',
+            source_summary='The authors compare how positive and negative news affect subsequent volatility and introduce news-impact diagnostics.',
+            source_access='NBER indexed abstract and publisher indexed abstract/introduction accessed; direct NBER page and PDF returned 403',
+            source_status='No full-paper replication. Raw returns proxy news; squared returns estimate second moments rather than centered innovation variance. Source does not validate this trading rule.',
+            hypothesis='Avoiding forecast risk increases associated with negative shocks may improve risk-adjusted exposure when trailing drift is positive.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes; no text-news feed required',
+            expected_favorable_conditions='Stable downside-asymmetric shock propagation and positive trailing drift',
+            expected_failure_conditions='Unstable risk forecasts, jumps, sparse sign samples, wrong news proxy, reversed asymmetry, foregone rebounds and turnover',
+            parameters={'fast':{'value':fast,'meaning':'Minimum completed predictors in EACH sign branch'},
+                        'slow':{'value':slow,'meaning':'Trailing simple-return count, yielding slow minus one observed squared-return response pairs'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'threshold_response':
         fast,slow=row['fast'],row['slow']
         rule=(f'Use the last {slow} completed simple returns, requiring {slow+1} closes. '
