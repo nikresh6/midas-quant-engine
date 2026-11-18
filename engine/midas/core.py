@@ -27,6 +27,9 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'wealth_consensus' and (
+                type(self.fast) is not int or type(self.slow) is not int or self.fast < 3):
+            raise ValueError('Wealth consensus needs integer horizons and at least three allocation experts')
         if self.family == 'news_relief' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 self.fast < 5 or self.slow < 2*self.fast+1):
@@ -423,6 +426,22 @@ def news_impact_forecast(returns, minimum):
     return float(forecast), float(outcome.mean()), tuple(float(b) for b in beta)
 
 
+def wealth_allocation_vote(returns, experts):
+    """Finite discrete wealth-weighted vote, not a universal-profit guarantee.
+
+    Each expert is a frictionless fixed ETF/cash mix. Its virtual wealth is
+    only a signal feature, not a broker account or a net-performance claim.
+    """
+    r = np.asarray(returns, dtype=float)
+    if (r.ndim != 1 or len(r) < 2 or type(experts) is not int or experts < 3 or
+            not np.isfinite(r).all() or (r <= -1).any()):
+        raise ValueError('Wealth vote needs finite simple returns and >=3 experts')
+    weights = np.linspace(0.,1.,experts)
+    log_wealth = np.log1p(weights[:,None]*r[None,:]).sum(axis=1)
+    relative = np.exp(log_wealth-log_wealth.max())
+    return float(weights@relative/relative.sum())
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -434,6 +453,13 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'wealth_consensus':
+        if p.ndim != 1:
+            raise ValueError('Wealth consensus requires one-dimensional prices')
+        for t in range(strategy.slow,len(p)):
+            r = p[t-strategy.slow+1:t+1]/p[t-strategy.slow:t]-1
+            pos[t] = wealth_allocation_vote(r,strategy.fast) > .55
+        return pos
     if strategy.family == 'news_relief':
         if p.ndim != 1:
             raise ValueError('News relief requires one-dimensional prices')

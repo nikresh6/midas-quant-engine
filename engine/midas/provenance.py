@@ -12,6 +12,36 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'wealth_consensus':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close use the last {slow} simple returns from {slow+1} '
+              f'closes. Create {fast} equal-prior constant ETF/cash mixes with ETF weights '
+              'evenly spaced from zero to one. For each mix sum log(1+weight*return) '
+              'over the window, assuming zero-interest cash and frictionless virtual '
+              'rebalancing. Normalize exponentiated log wealth after subtracting its '
+              'maximum. Average ETF weights using these relative wealth weights. Enter '
+              'or retain long only when this vote is strictly above 0.55; otherwise exit '
+              'to cash, including warmup. Only subsequent returns earn the target. The '
+              'virtual mixes are features, not traded portfolios or net performance.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-18',
+            source_type='original hypothesis',source_title='Universal Portfolios (method source)',
+            source_url='https://isl.stanford.edu/~cover/papers/universal_portfolios.pdf',
+            author='Thomas M. Cover',publication_date='1996-10-23 (date on accessed manuscript)',date_accessed='2026-11-18',
+            original_vs_adapted='Original finite-window binary ETF rule adapted from wealth-weighted constant rebalanced portfolios',
+            source_category='Original trading hypothesis, verified author-hosted method',
+            source_summary='The source averages constant rebalanced allocations using their accumulated historical wealth.',
+            source_access='Stanford-hosted manuscript abstract and introduction including equations 1-6 accessed',
+            source_status='Finite window, discrete expert grid and binary threshold change the method. Source asymptotic guarantees do not apply. No claimed ETF alpha.',
+            hypothesis='Broad wealth support across fixed allocation experts may identify persistent risk-on opportunities more reliably than selecting a single hindsight winner.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Persistent gains with broad support for larger risky allocations',
+            expected_failure_conditions='Regime reversals, sparse threshold crossings, hypothetical frictionless expert bias, missed mild trends and zero-interest cash assumptions',
+            parameters={'fast':{'value':fast,'meaning':'Number of evenly spaced ETF/cash allocation experts including both endpoints'},
+                        'slow':{'value':slow,'meaning':'Completed simple returns in each restarted expert wealth window'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'news_relief':
         fast,slow=row['fast'],row['slow']
         rule=(f'Use the last {slow} completed simple returns from {slow+1} closes. '
