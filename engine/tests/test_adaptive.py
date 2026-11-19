@@ -132,3 +132,41 @@ def test_missing_real_price_data_never_registers_strategy():
     assert report["status"] == "INSUFFICIENT_REAL_PRICE_DATA"
     assert store.get_state(adaptive.REGISTRY_KEY) is None
     assert report["accepted"] is None
+
+
+def test_reviewed_code_registry_change_restarts_screening_on_frozen_training(monkeypatch):
+    """A new reviewed code hypothesis is a new input, but forward/OOS is not."""
+    store = FakeStore()
+    prices = data_for_symbols()
+    rows = [{"symbol": symbol, "optimization": {"trials": [{
+        "family": "trend", "fast": 20, "slow": 80,
+        "score": 0.9, "informative": True,
+    }]}} for symbol in ("SPY", "QQQ", "IWM")]
+    calls = []
+
+    def reject(parent, challenger, price_data):
+        calls.append((parent.family, challenger.family))
+        return {"passed": False, "mean_training_score_delta": -0.1,
+                "improved_assets": 0, "assets_evaluated": 3,
+                "asset_evidence": [], "selection_data": "training_prefix_only",
+                "protected_holdout_consulted": False}
+
+    monkeypatch.setattr(adaptive, "_compare_on_training", reject)
+    original = adaptive.all_candidates
+    first = adaptive.improve_daily(store, date(2026, 11, 16), prices, rows)
+    assert first["proposals_screened"] > 0
+    previous_calls = len(calls)
+    repeated = adaptive.improve_daily(store, date(2026, 11, 17), prices, rows)
+    assert repeated["status"] == "NO_NEW_TRAINING_EVIDENCE"
+    assert repeated["proposals_screened"] == 0
+    assert len(calls) == previous_calls
+
+    monkeypatch.setattr(adaptive, "all_candidates",
+                        lambda: original() + [Strategy("Reviewed", "reviewed_new", 5, 40)])
+    changed = adaptive.improve_daily(store, date(2026, 11, 18), prices, rows)
+    assert changed["proposals_screened"] > 0
+    assert changed["reviewed_registry_variants"] == len(original()) + 1
+    assert len(calls) > previous_calls
+    assert changed["paper_eligible"] is False
+    assert changed["forward_sessions_inherited"] == 0
+    assert store.get_state(adaptive.REGISTRY_KEY) is None

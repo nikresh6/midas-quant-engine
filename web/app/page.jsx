@@ -243,10 +243,12 @@ function Improvements({ data }) {
         </>
       ) : (
         <p>
-          No accepted improvement in the latest run. Rejected proposals remain
-          in the audit record.
+          {a.proposals_screened > 0
+            ? "No challenger passed this run's training-only requirements. Screening decisions remain in the audit record."
+            : "No parameter challengers were screened in this run. This does not mean no new coded hypotheses were tested."}
         </p>
       )}
+      {a.reason && <p className="body-note">{a.reason}</p>}
       <p className="footnote">
         Training-score changes are not improved forward returns or paper
         authorization.
@@ -311,6 +313,81 @@ function Paper({ data }) {
     </section>
   );
 }
+function ResearchPulse({ data }) {
+  const progress = data?.research_progress;
+  if (!progress) return (
+    <Panel kicker="RESEARCH PROGRESS" heading="What changed this week">
+      <Empty>Research progress data is unavailable. Historical leaders alone cannot establish new learning.</Empty>
+    </Panel>
+  );
+  const maxForward = Math.max(0, ...(progress.leaders || []).map((x) => x.forward_sessions || 0));
+  return (
+    <Panel
+      kicker="RESEARCH PROGRESS / LAST 7 CALENDAR DAYS"
+      heading="New ideas and evidence, separately."
+      action={<span className="footnote">Registration is not qualification</span>}
+    >
+      <div className="metrics pulse-metrics">
+        <Metric label="New coded hypotheses" value={number(progress.registered_ideas_7d)}
+          note="Code-reviewed registrations, regardless of results" />
+        <Metric label="Adaptive proposals screened" value={number(progress.adaptive_7d?.proposals_screened)}
+          note={number(progress.adaptive_7d?.challengers_accepted) + " accepted on training evidence"} />
+        <Metric label="Most forward outcomes among these leaders" value={number(maxForward) + " / 60"}
+          note="Genuine recorded observations, not backtests" />
+      </div>
+      <div className="pulse-columns">
+        <div>
+          <h3>Recent researched hypotheses</h3>
+          <div className="pulse-list">
+            {(progress.latest_ideas || []).slice(0, 5).map((idea) => (
+              <div className="pulse-item" key={idea.date + ":" + idea.family}>
+                <div>
+                  <strong>{idea.family.replaceAll("_", " ")}</strong>
+                  <small>{date(idea.date)}</small>
+                </div>
+                <p>
+                  Daily audit: {number(idea.funds_with_daily_evidence)} / 5 funds.
+                  {" "}Historical trades: {number(idea.funds_with_holdout_trades)} / 5 funds.
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div>
+          <h3>Historical leader score movement</h3>
+          <p className="pulse-subtitle">
+            {progress.historical_score_comparison_day
+              ? "Against " + date(progress.historical_score_comparison_day) + " saved snapshot, matched by exact strategy."
+              : "Comparisons begin after the next completed after-close research snapshot."}
+          </p>
+          <div className="pulse-list">
+            {(progress.leaders || []).map((leader) => (
+              <div className="pulse-item pulse-score-row" key={leader.symbol}>
+                <strong>{leader.symbol}</strong>
+                <span>{number(leader.historical_score, 1)} / 100</span>
+                <span className={finite(leader.score_delta) ? (leader.score_delta > 0 ? "positive" : leader.score_delta < 0 ? "negative" : "muted") : "muted"}>
+                  {finite(leader.score_delta)
+                    ? (leader.score_delta > 0 ? "+" : "") + number(leader.score_delta, 1) + " pts"
+                    : "No baseline yet"}
+                </span>
+                <p className="pulse-forward">
+                  Forward: {number(leader.forward_sessions)} / 60 sessions.
+                  {" "}Observed return: {pct(leader.forward_return)}.
+                  {" "}Excess vs fund: {pct(leader.forward_excess_etf)}.
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <p className="footnote pulse-footnote">
+        Research-only metrics. Historical scores reuse prior evaluation periods.
+        Forward outcomes are recorded by exact strategy and are not broker fills.
+      </p>
+    </Panel>
+  );
+}
+
 function Overview({ data, rows, open, navigate }) {
   const leaders = winners(rows),
     quality = rows.filter((r) => finite(r.research_quality?.score)),
@@ -355,6 +432,7 @@ function Overview({ data, rows, open, navigate }) {
           note={`${number(counts.pending)} pending · ${number(counts.running)} running`}
         />
       </div>
+      <ResearchPulse data={data} />
       <Panel
         kicker="HISTORICAL RESEARCH LEADERS"
         heading="Five funds. Comparable research."
