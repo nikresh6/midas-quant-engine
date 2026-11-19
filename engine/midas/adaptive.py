@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 from hashlib import sha256
+import json
 from math import ceil, isfinite
 from typing import Mapping
 
@@ -183,17 +184,32 @@ def improve_daily(store, day: date, bars_by_symbol: Mapping, evaluations, traini
         if len(price_data) < MIN_ASSETS:
             report["status"] = "INSUFFICIENT_REAL_PRICE_DATA"
         else:
-            # Do not re-optimize the same frozen training information each day.
-            digest = sha256(b''.join(np.asarray(p[:(training_counts or {}).get(k,int(len(p)*TRAIN_SHARE))],dtype='<f8').tobytes()
-                                     for k,p in sorted(price_data.items()))).hexdigest()
+            # Re-screen when NEW code-reviewed hypotheses arrive, without
+            # moving the protected holdout or retuning to forward outcomes.
+            training_digest = sha256(b''.join(
+                np.asarray(p[:(training_counts or {}).get(k,int(len(p)*TRAIN_SHARE))],
+                           dtype='<f8').tobytes()
+                for k,p in sorted(price_data.items()))).hexdigest()
+            # Include only reviewed code-defined candidates, not newly accepted
+            # adaptive children, to prevent endless self-triggered rescreening.
+            reviewed_ids = sorted(_identity(s) for s in all_candidates())
+            registry_digest = sha256(json.dumps(reviewed_ids).encode()).hexdigest()
+            digest = sha256((training_digest + ':' + registry_digest).encode()).hexdigest()
+            report['reviewed_registry_variants'] = len(reviewed_ids)
+            report['trigger'] = 'frozen_training_or_reviewed_registry_changed'
             if store.get_state('adaptive:last-training-input:v3') == digest:
                 report['status'] = 'NO_NEW_TRAINING_EVIDENCE'
+                report['reason'] = ('Frozen training prices and code-reviewed '
+                                    'strategy registry are unchanged. New market '
+                                    'closes are forward evidence, not training.')
                 store.set_state(f'adaptive:decision:{day_text}:v1',report)
                 store.set_state(LATEST_KEY,report)
                 return report
-            store.set_state('adaptive:last-training-input:v3',digest)
             seen = {_identity(s) for s in registered}
             parents = _training_evidence(evaluations, registered)[:3]
+            if not parents:
+                report['reason'] = ('No informative training-only parent across '
+                                    'three funds. No challenger was eligible to screen.')
             winners = []
             evaluated = []
             for parent in parents:
@@ -216,6 +232,9 @@ def improve_daily(store, day: date, bars_by_symbol: Mapping, evaluations, traini
                 if report["proposals_screened"] >= MAX_DAILY_CHALLENGERS:
                     break
             report["screened_summary"] = evaluated
+            if evaluated and not winners:
+                report['reason'] = ('New reviewed input screened, but no parameter '
+                                    'challenger passed multi-fund training gates.')
             if winners:
                 winners.sort(key=lambda x: (-x[0], x[1].family, x[1].fast, x[1].slow))
                 _, child, parent, proof = winners[0]
@@ -227,6 +246,8 @@ def improve_daily(store, day: date, bars_by_symbol: Mapping, evaluations, traini
                 report["status"] = "RESEARCH_CHALLENGER_REGISTERED"
                 report["accepted"] = item
                 report["strategy_count_after"] += 1
+            # A failed comparison must be retryable, not marked as screened.
+            store.set_state('adaptive:last-training-input:v3', digest)
     store.set_state(f"adaptive:decision:{day_text}:v1", report)
     store.set_state(LATEST_KEY, report)
     store.event("adaptive_daily_research", {

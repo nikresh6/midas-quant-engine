@@ -93,6 +93,8 @@ def overview(x_midas_token: str | None = Header(default=None)):
                 result['operations']=operations(storage)
                 result['registry']={'seed_variants':len(all_candidates()),'registered_variants':len(registered_candidates(storage)),
                                     'etf_comparisons':len(result['strategies'])}
+                from .progress import research_progress
+                result['research_progress']=research_progress(storage,result['strategies'],today)
             except Exception as exc:
                 result['errors'].append('Extended research telemetry unavailable: '+type(exc).__name__)
 
@@ -108,6 +110,7 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['shadow_leaders']=[]
         result['strategies']=[]
         result['adaptive_learning']=None
+        result['research_progress']=None
         result['research_health']={'status':'storage_unavailable'}
         result['paper_execution_enabled']=False
         result['errors'].append('Research storage unavailable: '+type(err).__name__)

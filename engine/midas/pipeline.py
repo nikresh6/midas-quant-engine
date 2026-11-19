@@ -280,6 +280,14 @@ def run_research(period, now=None, record_forward=True):
             except (ValueError,KeyError,IndexError) as exc:
                 errors.append('Market comparison: '+str(exc)[:120])
             weekly_review(store,enrich_rows(store,store.strategy_dashboard(SYMBOLS,registered_candidates(store))),now)
+            # Reporting-only snapshot. Never available to optimization or
+            # recorded during retrospective catchup.
+            if record_forward:
+                try:
+                    from .progress import save_quality_snapshot
+                    save_quality_snapshot(store, research_date)
+                except (ValueError, TypeError, KeyError) as exc:
+                    errors.append('Research score snapshot: '+type(exc).__name__)
 
     store.event("research_cycle", {"period": period, "idea": idea["title"],
                                   "scored": len(valid), "errors": errors,

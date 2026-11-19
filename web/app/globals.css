@@ -1598,3 +1598,69 @@ footer > small {
     padding-right: 7px;
   }
 }
+
+
+/* Research progress, restrained and responsive. */
+.pulse-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 23px;
+  margin-bottom: 25px;
+}
+.pulse-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 36px;
+}
+.pulse-columns h3 {
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.pulse-list {
+  border-top: 1px solid var(--line);
+}
+.pulse-item {
+  min-width: 0;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pulse-item > div:first-child {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.pulse-item strong {
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.pulse-item small,
+.pulse-item p,
+.pulse-subtitle {
+  font-size: 10px;
+  color: var(--muted);
+}
+.pulse-score-row {
+  display: grid;
+  grid-template-columns: 55px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  font-size: 11px;
+}
+.pulse-score-row span:last-child {
+  text-align: right;
+  font: 10px var(--mono);
+}
+.pulse-subtitle {
+  margin-bottom: 14px;
+}
+.pulse-footnote {
+  margin-top: 16px;
+}
+@media (max-width: 900px) {
+  .pulse-columns { grid-template-columns: 1fr; gap: 24px; }
+}
+@media (max-width: 650px) {
+  .pulse-metrics { grid-template-columns: 1fr; gap: 14px; }
+}
