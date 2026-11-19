@@ -12,6 +12,36 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'lskew_premium':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close use {slow} simple returns from {slow+1} closes. '
+              'Sort returns and center/scale by their range. With zero-based rank j '
+              'and n returns, calculate b0=mean(x), b1=mean(x*j/(n-1)), '
+              'b2=mean(x*j*(j-1)/((n-1)*(n-2))). L2=2*b1-b0 and L3=6*b2-6*b1+b0. '
+              f'Enter or retain long only when L3/L2 is strictly below -{fast}/100. '
+              'Otherwise exit to cash, including warmup, constant windows or nonpositive '
+              'L2. Apply only to subsequent returns. No trend or last-return condition.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-19',
+            source_type='original hypothesis',source_title='Expected Idiosyncratic Skewness (economic motivation)',
+            source_url='https://scholarsarchive.byu.edu/facpub/8929/',
+            author='Brian H. Boyer, Todd Mitton and Keith Vorkink',publication_date='2010 journal issue; 2009 online',date_accessed='2026-11-19',
+            original_vs_adapted='Original ETF time-series L-skewness rule inspired by stock skewness pricing; not a replication',
+            source_category='Original hypothesis, verified peer-reviewed motivation and method documentation',
+            source_summary='The abstract links higher expected idiosyncratic stock skewness with lower returns and cautions that lagged skewness alone forecasts poorly.',
+            method_source_url='https://search.r-project.org/CRAN/refmans/EnvStats/html/lMoment.html',
+            method_source_title='EnvStats lMoment documentation, unbiased L-moment estimators, citing Hosking (1990)',
+            source_access='BYU author repository abstract and CRAN method formulas accessed',
+            source_status='Total ETF return L-skewness is not expected idiosyncratic stock skewness. No literature support claimed for this timing rule or fixed threshold.',
+            hypothesis='Negative distributional asymmetry may indicate compensation for unwanted tail risk; this ETF timing transfer is unproven.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Stable skewness pricing with recovery from asymmetric downside risk',
+            expected_failure_conditions='Persistent crashes, poor skewness forecasts, wrong cross-sectional-to-time-series transfer, changing distributions and costs',
+            parameters={'fast':{'value':fast,'meaning':'Magnitude of negative L-skewness entry threshold in hundredths'},
+                        'slow':{'value':slow,'meaning':'Number of completed simple returns for L-moment estimation'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'wealth_consensus':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close use the last {slow} simple returns from {slow+1} '

@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-11-19': (
+        'lskew_premium',
+        'Negative return L-skewness predicts compensation for asymmetric risk',
+        ((10, 126),),
+    ),
     '2026-11-18': (
         'wealth_consensus',
         'Wealth-weighted fixed ETF/cash experts produce a risk-on allocation consensus',

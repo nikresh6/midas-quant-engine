@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'lskew_premium' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                not 1 <= self.fast < 100 or self.slow < 20):
+            raise ValueError('L-skew premium needs integer threshold 1..99 and >=20 returns')
         if self.family == 'wealth_consensus' and (
                 type(self.fast) is not int or type(self.slow) is not int or self.fast < 3):
             raise ValueError('Wealth consensus needs integer horizons and at least three allocation experts')
@@ -442,6 +446,29 @@ def wealth_allocation_vote(returns, experts):
     return float(weights@relative/relative.sum())
 
 
+def sample_lskew(returns):
+    """Sample third/second L-moment ratio; constant windows are unidentified."""
+    x = np.asarray(returns, dtype=float)
+    if x.ndim != 1 or len(x) < 3 or not np.isfinite(x).all():
+        raise ValueError('L-skewness needs at least three finite observations')
+    # Center and scale before PWM arithmetic to avoid location cancellation.
+    x = np.sort(x)
+    span = x[-1]-x[0]
+    if not np.isfinite(span):
+        raise ValueError('L-skewness range overflow')
+    if span == 0:
+        return None
+    x = (x-x[0])/span
+    n = len(x); rank = np.arange(n,dtype=float)
+    b0 = x.mean()
+    b1 = np.mean(x*rank/(n-1))
+    b2 = np.mean(x*rank*(rank-1)/((n-1)*(n-2)))
+    l2 = 2*b1-b0
+    if l2 <= 0:
+        return None
+    return float((6*b2-6*b1+b0)/l2)
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -453,6 +480,14 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'lskew_premium':
+        if p.ndim != 1:
+            raise ValueError('L-skew premium requires one-dimensional prices')
+        for t in range(strategy.slow,len(p)):
+            r = p[t-strategy.slow+1:t+1]/p[t-strategy.slow:t]-1
+            skew = sample_lskew(r)
+            pos[t] = skew is not None and skew < -strategy.fast/100
+        return pos
     if strategy.family == 'wealth_consensus':
         if p.ndim != 1:
             raise ValueError('Wealth consensus requires one-dimensional prices')
