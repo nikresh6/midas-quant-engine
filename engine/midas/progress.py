@@ -87,6 +87,8 @@ def research_progress(store, rows, today):
             'score_delta': round(score - prior, 1) if type(prior) in (int, float) else None,
             'forward_sessions': int(forward.get('observations') or 0),
             'forward_required': 60,
+            'forward_return': forward.get('return') if forward.get('observations') else None,
+            'forward_excess_etf': forward.get('excess_total_return') if forward.get('observations') else None,
         })
     return {
         'window': 'calendar_days',

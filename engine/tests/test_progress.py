@@ -36,7 +36,8 @@ def test_registrations_and_changes_are_independent_of_qualification():
         'proposals_screened': 4, 'accepted': None}
     rows = [{'symbol': 'SPY', 'key': key, 'family': 'trend', 'fast': 20, 'slow': 80,
              'research_quality': {'score': 34.5, 'status': 'Evaluating'},
-             'forward': {'observations': 10}, 'evaluations': {}}]
+             'forward': {'observations': 10, 'return': 0.0125,
+                         'excess_total_return': 0.0046}, 'evaluations': {}}]
     pulse = research_progress(store, rows, date(2026, 11, 18))
     assert pulse['registered_ideas_7d'] >= 1
     assert pulse['latest_ideas'][0]['family'] == 'wealth_consensus'
@@ -44,6 +45,8 @@ def test_registrations_and_changes_are_independent_of_qualification():
     assert pulse['historical_score_comparison_day'] == '2026-11-17'
     assert pulse['leaders'][0]['score_delta'] == 1.3
     assert pulse['leaders'][0]['forward_sessions'] == 10
+    assert pulse['leaders'][0]['forward_return'] == 0.0125
+    assert pulse['leaders'][0]['forward_excess_etf'] == 0.0046
     assert pulse['leaders'][0]['forward_required'] == 60
     assert pulse['adaptive_7d']['proposals_screened'] == 4
 
@@ -57,3 +60,4 @@ def test_no_previous_snapshot_means_unavailable_not_zero():
     assert pulse['historical_score_comparison_day'] is None
     assert pulse['leaders'][0]['score_delta'] is None
     assert pulse['leaders'][0]['forward_sessions'] == 0
+    assert pulse['leaders'][0]['forward_return'] is None

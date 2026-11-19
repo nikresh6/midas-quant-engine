@@ -1664,3 +1664,9 @@ footer > small {
 @media (max-width: 650px) {
   .pulse-metrics { grid-template-columns: 1fr; gap: 14px; }
 }
+
+.pulse-forward {
+  grid-column: 1 / -1;
+  font-size: 10px;
+  color: var(--muted);
+}

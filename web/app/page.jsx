@@ -370,6 +370,11 @@ function ResearchPulse({ data }) {
                     ? (leader.score_delta > 0 ? "+" : "") + number(leader.score_delta, 1) + " pts"
                     : "No baseline yet"}
                 </span>
+                <p className="pulse-forward">
+                  Forward: {number(leader.forward_sessions)} / 60 sessions.
+                  {" "}Observed return: {pct(leader.forward_return)}.
+                  {" "}Excess vs fund: {pct(leader.forward_excess_etf)}.
+                </p>
               </div>
             ))}
           </div>
