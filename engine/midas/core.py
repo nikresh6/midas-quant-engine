@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'vol_stability' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                self.fast < 2 or self.slow-self.fast < 20):
+            raise ValueError('Volatility stability needs integer windows and >=21 volatility estimates')
         if self.family == 'lskew_premium' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 not 1 <= self.fast < 100 or self.slow < 20):
@@ -469,6 +473,22 @@ def sample_lskew(returns):
     return float((6*b2-6*b1+b0)/l2)
 
 
+def volatility_instability(returns, window):
+    """Dispersion of trailing realized-volatility estimates, not implied risk."""
+    r = np.asarray(returns, dtype=float)
+    if (r.ndim != 1 or type(window) is not int or window < 2 or
+            len(r)-window < 20 or not np.isfinite(r).all()):
+        raise ValueError('Volatility instability needs finite returns and >=21 estimates')
+    windows = np.lib.stride_tricks.sliding_window_view(r,window)
+    vols = windows.std(axis=1,ddof=1)
+    mean = float(vols.mean())
+    if not np.isfinite(vols).all():
+        raise ValueError('Volatility estimate overflow')
+    if mean <= 1e-12:
+        return None
+    return float(vols.std(ddof=0)/mean)
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -480,6 +500,14 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'vol_stability':
+        if p.ndim != 1:
+            raise ValueError('Volatility stability requires one-dimensional prices')
+        for t in range(strategy.slow,len(p)):
+            r = p[t-strategy.slow+1:t+1]/p[t-strategy.slow:t]-1
+            instability = volatility_instability(r,strategy.fast)
+            pos[t] = instability is not None and instability < .25
+        return pos
     if strategy.family == 'lskew_premium':
         if p.ndim != 1:
             raise ValueError('L-skew premium requires one-dimensional prices')

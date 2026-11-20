@@ -12,6 +12,34 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'vol_stability':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close use {slow} simple returns from {slow+1} closes. '
+              f'Compute sample standard deviation, denominator {fast-1}, for every '
+              f'overlapping {fast}-return subwindow, giving {slow-fast+1} volatility '
+              'estimates. Divide their population standard deviation by their mean. '
+              'Enter or retain long only when this coefficient of variation is strictly '
+              'below 0.25. Otherwise exit to cash, including warmup or mean volatility '
+              '<=1e-12. Apply only to subsequent returns. No drift or volatility-level filter.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-20',
+            source_type='original hypothesis',source_title='Unknown Unknowns: Uncertainty About Risk and Stock Returns',
+            source_url='https://personal.eur.nl/vanbekkum/2018JFQA_unknown_unknowns.pdf',
+            author='Guido Baltussen, Sjoerd van Bekkum and Bart van der Grient',publication_date='2018-08',date_accessed='2026-11-20',
+            original_vs_adapted='Original realized-volatility ETF timing proxy inspired by option-implied stock uncertainty research; not a replication',
+            source_category='Original hypothesis, verified peer-reviewed motivation',
+            source_summary='The source studies future stock returns against dispersion in implied volatility normalized by its mean.',
+            source_access='Author-hosted PDF abstract, introduction and measurement/data passages accessed',
+            source_status='Historical rolling volatility is not expected option-implied volatility. OptionMetrics history unavailable here. No claim that the source validates ETF timing or the 0.25 cutoff.',
+            hypothesis='More stable estimated risk may indicate a more favorable environment for long exposure than unstable estimated risk.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes; no options data used',
+            expected_favorable_conditions='Persistent risk conditions without abrupt changes in volatility',
+            expected_failure_conditions='Stable declines, sudden jumps after calm periods, overlapping-estimator artifacts, proxy mismatch and costs',
+            parameters={'fast':{'value':fast,'meaning':'Return count in each rolling sample-volatility estimate'},
+                        'slow':{'value':slow,'meaning':'Total return window containing slow-fast+1 overlapping volatility estimates'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'lskew_premium':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close use {slow} simple returns from {slow+1} closes. '

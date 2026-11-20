@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "purpose": "Version-controlled accepted variant provenance records. Executable metadata rules remain in provenance.py. No registration or trading authorization.",
+  "variants": {
+    "vol_stability:21:126": {
+      "identity": "vol_stability:21:126",
+      "family_id": "vol_stability",
+      "variant_id": "vol_stability:21:126",
+      "created_on": "2026-11-20",
+      "source_type": "original hypothesis",
+      "source_title": "Unknown Unknowns: Uncertainty About Risk and Stock Returns",
+      "source_url": "https://personal.eur.nl/vanbekkum/2018JFQA_unknown_unknowns.pdf",
+      "author": "Guido Baltussen, Sjoerd van Bekkum and Bart van der Grient",
+      "publication_date": "2018-08",
+      "date_accessed": "2026-11-20",
+      "original_vs_adapted": "Original realized-volatility ETF timing proxy inspired by option-implied stock uncertainty research; not a replication",
+      "source_category": "Original hypothesis, verified peer-reviewed motivation",
+      "source_summary": "The source studies future stock returns against dispersion in implied volatility normalized by its mean.",
+      "source_access": "Author-hosted PDF abstract, introduction and measurement/data passages accessed",
+      "source_status": "Historical rolling volatility is not expected option-implied volatility. OptionMetrics history unavailable here. No claim that the source validates ETF timing or the 0.25 cutoff.",
+      "hypothesis": "More stable estimated risk may indicate a more favorable environment for long exposure than unstable estimated risk.",
+      "mechanism": "At each completed close use 126 simple returns from 127 closes. Compute sample standard deviation, denominator 20, for every overlapping 21-return subwindow, giving 106 volatility estimates. Divide their population standard deviation by their mean. Enter or retain long only when this coefficient of variation is strictly below 0.25. Otherwise exit to cash, including warmup or mean volatility <=1e-12. Apply only to subsequent returns. No drift or volatility-level filter.",
+      "entry_exit": "At each completed close use 126 simple returns from 127 closes. Compute sample standard deviation, denominator 20, for every overlapping 21-return subwindow, giving 106 volatility estimates. Divide their population standard deviation by their mean. Enter or retain long only when this coefficient of variation is strictly below 0.25. Otherwise exit to cash, including warmup or mean volatility <=1e-12. Apply only to subsequent returns. No drift or volatility-level filter.",
+      "timeframe": "Completed bars; daily hypothesis, hourly exploratory",
+      "markets": "SPY, QQQ, IWM, TLT, GLD",
+      "data_requirements": "Ordered consistently adjusted positive closes; no options data used",
+      "expected_favorable_conditions": "Persistent risk conditions without abrupt changes in volatility",
+      "expected_failure_conditions": "Stable declines, sudden jumps after calm periods, overlapping-estimator artifacts, proxy mismatch and costs",
+      "parameters": {
+        "fast": {
+          "value": 21,
+          "meaning": "Return count in each rolling sample-volatility estimate"
+        },
+        "slow": {
+          "value": 126,
+          "meaning": "Total return window containing slow-fast+1 overlapping volatility estimates"
+        }
+      },
+      "verified": true,
+      "external_attribution_verified": true,
+      "expectations_are_hypotheses": true,
+      "parent": null,
+      "lineage": null
+    },
+    "max_cooling:18:126": {
+      "identity": "max_cooling:18:126",
+      "family_id": "max_cooling",
+      "variant_id": "max_cooling:18:126",
+      "created_on": "2026-11-19",
+      "source_type": "preprint",
+      "source_title": "Maxing Out: Stocks as Lotteries and the Cross-Section of Expected Returns",
+      "source_url": "https://www.nber.org/papers/w14804",
+      "author": "Turan G. Bali, Nusret Cakici and Robert F. Whitelaw",
+      "publication_date": "2009-03",
+      "date_accessed": "2026-11-08",
+      "original_vs_adapted": "Original ETF time-series rule inspired by stock cross-sectional MAX evidence",
+      "source_category": "Adapted research hypothesis",
+      "source_summary": "The working-paper abstract reports lower subsequent returns for stocks with larger prior-month maximum daily returns.",
+      "source_access": "Verified NBER abstract through search retrieval; full paper not read",
+      "source_status": "ETF timing adaptation is unproven and is not the published stock portfolio.",
+      "hypothesis": "Avoiding relatively elevated positive jumps may reduce exposure to transient exuberance.",
+      "mechanism": "At each completed close compute the last 126 simple returns from 127 closes. Compare the maximum of the latest 18 returns with the median of all overlapping 18-return window maxima in the preceding 108 returns. Enter or remain long only when the recent maximum is strictly positive and strictly below that historical median. Otherwise exit to cash, including ties and insufficient history. Apply positions to subsequent returns only.",
+      "entry_exit": "At each completed close compute the last 126 simple returns from 127 closes. Compare the maximum of the latest 18 returns with the median of all overlapping 18-return window maxima in the preceding 108 returns. Enter or remain long only when the recent maximum is strictly positive and strictly below that historical median. Otherwise exit to cash, including ties and insufficient history. Apply positions to subsequent returns only.",
+      "timeframe": "Completed bars; daily hypothesis, hourly exploratory",
+      "markets": "SPY, QQQ, IWM, TLT, GLD",
+      "data_requirements": "Ordered consistently adjusted positive closes",
+      "expected_favorable_conditions": "Transient positive-jump demand followed by normalization",
+      "expected_failure_conditions": "Broad ETFs lack lottery demand; volatility contraction proxy, crashes without positive jumps, missed rebounds and costs",
+      "parameters": {
+        "fast": {
+          "value": 18,
+          "meaning": "Recent maximum-return window and reference subwindow length"
+        },
+        "slow": {
+          "value": 126,
+          "meaning": "Total return intervals, including recent and preceding reference segment"
+        }
+      },
+      "verified": true,
+      "external_attribution_verified": true,
+      "expectations_are_hypotheses": true,
+      "parent": [
+        "max_cooling",
+        21,
+        126
+      ],
+      "lineage": {
+        "created_on": "2026-11-19",
+        "evidence": {
+          "asset_evidence": [
+            {
+              "challenger_train_informative": true,
+              "challenger_train_robust": false,
+              "challenger_train_score": -1.428064643234132,
+              "delta": 0.30147733347611716,
+              "improved": false,
+              "parent_train_score": -1.7295419767102491,
+              "symbol": "GLD",
+              "train_prefix_sha256": "393e2e56b71e5040bd8de2dac89829c6432a49cbea9f2db3f1280170a740f70e",
+              "training_prices": 1498
+            },
+            {
+              "challenger_train_informative": true,
+              "challenger_train_robust": true,
+              "challenger_train_score": -1.5265558694589232,
+              "delta": 0.6709184428527815,
+              "improved": true,
+              "parent_train_score": -2.1974743123117046,
+              "symbol": "IWM",
+              "train_prefix_sha256": "0bd644d665fca6c74216f47c7caac94161b068b307c35a4956509b361fbd16bc",
+              "training_prices": 1498
+            },
+            {
+              "challenger_train_informative": true,
+              "challenger_train_robust": true,
+              "challenger_train_score": -0.3667301685373974,
+              "delta": 0.2972699700514369,
+              "improved": true,
+              "parent_train_score": -0.6640001385888343,
+              "symbol": "QQQ",
+              "train_prefix_sha256": "462130f33a57f7dd2d272037df70444702cde16751bb745bcb0e8e3836bd901b",
+              "training_prices": 1498
+            },
+            {
+              "challenger_train_informative": true,
+              "challenger_train_robust": true,
+              "challenger_train_score": -0.03990988069135276,
+              "delta": 0.3416688012444735,
+              "improved": true,
+              "parent_train_score": -0.3815786819358263,
+              "symbol": "SPY",
+              "train_prefix_sha256": "837df9132d30d96cac0fff3a66d03c8f3e9019dc8b586e23324779321c5ef9fc",
+              "training_prices": 1498
+            },
+            {
+              "challenger_train_informative": true,
+              "challenger_train_robust": false,
+              "challenger_train_score": -2.3162241631693132,
+              "delta": 0.03480187514837718,
+              "improved": false,
+              "parent_train_score": -2.3510260383176904,
+              "symbol": "TLT",
+              "train_prefix_sha256": "5c8eaa2ec2ce2c4ac22daabb27adf39fd3a46f1f2d853bcb533256a35ca5451f",
+              "training_prices": 1498
+            }
+          ],
+          "assets_evaluated": 5,
+          "improved_assets": 3,
+          "mean_training_score_delta": 0.32922728455463723,
+          "passed": true,
+          "protected_holdout_consulted": false,
+          "selection_data": "training_prefix_only"
+        },
+        "family": "max_cooling",
+        "fast": 18,
+        "parent": [
+          "max_cooling",
+          21,
+          126
+        ],
+        "slow": 126,
+        "status": "RESEARCH_ONLY"
+      }
+    }
+  }
+}
