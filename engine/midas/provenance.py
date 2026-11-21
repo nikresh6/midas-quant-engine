@@ -12,6 +12,34 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'fip_continuity':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close take {slow+1} closes spanning {slow} returns. '
+              'Count strictly rising adjacent closes as up and strictly falling closes as down. '
+              'Exact ties count as neither but remain in the denominator. Enter or retain long '
+              f'only when the final close exceeds the first and 100*(up-down) > {fast}*{slow}. '
+              'Otherwise exit to cash, including equality and insufficient history. '
+              'Apply the target only to the subsequent return. No skipped month or short position.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-21',
+            source_type='peer-reviewed paper',source_title='Frog in the Pan: Continuous Information and Momentum',
+            source_url='https://doi.org/10.1093/rfs/hhu003',
+            author='Zhi Da, Umit G. Gurun and Mitch Warachka',publication_date='2014-07',date_accessed='2026-11-21',
+            original_vs_adapted='Adapted information-discreteness measure; original binary ETF time-series application, not a replication',
+            source_category='Adapted from verified academic research',
+            source_summary='Frequent gradual information may receive less attention; the paper measures continuity using return-sign frequencies conditional on cumulative returns.',
+            method_source_url='https://business.uq.edu.au/sites/default/files/events/files/mitch-warachka-paper.pdf',
+            source_access='Publisher abstract and university-hosted November 2011 manuscript introduction and equation 1 accessed',
+            source_status='Published stock cross-sectional results do not validate ETF timing. Fixed threshold, shorter window, daily rebalancing and no skipped month are unproven adaptations.',
+            hypothesis='Broad sign participation in positive cumulative returns may capture gradual underreaction more effectively than return magnitude alone.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Gradual gains from persistent underreaction',
+            expected_failure_conditions='Sudden reversals, small frequent gains masking rare large losses, highly attended ETFs, changing regimes and turnover costs',
+            parameters={'fast':{'value':fast,'meaning':'Minimum net up-minus-down session share in percentage points, strict threshold'},
+                        'slow':{'value':slow,'meaning':'Number of completed returns in the sign and cumulative-return window'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'vol_stability':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close use {slow} simple returns from {slow+1} closes. '

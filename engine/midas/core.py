@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'fip_continuity' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                not 1 <= self.fast < 100 or self.slow < 20):
+            raise ValueError('FIP continuity needs integer threshold 1..99 and >=20 returns')
         if self.family == 'vol_stability' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 self.fast < 2 or self.slow-self.fast < 20):
@@ -500,6 +504,18 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'fip_continuity':
+        if p.ndim != 1:
+            raise ValueError('FIP continuity requires one-dimensional prices')
+        for t in range(strategy.slow,len(p)):
+            window = p[t-strategy.slow:t+1]
+            # Direct close comparisons avoid ratio overflow and preserve exact ties.
+            up = int(np.count_nonzero(window[1:] > window[:-1]))
+            down = int(np.count_nonzero(window[1:] < window[:-1]))
+            # Zeros stay in the denominator. Integer arithmetic fixes the boundary.
+            pos[t] = (window[-1] > window[0] and
+                      100*(up-down) > strategy.fast*strategy.slow)
+        return pos
     if strategy.family == 'vol_stability':
         if p.ndim != 1:
             raise ValueError('Volatility stability requires one-dimensional prices')
