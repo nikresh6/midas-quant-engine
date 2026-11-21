@@ -167,6 +167,8 @@
       "family_id": "fip_continuity",
       "variant_id": "fip_continuity:20:126",
       "created_on": "2026-11-21",
+      "research_status": "WITHDRAWN_DUPLICATE",
+      "duplicate_of": "https://github.com/nikresh6/midas-quant-engine/pull/11",
       "source_type": "peer-reviewed paper",
       "source_title": "Frog in the Pan: Continuous Information and Momentum",
       "source_url": "https://doi.org/10.1093/rfs/hhu003",
@@ -195,6 +197,47 @@
         "slow": {
           "value": 126,
           "meaning": "Number of completed returns in the sign and cumulative-return window"
+        }
+      },
+      "verified": true,
+      "external_attribution_verified": true,
+      "expectations_are_hypotheses": true,
+      "parent": null,
+      "lineage": null
+    },
+    "bipower_gap:20:126": {
+      "identity": "bipower_gap:20:126",
+      "family_id": "bipower_gap",
+      "variant_id": "bipower_gap:20:126",
+      "created_on": "2026-11-21",
+      "source_type": "original hypothesis",
+      "source_title": "Power and Bipower Variation with Stochastic Volatility and Jumps",
+      "source_url": "https://doi.org/10.1093/jjfinec/nbh001",
+      "author": "Ole E. Barndorff-Nielsen and Neil Shephard",
+      "publication_date": "2004-01",
+      "date_accessed": "2026-11-21",
+      "original_vs_adapted": "Original daily ETF timing proxy adapted from a high-frequency variation estimator, not a replication or jump test",
+      "source_category": "Original hypothesis, verified academic method",
+      "source_summary": "Adjacent absolute-return products can estimate continuous variation robustly to rare jumps under high-frequency asymptotic assumptions.",
+      "method_source_url": "https://public.econ.duke.edu/~get/browse/courses/883/Spr16/COURSE-MATERIALS/Z_Papers/BNSJFEC2004.pdf",
+      "source_access": "University-hosted published paper abstract, introduction and equations 1-3 accessed",
+      "source_status": "Daily observations cannot establish the cited high-frequency jump decomposition. Threshold, finite-sample factor and directional timing are unvalidated adaptations.",
+      "hypothesis": "Positive drift with little isolated-shock variation may persist more reliably than drift dominated by isolated large moves.",
+      "mechanism": "At each completed close use 126 log returns from 127 closes. Scale returns by their maximum absolute magnitude. RV=sum(x*x); BV=(pi/2)*126/(126-1)*sum(abs(x[t]*x[t-1])). Gap=max(0,1-BV/RV). Enter or retain long only when gap < 20/100 and final close exceeds first close. Otherwise exit to cash. Warmup and maximum absolute log return <=1e-12 are cash. Apply only to subsequent returns.",
+      "entry_exit": "At each completed close use 126 log returns from 127 closes. Scale returns by their maximum absolute magnitude. RV=sum(x*x); BV=(pi/2)*126/(126-1)*sum(abs(x[t]*x[t-1])). Gap=max(0,1-BV/RV). Enter or retain long only when gap < 20/100 and final close exceeds first close. Otherwise exit to cash. Warmup and maximum absolute log return <=1e-12 are cash. Apply only to subsequent returns.",
+      "timeframe": "Completed bars; daily proxy hypothesis, hourly exploratory",
+      "markets": "SPY, QQQ, IWM, TLT, GLD",
+      "data_requirements": "Ordered consistently adjusted positive closes",
+      "expected_favorable_conditions": "Persistent drift with diffuse variation",
+      "expected_failure_conditions": "Clustered jumps evade filter, calm declines, abrupt reversals, daily sampling bias, costs and missing profitable jump continuation",
+      "parameters": {
+        "fast": {
+          "value": 20,
+          "meaning": "Maximum positive bipower deficit as percent of squared variation, strict threshold"
+        },
+        "slow": {
+          "value": 126,
+          "meaning": "Completed log-return window length"
         }
       },
       "verified": true,

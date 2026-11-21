@@ -55,8 +55,8 @@ def test_training_only():
  p=prices();b=p.copy();i=int(.55*len(p));b[i:]*=np.linspace(1,5,len(p)-i)
  assert walk_forward_optimize([S],p)==walk_forward_optimize([S],b)
 def test_registry_provenance_and_lineage():
- assert daily_idea(date(2026,11,21))['candidates'][0].family==S.family
- assert sum(s.family==S.family for s in all_candidates())==1
+ assert daily_idea(date(2026,11,21))['candidates'][0].family=='bipower_gap'
+ assert sum(s.family==S.family for s in all_candidates())==0
  saved=json.loads((Path(__file__).parents[1]/'midas/provenance_records.json').read_text())['variants']['fip_continuity:20:126']
  assert saved==metadata(dict(key='fip_continuity:20:126',family=S.family,fast=20,slow=126))
  for f,s in [(17,116),(23,136)]:

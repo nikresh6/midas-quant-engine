@@ -12,6 +12,34 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'bipower_gap':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close use {slow} log returns from {slow+1} closes. '
+              'Scale returns by their maximum absolute magnitude. RV=sum(x*x); '
+              f'BV=(pi/2)*{slow}/({slow}-1)*sum(abs(x[t]*x[t-1])). '
+              f'Gap=max(0,1-BV/RV). Enter or retain long only when gap < {fast}/100 '
+              'and final close exceeds first close. Otherwise exit to cash. Warmup and '
+              'maximum absolute log return <=1e-12 are cash. Apply only to subsequent returns.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-21',
+            source_type='original hypothesis',source_title='Power and Bipower Variation with Stochastic Volatility and Jumps',
+            source_url='https://doi.org/10.1093/jjfinec/nbh001',
+            author='Ole E. Barndorff-Nielsen and Neil Shephard',publication_date='2004-01',date_accessed='2026-11-21',
+            original_vs_adapted='Original daily ETF timing proxy adapted from a high-frequency variation estimator, not a replication or jump test',
+            source_category='Original hypothesis, verified academic method',
+            source_summary='Adjacent absolute-return products can estimate continuous variation robustly to rare jumps under high-frequency asymptotic assumptions.',
+            method_source_url='https://public.econ.duke.edu/~get/browse/courses/883/Spr16/COURSE-MATERIALS/Z_Papers/BNSJFEC2004.pdf',
+            source_access='University-hosted published paper abstract, introduction and equations 1-3 accessed',
+            source_status='Daily observations cannot establish the cited high-frequency jump decomposition. Threshold, finite-sample factor and directional timing are unvalidated adaptations.',
+            hypothesis='Positive drift with little isolated-shock variation may persist more reliably than drift dominated by isolated large moves.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily proxy hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Persistent drift with diffuse variation',
+            expected_failure_conditions='Clustered jumps evade filter, calm declines, abrupt reversals, daily sampling bias, costs and missing profitable jump continuation',
+            parameters={'fast':{'value':fast,'meaning':'Maximum positive bipower deficit as percent of squared variation, strict threshold'},
+                        'slow':{'value':slow,'meaning':'Completed log-return window length'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'fip_continuity':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close take {slow+1} closes spanning {slow} returns. '
@@ -22,6 +50,7 @@ def metadata(row,lineage=None):
               'Apply the target only to the subsequent return. No skipped month or short position.')
         return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
             created_on=lineage['created_on'] if lineage else '2026-11-21',
+            research_status='WITHDRAWN_DUPLICATE',duplicate_of='https://github.com/nikresh6/midas-quant-engine/pull/11',
             source_type='peer-reviewed paper',source_title='Frog in the Pan: Continuous Information and Momentum',
             source_url='https://doi.org/10.1093/rfs/hhu003',
             author='Zhi Da, Umit G. Gurun and Mitch Warachka',publication_date='2014-07',date_accessed='2026-11-21',

@@ -1,3 +1,5 @@
+> WITHDRAWN AS DUPLICATE, November 21, 2026. A final cross-check found PR #11 already implements the same sign-participation hypothesis. The earlier assertion of novelty below is incorrect. Commit 428bb98c44d29263be88dd8456ac03633ff636fa was published prematurely and briefly served by Render. Its authenticated response showed no forward evidence for these identities. The correcting release removes fip_continuity from the candidate registry, retains its code/tests/provenance and historical diagnostics for audit, and replaces today's dated discovery with bipower_gap:20:126. No orders or flag changes were made. Do not count this as a new family or a qualified strategy. Prior PR: https://github.com/nikresh6/midas-quant-engine/pull/11
+
 # Information continuity, 2026-11-21
 
 Family fip_continuity. Stable variant fip_continuity:20:126. Research-only, no parent, zero qualified ETFs.
