@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-11-22': (
+        'median_block',
+        'Positive median of disjoint block mean log returns predicts robust drift',
+        ((9, 126),),
+    ),
     # Supersedes duplicate fip_continuity registration from commit 428bb98.
     # Its report and provenance remain as rejected audit evidence; PR 11 predates it.
     '2026-11-21': (

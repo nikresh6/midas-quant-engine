@@ -245,6 +245,46 @@
       "expectations_are_hypotheses": true,
       "parent": null,
       "lineage": null
+    },
+    "median_block:9:126": {
+      "identity": "median_block:9:126",
+      "family_id": "median_block",
+      "variant_id": "median_block:9:126",
+      "created_on": "2026-11-22",
+      "source_type": "original hypothesis",
+      "source_title": "Mean estimation and regression under heavy-tailed distributions, a survey",
+      "source_url": "https://arxiv.org/abs/1906.04280",
+      "author": "Gabor Lugosi and Shahar Mendelson",
+      "publication_date": "2019-06-10",
+      "date_accessed": "2026-11-22",
+      "original_vs_adapted": "Original ETF timing hypothesis using an adapted median-of-means estimator, not a trading-paper replication",
+      "source_category": "Original hypothesis, verified statistical method",
+      "source_summary": "A median across separate sample means reduces sensitivity to a minority of contaminated blocks.",
+      "source_access": "ArXiv abstract and PDF median-of-means discussion accessed",
+      "source_status": "Independent-sample statistical guarantees do not establish alpha or confidence bounds for dependent market returns.",
+      "hypothesis": "Positive robust block drift may persist when ordinary cumulative returns are distorted by isolated shocks.",
+      "mechanism": "After 126 completed returns, retain the newest 9*floor(126/9) log returns, discard the oldest remainder, and divide chronologically into 9 equal nonoverlapping blocks. Compute each block arithmetic mean log return, then their median, averaging the two middle means for even block counts. Enter or retain long only if this median is strictly positive. Otherwise exit to cash, including zero and warmup. Apply target to subsequent returns only.",
+      "entry_exit": "After 126 completed returns, retain the newest 9*floor(126/9) log returns, discard the oldest remainder, and divide chronologically into 9 equal nonoverlapping blocks. Compute each block arithmetic mean log return, then their median, averaging the two middle means for even block counts. Enter or retain long only if this median is strictly positive. Otherwise exit to cash, including zero and warmup. Apply target to subsequent returns only.",
+      "timeframe": "Completed bars; daily hypothesis, hourly exploratory",
+      "markets": "SPY, QQQ, IWM, TLT, GLD",
+      "data_requirements": "Ordered consistently adjusted positive closes",
+      "expected_favorable_conditions": "Persistent positive drift with a minority of contaminated blocks",
+      "expected_failure_conditions": "Regime changes, dependent blocks, alignment sensitivity, missed rare gains, persistent losses and turnover costs",
+      "parameters": {
+        "fast": {
+          "value": 9,
+          "meaning": "Number of disjoint equal-size blocks, at least three"
+        },
+        "slow": {
+          "value": 126,
+          "meaning": "Warmup return window; oldest remainder discarded to form equal blocks"
+        }
+      },
+      "verified": true,
+      "external_attribution_verified": true,
+      "expectations_are_hypotheses": true,
+      "parent": null,
+      "lineage": null
     }
   }
 }

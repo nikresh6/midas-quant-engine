@@ -12,6 +12,33 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'median_block':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'After {slow} completed returns, retain the newest {fast}*floor({slow}/{fast}) '
+              f'log returns, discard the oldest remainder, and divide chronologically into {fast} '
+              'equal nonoverlapping blocks. Compute each block arithmetic mean log return, '
+              'then their median, averaging the two middle means for even block counts. '
+              'Enter or retain long only if this median is strictly positive. Otherwise exit '
+              'to cash, including zero and warmup. Apply target to subsequent returns only.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-22',
+            source_type='original hypothesis',source_title='Mean estimation and regression under heavy-tailed distributions, a survey',
+            source_url='https://arxiv.org/abs/1906.04280',author='Gabor Lugosi and Shahar Mendelson',
+            publication_date='2019-06-10',date_accessed='2026-11-22',
+            original_vs_adapted='Original ETF timing hypothesis using an adapted median-of-means estimator, not a trading-paper replication',
+            source_category='Original hypothesis, verified statistical method',
+            source_summary='A median across separate sample means reduces sensitivity to a minority of contaminated blocks.',
+            source_access='ArXiv abstract and PDF median-of-means discussion accessed',
+            source_status='Independent-sample statistical guarantees do not establish alpha or confidence bounds for dependent market returns.',
+            hypothesis='Positive robust block drift may persist when ordinary cumulative returns are distorted by isolated shocks.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes',
+            expected_favorable_conditions='Persistent positive drift with a minority of contaminated blocks',
+            expected_failure_conditions='Regime changes, dependent blocks, alignment sensitivity, missed rare gains, persistent losses and turnover costs',
+            parameters={'fast':{'value':fast,'meaning':'Number of disjoint equal-size blocks, at least three'},
+                        'slow':{'value':slow,'meaning':'Warmup return window; oldest remainder discarded to form equal blocks'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'bipower_gap':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close use {slow} log returns from {slow+1} closes. '

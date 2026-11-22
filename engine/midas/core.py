@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'median_block' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                self.fast < 3 or self.slow < 2*self.fast):
+            raise ValueError('Median block needs integer block count >=3 and >=2 returns per block')
         if self.family == 'bipower_gap' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 not 1 <= self.fast < 100 or self.slow < 20):
@@ -526,6 +530,15 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'median_block':
+        if p.ndim != 1:
+            raise ValueError('Median block requires one-dimensional prices')
+        k = strategy.fast
+        m = strategy.slow // k
+        for t in range(strategy.slow, len(p)):
+            r = np.diff(np.log(p[t-k*m:t+1]))
+            pos[t] = np.median(r.reshape(k, m).mean(axis=1)) > 0
+        return pos
     if strategy.family == 'bipower_gap':
         if p.ndim != 1:
             raise ValueError('Bipower gap requires one-dimensional prices')
