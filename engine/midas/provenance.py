@@ -12,6 +12,34 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'passage_speed':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close take {slow+1} closes. For every starting close '
+              'with all ten subsequent closes inside that window, measure the first lag 1..10 '
+              f'whose cumulative log return reaches +{fast}/100 and separately -{fast}/100. '
+              'Assign 11 to a threshold not reached within ten bars. Include every eligible '
+              'start, including both censored outcomes. Enter or retain long only when the '
+              'sum of gain times is strictly smaller than the sum of loss times. Otherwise '
+              'exit to cash, including equality and warmup. Apply only to subsequent returns.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-23',
+            source_type='original hypothesis',source_title='Inverse Statistics in Economics: The gain-loss asymmetry',
+            source_url='https://arxiv.org/abs/cond-mat/0211039',author='Mogens H. Jensen, Anders Johansen and Ingve Simonsen',
+            publication_date='2002-11-02',date_accessed='2026-11-23',
+            original_vs_adapted='Original rolling ETF timing hypothesis adapted from first-passage statistics; not a replication of the descriptive DJIA study',
+            source_category='Original hypothesis, verified statistical motivation',
+            source_summary='The paper compares waiting-time distributions for first reaching equal positive and negative log-return thresholds.',
+            source_access='ArXiv abstract and PDF first-passage definition accessed',
+            source_status='The source does not validate this trading rule. Fixed ten-bar censoring, rolling averages, raw undetrended prices and directional timing are adaptations.',
+            hypothesis='A market where recent completed gains reach a fixed target faster than losses may have persistent favorable directional pressure.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes, no intrabar barrier fills assumed',
+            expected_favorable_conditions='Persistent favorable first-passage asymmetry',
+            expected_failure_conditions='Regime reversals, overlapping paths, censoring and horizon sensitivity, threshold scale mismatch and costs',
+            parameters={'fast':{'value':fast,'meaning':'Symmetric cumulative log-return barrier in percentage points'},
+                        'slow':{'value':slow,'meaning':'Completed return window; each historical start needs ten fully observed subsequent bars'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'median_block':
         fast,slow=row['fast'],row['slow']
         rule=(f'After {slow} completed returns, retain the newest {fast}*floor({slow}/{fast}) '

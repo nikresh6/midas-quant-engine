@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'passage_speed' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                not 1 <= self.fast < 100 or self.slow < 30):
+            raise ValueError('Passage speed needs integer log-percent threshold and >=30 returns')
         if self.family == 'median_block' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 self.fast < 3 or self.slow < 2*self.fast):
@@ -530,6 +534,20 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'passage_speed':
+        if p.ndim != 1:
+            raise ValueError('Passage speed requires one-dimensional prices')
+        for t in range(strategy.slow, len(p)):
+            w = np.log(p[t-strategy.slow:t+1])
+            paths = np.lib.stride_tricks.sliding_window_view(w, 11)
+            changes = paths[:, 1:] - paths[:, :1]
+            up = changes >= strategy.fast/100
+            down = changes <= -strategy.fast/100
+            # No-hit paths retain the fixed censor value; never drop them.
+            tu = np.where(up.any(axis=1), up.argmax(axis=1)+1, 11)
+            td = np.where(down.any(axis=1), down.argmax(axis=1)+1, 11)
+            pos[t] = tu.sum() < td.sum()
+        return pos
     if strategy.family == 'median_block':
         if p.ndim != 1:
             raise ValueError('Median block requires one-dimensional prices')

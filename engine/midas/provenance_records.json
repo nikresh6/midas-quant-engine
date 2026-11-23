@@ -285,6 +285,46 @@
       "expectations_are_hypotheses": true,
       "parent": null,
       "lineage": null
+    },
+    "passage_speed:2:126": {
+      "identity": "passage_speed:2:126",
+      "family_id": "passage_speed",
+      "variant_id": "passage_speed:2:126",
+      "created_on": "2026-11-23",
+      "source_type": "original hypothesis",
+      "source_title": "Inverse Statistics in Economics: The gain-loss asymmetry",
+      "source_url": "https://arxiv.org/abs/cond-mat/0211039",
+      "author": "Mogens H. Jensen, Anders Johansen and Ingve Simonsen",
+      "publication_date": "2002-11-02",
+      "date_accessed": "2026-11-23",
+      "original_vs_adapted": "Original rolling ETF timing hypothesis adapted from first-passage statistics; not a replication of the descriptive DJIA study",
+      "source_category": "Original hypothesis, verified statistical motivation",
+      "source_summary": "The paper compares waiting-time distributions for first reaching equal positive and negative log-return thresholds.",
+      "source_access": "ArXiv abstract and PDF first-passage definition accessed",
+      "source_status": "The source does not validate this trading rule. Fixed ten-bar censoring, rolling averages, raw undetrended prices and directional timing are adaptations.",
+      "hypothesis": "A market where recent completed gains reach a fixed target faster than losses may have persistent favorable directional pressure.",
+      "mechanism": "At each completed close take 127 closes. For every starting close with all ten subsequent closes inside that window, measure the first lag 1..10 whose cumulative log return reaches +2/100 and separately -2/100. Assign 11 to a threshold not reached within ten bars. Include every eligible start, including both censored outcomes. Enter or retain long only when the sum of gain times is strictly smaller than the sum of loss times. Otherwise exit to cash, including equality and warmup. Apply only to subsequent returns.",
+      "entry_exit": "At each completed close take 127 closes. For every starting close with all ten subsequent closes inside that window, measure the first lag 1..10 whose cumulative log return reaches +2/100 and separately -2/100. Assign 11 to a threshold not reached within ten bars. Include every eligible start, including both censored outcomes. Enter or retain long only when the sum of gain times is strictly smaller than the sum of loss times. Otherwise exit to cash, including equality and warmup. Apply only to subsequent returns.",
+      "timeframe": "Completed bars; daily hypothesis, hourly exploratory",
+      "markets": "SPY, QQQ, IWM, TLT, GLD",
+      "data_requirements": "Ordered consistently adjusted positive closes, no intrabar barrier fills assumed",
+      "expected_favorable_conditions": "Persistent favorable first-passage asymmetry",
+      "expected_failure_conditions": "Regime reversals, overlapping paths, censoring and horizon sensitivity, threshold scale mismatch and costs",
+      "parameters": {
+        "fast": {
+          "value": 2,
+          "meaning": "Symmetric cumulative log-return barrier in percentage points"
+        },
+        "slow": {
+          "value": 126,
+          "meaning": "Completed return window; each historical start needs ten fully observed subsequent bars"
+        }
+      },
+      "verified": true,
+      "external_attribution_verified": true,
+      "expectations_are_hypotheses": true,
+      "parent": null,
+      "lineage": null
     }
   }
 }
