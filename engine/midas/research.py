@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-11-24': (
+        'tail_compensation',
+        'Heavy downside-tail shape predicts compensation for rare-loss risk',
+        ((10, 126),),
+    ),
     '2026-11-23': (
         'passage_speed',
         'Faster completed gain passage than loss passage predicts positive subsequent returns',

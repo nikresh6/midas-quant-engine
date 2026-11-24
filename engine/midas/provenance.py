@@ -12,6 +12,35 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'tail_compensation':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close calculate {slow} log returns. Keep strictly negative '
+              'returns as positive loss magnitudes and sort largest first. Require at least '
+              f'{fast+1} losses. Gamma is the mean log magnitude of the largest {fast} losses '
+              f'minus the log magnitude of loss rank {fast+1}. Enter or retain long only '
+              'when gamma is strictly greater than 1/3. Otherwise exit to cash, including '
+              'equality, tied-tail zero gamma, insufficient losses and warmup. Apply only '
+              'to subsequent returns. No positive-drift filter.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-24',
+            source_type='original hypothesis',source_title='Tail Risk and Asset Prices',
+            source_url='https://doi.org/10.1093/rfs/hhu039',author='Bryan Kelly and Hao Jiang',
+            publication_date='2014-06-16',date_accessed='2026-11-24',
+            original_vs_adapted='Original single-ETF rolling tail-shape timing proxy inspired by cross-sectional tail-risk compensation research, not a replication',
+            source_category='Original hypothesis, verified academic motivation',
+            source_summary='The source estimates common tail risk from many stock returns and relates it to subsequent returns.',
+            source_access='Publisher and NBER abstract retrieved; NBER full PDF access returned 403, no full-paper reading claimed',
+            method_source_url='https://search.r-project.org/CRAN/refmans/ReIns/html/Hill.html',
+            source_status='No cross-sectional common factor is estimated here. Fixed tail count, 1/3 threshold and daily timing are unvalidated adaptations; a finite sample does not prove a Pareto law or moment existence.',
+            hypothesis='A heavier realized downside tail may proxy risk that subsequently earns compensation.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes and at least fast+1 negative returns',
+            expected_favorable_conditions='Tail risk priced before compensation is realized',
+            expected_failure_conditions='Continuing crashes, sparse extremes, threshold and sample bias, non-Pareto losses, single-ETF proxy mismatch and costs',
+            parameters={'fast':{'value':fast,'meaning':'Number of largest losses used in Hill log-excess average'},
+                        'slow':{'value':slow,'meaning':'Completed log-return window from which negative losses are selected'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'passage_speed':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close take {slow+1} closes. For every starting close '

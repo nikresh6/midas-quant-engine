@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'tail_compensation' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                self.fast < 5 or self.slow < 3*self.fast):
+            raise ValueError('Tail compensation needs integer tail count >=5 and slow >=3*fast')
         if self.family == 'passage_speed' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 not 1 <= self.fast < 100 or self.slow < 30):
@@ -534,6 +538,19 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'tail_compensation':
+        if p.ndim != 1:
+            raise ValueError('Tail compensation requires one-dimensional prices')
+        for t in range(strategy.slow, len(p)):
+            r = np.diff(np.log(p[t-strategy.slow:t+1]))
+            losses = np.sort(-r[r < 0])[::-1]
+            k = strategy.fast
+            if len(losses) <= k:
+                continue
+            # Difference of logs avoids overflow in extreme loss ratios.
+            gamma = np.mean(np.log(losses[:k])-np.log(losses[k]))
+            pos[t] = gamma > 1/3
+        return pos
     if strategy.family == 'passage_speed':
         if p.ndim != 1:
             raise ValueError('Passage speed requires one-dimensional prices')
