@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-11-28': (
+        'permutation_order',
+        'Low four-return permutation entropy identifies ordered positive drift worth following',
+        ((90, 126),),
+    ),
     '2026-11-24': (
         'tail_compensation',
         'Heavy downside-tail shape predicts compensation for rare-loss risk',

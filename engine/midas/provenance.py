@@ -12,6 +12,35 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'permutation_order':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close calculate {slow} log returns and every overlapping '
+              'four-return ordering. Exclude patterns with any adjacent sorted gap <=1e-12; '
+              'never jitter or fill ties. Require at least 96 usable patterns. Compute '
+              'minus sum(p*log(p))/log(24) from relative ordering frequencies. Enter or '
+              f'retain long only if entropy is strictly below {fast}/100 and the current '
+              f'close exceeds the close {slow} bars earlier. Otherwise exit to cash, '
+              'including equality, insufficient patterns and warmup. Apply only to subsequent returns.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-28',
+            source_type='original hypothesis',source_title='Permutation Entropy: A Natural Complexity Measure for Time Series',
+            source_url='https://doi.org/10.1103/PhysRevLett.88.174102',author='Christoph Bandt and Bernd Pompe',
+            publication_date='2002-04-11',date_accessed='2026-11-28',
+            original_vs_adapted='Original ETF trend-conditioning hypothesis using adapted ordinal entropy; not a trading-paper replication',
+            source_category='Original hypothesis, verified statistical method',
+            source_summary='Relative frequencies of neighboring-value orderings quantify temporal complexity.',
+            source_access='Publisher abstract and February 18, 2002 manuscript PDF, definitions and normalized entropy discussion accessed',
+            method_source_url='https://materias.df.uba.ar/dnla2019c1/files/2019/03/permutation_entropy.pdf',
+            source_status='The source does not establish ETF alpha. Four returns, 96-pattern minimum, deterministic tie exclusion and 90 percent seed threshold are predeclared research choices, not significance tests.',
+            hypothesis='Ordered rather than nearly uniform return patterns may identify positive trends with less noise and better subsequent cost-adjusted returns.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes; at least 96 strict four-return patterns',
+            expected_favorable_conditions='Stable ordered return dynamics during positive drift',
+            expected_failure_conditions='Order without directional predictability, regime shifts, overlapping-pattern dependence, finite-sample entropy bias, ties, sparse exposure and costs',
+            parameters={'fast':{'value':fast,'meaning':'Strict normalized permutation entropy ceiling in percent'},
+                        'slow':{'value':slow,'meaning':'Completed log-return window; embedding dimension fixed at four'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'tail_compensation':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close calculate {slow} log returns. Keep strictly negative '

@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'permutation_order' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                not 1 <= self.fast < 100 or self.slow < 99):
+            raise ValueError('Permutation order needs integer entropy percent 1..99 and >=99 returns')
         if self.family == 'tail_compensation' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 self.fast < 5 or self.slow < 3*self.fast):
@@ -527,6 +531,28 @@ def bipower_gap(returns):
     return max(0.,1-bv/rv)
 
 
+def permutation_entropy4(returns):
+    """Normalized four-value ordinal entropy, None for insufficient strict patterns.
+
+    Adjacent sorted gaps <=1e-12 are treated as ties and excluded, without jitter.
+    Ninety-six usable overlapping patterns are required, not independent samples.
+    """
+    r = np.asarray(returns, dtype=float)
+    if r.ndim != 1 or not np.isfinite(r).all():
+        raise ValueError('Permutation entropy needs finite one-dimensional returns')
+    if len(r) < 99:
+        return None
+    windows = np.lib.stride_tricks.sliding_window_view(r, 4)
+    valid = (np.diff(np.sort(windows, axis=1), axis=1) > 1e-12).all(axis=1)
+    if valid.sum() < 96:
+        return None
+    order = np.argsort(windows[valid], axis=1)
+    codes = order @ np.array([1, 4, 16, 64])
+    counts = np.bincount(codes, minlength=256)
+    probabilities = counts[counts > 0] / valid.sum()
+    return float(-np.dot(probabilities, np.log(probabilities)) / np.log(24))
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -538,6 +564,15 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'permutation_order':
+        if p.ndim != 1:
+            raise ValueError('Permutation order requires one-dimensional prices')
+        for t in range(strategy.slow, len(p)):
+            r = np.diff(np.log(p[t-strategy.slow:t+1]))
+            entropy = permutation_entropy4(r)
+            pos[t] = (entropy is not None and entropy < strategy.fast/100
+                      and p[t] > p[t-strategy.slow])
+        return pos
     if strategy.family == 'tail_compensation':
         if p.ndim != 1:
             raise ValueError('Tail compensation requires one-dimensional prices')
