@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'bounce_relief' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                self.fast < 21 or self.slow-self.fast < 21):
+            raise ValueError('Bounce relief needs integer windows with >=21 returns in each segment')
         if self.family == 'permutation_order' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 not 1 <= self.fast < 100 or self.slow < 99):
@@ -553,6 +557,24 @@ def permutation_entropy4(returns):
     return float(-np.dot(probabilities, np.log(probabilities)) / np.log(24))
 
 
+def roll_bounce_proxy(returns):
+    """Return-based Roll-inspired proxy, NOT a verified executable spread.
+
+    Sample lag-one covariance centers the two paired vectors separately.
+    Nonnegative or numerically negligible covariance is unidentified, not zero cost.
+    """
+    r = np.asarray(returns, dtype=float)
+    if r.ndim != 1 or not np.isfinite(r).all():
+        raise ValueError('Bounce proxy needs finite one-dimensional returns')
+    if len(r) < 21:
+        return None
+    x, y = r[:-1], r[1:]
+    covariance = float(np.dot(x-x.mean(), y-y.mean()) / (len(x)-1))
+    if not np.isfinite(covariance) or covariance >= -1e-24:
+        return None
+    return 2*sqrt(-covariance)
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -564,6 +586,15 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'bounce_relief':
+        if p.ndim != 1:
+            raise ValueError('Bounce relief requires one-dimensional prices')
+        for t in range(strategy.slow, len(p)):
+            r = np.diff(np.log(p[t-strategy.slow:t+1]))
+            recent = roll_bounce_proxy(r[-strategy.fast:])
+            older = roll_bounce_proxy(r[:-strategy.fast])
+            pos[t] = recent is not None and older is not None and recent < .75*older
+        return pos
     if strategy.family == 'permutation_order':
         if p.ndim != 1:
             raise ValueError('Permutation order requires one-dimensional prices')

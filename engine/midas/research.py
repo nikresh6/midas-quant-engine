@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-11-29': (
+        'bounce_relief',
+        'Falling return-based bid-ask-bounce proxy predicts subsequent liquidity relief',
+        ((21, 126),),
+    ),
     '2026-11-28': (
         'permutation_order',
         'Low four-return permutation entropy identifies ordered positive drift worth following',

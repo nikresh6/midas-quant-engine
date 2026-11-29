@@ -12,6 +12,35 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'bounce_relief':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close calculate {slow} log returns. Split the latest '
+              f'{fast} returns from the preceding {slow-fast}, with no cross-boundary pair. '
+              'In each segment form x=r[:-1] and y=r[1:], center each separately, and '
+              'compute sum((x-mean(x))*(y-mean(y)))/(len(x)-1). Require both covariances '
+              'strictly below -1e-24. Each bounce proxy is 2*sqrt(-covariance). Enter '
+              'or retain long only if the recent proxy is strictly less than 0.75 times '
+              'the older proxy. Otherwise exit to cash, including equality, unidentified '
+              'covariance and warmup. Apply only to subsequent returns; no drift or latest-return-sign filter.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-29',
+            source_type='original hypothesis',source_title='A Simple Implicit Measure of the Effective Bid-Ask Spread in an Efficient Market',
+            source_url='https://doi.org/10.1111/j.1540-6261.1984.tb03897.x',author='Richard Roll',
+            publication_date='1984-09',date_accessed='2026-11-29',
+            original_vs_adapted='Original ETF timing hypothesis adapting the Roll covariance proxy to log returns and disjoint rolling segments, not a replication',
+            source_category='Original hypothesis, verified microstructure motivation',
+            source_summary='Under efficiency and stationarity assumptions, negative serial covariance of price changes relates to effective spread.',
+            source_access='Publisher full-text method and assumptions accessed',
+            source_status='Daily log-return covariance is an unverified liquidity proxy, not a quote, measured spread or permission to lower trading costs. Segment lengths, 25 percent contraction and timing are unvalidated adaptations.',
+            hypothesis='A contraction in inferred trading friction may precede improved liquidity and subsequent ETF returns.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted positive closes; at least 21 returns per disjoint segment',
+            expected_favorable_conditions='Easing temporary trading friction before prices incorporate improved liquidity',
+            expected_failure_conditions='Return predictability unrelated to spreads, nonstationarity, noisy daily covariance, unidentified positive covariance, crashes and costs',
+            parameters={'fast':{'value':fast,'meaning':'Number of recent completed log returns'},
+                        'slow':{'value':slow,'meaning':'Total completed return window; older segment has slow minus fast returns'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'permutation_order':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close calculate {slow} log returns and every overlapping '
