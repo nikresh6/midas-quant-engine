@@ -419,6 +419,15 @@ function EvidencePriorities({ data, rows, open }) {
       {promising.length ? <div className="table-wrap"><table><thead><tr><th>Strategy</th><th>ETF excess / year</th><th>Forward sessions</th><th>Active / cash</th></tr></thead><tbody>
         {promising.map(r => <tr key={r.key}><td><button className="text-button" onClick={() => open(r)}>{r.symbol} · {title(r)}</button></td><td>{pct(alpha(r))}</td><td>{number(r.forward?.observations)}</td><td>{number(r.forward?.active_sessions)} / {number(r.forward?.cash_sessions)}</td></tr>)}
       </tbody></table></div> : <Empty>No comparable positive historical excess candidates.</Empty>}
+      <h3>Fixed multi-ETF prospective control</h3>
+      {data?.portfolio_control ? <>
+        <div className="metrics">
+          <Metric label="Matched forward sessions" value={number(data.portfolio_control.sessions)} note={"Decisions from " + date(data.portfolio_control.start)} />
+          <Metric label="Hypothetical portfolio return" value={pct(data.portfolio_control.return)} />
+          <Metric label="Equal-weight passive excess" value={pct(data.portfolio_control.excess_return)} />
+        </div>
+        <p className="footnote">Fixed trend 20/80 on all five ETFs. {number(data.portfolio_control.unmatched_decision_dates)} unmatched resolved dates excluded. {data.portfolio_control.method} Research only; no broker orders or portfolio qualification.</p>
+      </> : <Empty>Fixed prospective control awaits updated backend telemetry.</Empty>}
       <h3>Latest training rejection reasons</h3>
       {Object.keys(failures).length ? <p className="body-note">{Object.entries(failures).map(([reason,count]) => reason.replaceAll("_"," ") + ": " + count).join(" · ")}</p> : <p className="body-note">No detailed new rejection reasons available in the latest training report.</p>}
       <p className="footnote">Zero return alone does not establish zero exposure. Counts describe the stored recent forward window; no observations are created by this panel.</p>
