@@ -102,3 +102,24 @@ def test_forward_spy_join_uses_only_real_resolved_same_date(tmp_path,monkeypatch
     assert without_spy['TLT:trend:20:80']['excess_spy_total_return'] is None
     assert without_spy['TLT:trend:20:80']['beats_spy'] is None
     assert without_spy['TLT:trend:20:80']['eligible_shadow'] is False
+
+
+def test_forward_exposure_distinguishes_cash_active_and_pending(tmp_path, monkeypatch):
+    monkeypatch.delenv('TIDB_HOST', raising=False)
+    monkeypatch.setenv('MIDAS_ENV', 'development')
+    monkeypatch.setenv('MIDAS_SQLITE_PATH', str(tmp_path/'exposure.db'))
+    store = Storage()
+    key = 'SPY:trend:20:80'
+    with store.connect() as db:
+        for day, signal, ret, benchmark in [(2, 0., 0., .01), (3, 1., 0., .0016), (4, 1., None, None)]:
+            db.cursor().execute(
+                'INSERT INTO strategy_shadows(strategy_key,symbol,bar_time,close_price,signal,created_at,evidence_policy,realized_return,benchmark_return) VALUES (?,?,?,?,?,?,?,?,?)',
+                (key, 'SPY', f'2026-11-{day:02}T04:00:00Z', 100., signal,
+                 '2026-11-04T00:00:00', 'delayed-v3', ret, benchmark))
+    row = store.shadow_leaders()[0]
+    assert row['return'] == 0.
+    assert row['observations'] == 2
+    assert row['active_sessions'] == 1
+    assert row['cash_sessions'] == 1
+    assert row['pending_outcomes'] == 1
+    assert not row['eligible_shadow']
