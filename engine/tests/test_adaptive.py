@@ -134,8 +134,8 @@ def test_missing_real_price_data_never_registers_strategy():
     assert report["accepted"] is None
 
 
-def test_reviewed_code_registry_change_restarts_screening_on_frozen_training(monkeypatch):
-    """A new reviewed code hypothesis is a new input, but forward/OOS is not."""
+def test_reviewed_registry_change_does_not_repeat_identical_failed_training_pairs(monkeypatch):
+    """Registry growth cannot turn cached failed training screens into new learning."""
     store = FakeStore()
     prices = data_for_symbols()
     rows = [{"symbol": symbol, "optimization": {"trials": [{
@@ -164,9 +164,11 @@ def test_reviewed_code_registry_change_restarts_screening_on_frozen_training(mon
     monkeypatch.setattr(adaptive, "all_candidates",
                         lambda: original() + [Strategy("Reviewed", "reviewed_new", 5, 40)])
     changed = adaptive.improve_daily(store, date(2026, 11, 18), prices, rows)
-    assert changed["proposals_screened"] > 0
+    assert changed["proposals_screened"] == 0
     assert changed["reviewed_registry_variants"] == len(original()) + 1
-    assert len(calls) > previous_calls
+    assert len(calls) == previous_calls
+    assert changed["identical_failed_screens_skipped"] > 0
+    assert first["screened_summary"][0]["failure_reasons"]
     assert changed["paper_eligible"] is False
     assert changed["forward_sessions_inherited"] == 0
     assert store.get_state(adaptive.REGISTRY_KEY) is None
