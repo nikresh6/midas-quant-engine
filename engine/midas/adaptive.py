@@ -24,6 +24,8 @@ REGISTRY_KEY = "adaptive:variants:v1"
 LATEST_KEY = "adaptive:latest:v1"
 MAX_ADAPTIVE_VARIANTS = 60
 MAX_DAILY_CHALLENGERS = 6
+# Bump only after a reviewed change to the training evaluator or its costs.
+SCREEN_VERSION = "v4"
 MIN_ASSETS = 3
 MIN_IMPROVED_ASSETS = 3
 MIN_MEAN_IMPROVEMENT = 0.15
@@ -152,6 +154,32 @@ def _compare_on_training(parent, challenger, price_data, training_counts=None):
             "protected_holdout_consulted": False}
 
 
+def _screen_key(training_digest, parent, challenger):
+    """An identical pair on the same frozen input is one experiment, not progress."""
+    identity = json.dumps([_identity(parent), _identity(challenger)], separators=(",", ":"))
+    return f"adaptive:screen:{SCREEN_VERSION}:{training_digest}:{sha256(identity.encode()).hexdigest()}"
+
+
+def _failure_reasons(assessment):
+    """Explicit training-only gate diagnostics; older records may lack detail."""
+    reasons = []
+    assets = assessment.get("asset_evidence") or []
+    if assessment["assets_evaluated"] < MIN_ASSETS:
+        reasons.append("insufficient_assets")
+    if assets and sum(bool(x.get("challenger_train_informative")) for x in assets) < MIN_ASSETS:
+        reasons.append("insufficient_training_activity")
+    if assets and sum(bool(x.get("challenger_train_robust")) for x in assets) < MIN_ASSETS:
+        reasons.append("training_robustness")
+    if assessment["improved_assets"] < max(MIN_IMPROVED_ASSETS, ceil(assessment["assets_evaluated"] * 0.6)):
+        reasons.append("insufficient_cross_asset_improvement")
+    delta = assessment.get("mean_training_score_delta")
+    if delta is None or delta < MIN_MEAN_IMPROVEMENT:
+        reasons.append("insufficient_mean_improvement")
+    if assets and min(x["delta"] for x in assets) <= -1.0:
+        reasons.append("large_asset_regression")
+    return reasons
+
+
 def improve_daily(store, day: date, bars_by_symbol: Mapping, evaluations, training_counts=None):
     """Attempt one training-only improvement, persist the decision every day.
 
@@ -184,57 +212,64 @@ def improve_daily(store, day: date, bars_by_symbol: Mapping, evaluations, traini
         if len(price_data) < MIN_ASSETS:
             report["status"] = "INSUFFICIENT_REAL_PRICE_DATA"
         else:
-            # Re-screen when NEW code-reviewed hypotheses arrive, without
-            # moving the protected holdout or retuning to forward outcomes.
-            training_digest = sha256(b''.join(
-                np.asarray(p[:(training_counts or {}).get(k,int(len(p)*TRAIN_SHARE))],
-                           dtype='<f8').tobytes()
-                for k,p in sorted(price_data.items()))).hexdigest()
-            # Include only reviewed code-defined candidates, not newly accepted
-            # adaptive children, to prevent endless self-triggered rescreening.
-            reviewed_ids = sorted(_identity(s) for s in all_candidates())
-            registry_digest = sha256(json.dumps(reviewed_ids).encode()).hexdigest()
-            digest = sha256((training_digest + ':' + registry_digest).encode()).hexdigest()
-            report['reviewed_registry_variants'] = len(reviewed_ids)
-            report['trigger'] = 'frozen_training_or_reviewed_registry_changed'
-            if store.get_state('adaptive:last-training-input:v3') == digest:
-                report['status'] = 'NO_NEW_TRAINING_EVIDENCE'
-                report['reason'] = ('Frozen training prices and code-reviewed '
-                                    'strategy registry are unchanged. New market '
-                                    'closes are forward evidence, not training.')
-                store.set_state(f'adaptive:decision:{day_text}:v1',report)
-                store.set_state(LATEST_KEY,report)
-                return report
+            # Key experiments by actual frozen training inputs, not registry size.
+            # Include symbol names, boundaries and price hashes to avoid ambiguous joins.
+            input_rows = []
+            for symbol, prices in sorted(price_data.items()):
+                boundary = (training_counts or {}).get(symbol, int(len(prices)*TRAIN_SHARE))
+                frozen = np.asarray(prices[:boundary], dtype="<f8")
+                input_rows.append([symbol, len(frozen), sha256(frozen.tobytes()).hexdigest()])
+            training_digest = sha256(json.dumps(input_rows).encode()).hexdigest()
+            report["reviewed_registry_variants"] = len(all_candidates())
+            report["trigger"] = "unseen_training_only_pair"
+            report["training_digest"] = training_digest
             seen = {_identity(s) for s in registered}
             parents = _training_evidence(evaluations, registered)[:3]
             if not parents:
-                report['reason'] = ('No informative training-only parent across '
-                                    'three funds. No challenger was eligible to screen.')
-            winners = []
-            evaluated = []
-            for parent in parents:
-                for challenger in neighbors(parent):
-                    if _identity(challenger) in seen:
-                        continue
-                    assessment = (_compare_on_training(parent, challenger, price_data, training_counts)
-                                  if training_counts else _compare_on_training(parent, challenger, price_data))
-                    report["proposals_screened"] += 1
-                    evaluated.append({"parent": list(_identity(parent)),
-                                      "challenger": list(_identity(challenger)),
-                                      "passed": assessment["passed"],
-                                      "mean_training_score_delta": assessment["mean_training_score_delta"],
-                                      "improved_assets": assessment["improved_assets"]})
-                    if assessment["passed"]:
-                        winners.append((assessment["mean_training_score_delta"],
-                                        challenger, parent, assessment))
-                    if report["proposals_screened"] >= MAX_DAILY_CHALLENGERS:
-                        break
+                report["reason"] = "No informative training-only parent across three funds."
+            # Interleave parents so the daily cap cannot starve the second and third.
+            pools = [neighbors(parent) for parent in parents]
+            candidates = []
+            for i in range(max((len(pool) for pool in pools), default=0)):
+                for parent, pool in zip(parents, pools):
+                    if i < len(pool) and _identity(pool[i]) not in seen:
+                        candidates.append((parent, pool[i]))
+            winners, evaluated = [], []
+            skipped = 0
+            for parent, challenger in candidates:
+                key = _screen_key(training_digest, parent, challenger)
+                cached = store.get_state(key)
+                if isinstance(cached, dict):
+                    skipped += 1
+                    continue
                 if report["proposals_screened"] >= MAX_DAILY_CHALLENGERS:
-                    break
+                    continue
+                assessment = (_compare_on_training(parent, challenger, price_data, training_counts)
+                              if training_counts else _compare_on_training(parent, challenger, price_data))
+                reasons = _failure_reasons(assessment)
+                record = {"parent": list(_identity(parent)),
+                          "challenger": list(_identity(challenger)),
+                          "passed": assessment["passed"],
+                          "mean_training_score_delta": assessment["mean_training_score_delta"],
+                          "improved_assets": assessment["improved_assets"],
+                          "failure_reasons": reasons,
+                          "assessment": assessment}
+                # Persist unsuccessful screens too; never count a cached run as new learning.
+                # Passing alternatives are recorded in the daily decision but may be revisited
+                # if not selected; a rejected identical experiment never needs repeating.
+                if not assessment["passed"]:
+                    store.set_state(key, record)
+                report["proposals_screened"] += 1
+                evaluated.append(record)
+                if assessment["passed"]:
+                    winners.append((assessment["mean_training_score_delta"], challenger, parent, assessment))
             report["screened_summary"] = evaluated
-            if evaluated and not winners:
-                report['reason'] = ('New reviewed input screened, but no parameter '
-                                    'challenger passed multi-fund training gates.')
+            report["identical_failed_screens_skipped"] = skipped
+            if candidates and not evaluated:
+                report["status"] = "NO_NEW_TRAINING_EVIDENCE"
+                report["reason"] = "No unseen challenger remains in the bounded training neighborhood."
+            elif evaluated and not winners:
+                report["reason"] = "No newly screened challenger passed the multi-fund training gates."
             if winners:
                 winners.sort(key=lambda x: (-x[0], x[1].family, x[1].fast, x[1].slow))
                 _, child, parent, proof = winners[0]
@@ -246,8 +281,6 @@ def improve_daily(store, day: date, bars_by_symbol: Mapping, evaluations, traini
                 report["status"] = "RESEARCH_CHALLENGER_REGISTERED"
                 report["accepted"] = item
                 report["strategy_count_after"] += 1
-            # A failed comparison must be retryable, not marked as screened.
-            store.set_state('adaptive:last-training-input:v3', digest)
     store.set_state(f"adaptive:decision:{day_text}:v1", report)
     store.set_state(LATEST_KEY, report)
     store.event("adaptive_daily_research", {
