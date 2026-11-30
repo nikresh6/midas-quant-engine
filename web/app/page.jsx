@@ -388,6 +388,44 @@ function ResearchPulse({ data }) {
   );
 }
 
+function EvidencePriorities({ data, rows, open }) {
+  const evaluated = rows.filter(r => finite(r.research_quality?.score));
+  const alpha = r => r.research_quality?.benchmark?.etf?.annualized_excess_return;
+  const comparable = evaluated.filter(r => finite(alpha(r)));
+  const positive = comparable.filter(r => alpha(r) > 0);
+  const observed = rows.filter(r => (r.forward?.observations || 0) > 0);
+  const zero = observed.filter(r => r.forward?.return === 0);
+  const audited = observed.filter(r => finite(r.forward?.active_sessions) && finite(r.forward?.cash_sessions));
+  const inconsistent = audited.filter(r => r.forward.active_sessions + r.forward.cash_sessions !== r.forward.observations);
+  const cashOnly = audited.filter(r => r.forward.active_sessions === 0);
+  const promising = [...positive].filter(r => r.research_quality?.status !== "Retired")
+    .sort((a,b) => b.research_quality.score - a.research_quality.score).slice(0,5);
+  const rejected = data?.adaptive_learning?.screened_summary || [];
+  const failures = {};
+  for (const item of rejected) {
+    if (!item.passed) for (const reason of item.failure_reasons || []) failures[reason] = (failures[reason] || 0) + 1;
+  }
+  return (
+    <Panel kicker="EVIDENCE FIRST / RESEARCH TRIAGE" heading="What deserves more research?">
+      <div className="metrics">
+        <Metric label="Missing daily scores" value={number(rows.length - evaluated.length)} note="Registered pairs without saved historical scores" />
+        <Metric label="Positive historical ETF excess" value={comparable.length ? number(positive.length) + " / " + number(comparable.length) : "Unavailable"} note="Reused holdout, descriptive only; not statistical alpha" />
+        <Metric label="Exactly zero forward return" value={observed.length ? number(zero.length) + " / " + number(observed.length) : "Unavailable"} note={audited.length ? number(cashOnly.length) + " all-cash among " + number(audited.length) + " exposure-audited pairs" : "Exposure breakdown awaiting updated engine"} />
+      </div>
+      {inconsistent.length > 0 && <p className="negative">Forward exposure counts do not reconcile for {number(inconsistent.length)} pairs. Investigate before relying on them.</p>}
+      <p className="body-note">Broker reconciliation: {data?.paper_reconciliation?.status || "Unavailable"}. Long-history adjustment validation and independent qualification remain separate prerequisites.</p>
+      <h3>Positive-excess research candidates</h3>
+      <p className="footnote">Descriptive triage only. Do not use this reused holdout shortlist for parameter selection, independent validation or orders.</p>
+      {promising.length ? <div className="table-wrap"><table><thead><tr><th>Strategy</th><th>ETF excess / year</th><th>Forward sessions</th><th>Active / cash</th></tr></thead><tbody>
+        {promising.map(r => <tr key={r.key}><td><button className="text-button" onClick={() => open(r)}>{r.symbol} · {title(r)}</button></td><td>{pct(alpha(r))}</td><td>{number(r.forward?.observations)}</td><td>{number(r.forward?.active_sessions)} / {number(r.forward?.cash_sessions)}</td></tr>)}
+      </tbody></table></div> : <Empty>No comparable positive historical excess candidates.</Empty>}
+      <h3>Latest training rejection reasons</h3>
+      {Object.keys(failures).length ? <p className="body-note">{Object.entries(failures).map(([reason,count]) => reason.replaceAll("_"," ") + ": " + count).join(" · ")}</p> : <p className="body-note">No detailed new rejection reasons available in the latest training report.</p>}
+      <p className="footnote">Zero return alone does not establish zero exposure. Counts describe the stored recent forward window; no observations are created by this panel.</p>
+    </Panel>
+  );
+}
+
 function Overview({ data, rows, open, navigate }) {
   const leaders = winners(rows),
     quality = rows.filter((r) => finite(r.research_quality?.score)),
@@ -432,6 +470,7 @@ function Overview({ data, rows, open, navigate }) {
           note={`${number(counts.pending)} pending · ${number(counts.running)} running`}
         />
       </div>
+      <EvidencePriorities data={data} rows={rows} open={open} />
       <ResearchPulse data={data} />
       <Panel
         kicker="HISTORICAL RESEARCH LEADERS"
@@ -691,6 +730,14 @@ function StrategyDetail({ row, onClose, period }) {
             <div>
               <dt>Observed forward return</dt>
               <dd>{pct(f?.return)}</dd>
+            </div>
+            <div>
+              <dt>Forward active / cash sessions</dt>
+              <dd>{number(f?.active_sessions)} / {number(f?.cash_sessions)}</dd>
+            </div>
+            <div>
+              <dt>Pending forward outcomes</dt>
+              <dd>{number(f?.pending_outcomes)}</dd>
             </div>
             <div>
               <dt>Forward excess vs ETF</dt>
