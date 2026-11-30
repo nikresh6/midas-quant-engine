@@ -98,6 +98,13 @@ def overview(x_midas_token: str | None = Header(default=None)):
             except Exception as exc:
                 result['errors'].append('Extended research telemetry unavailable: '+type(exc).__name__)
 
+            try:
+                from .portfolio_control import portfolio_control
+                result['portfolio_control'] = portfolio_control(storage)
+            except Exception as exc:
+                result['errors'].append('Portfolio control unavailable: '+type(exc).__name__)
+                result['portfolio_control'] = None
+
             from .paper import enabled
             from .paper_policy import approval_valid
             result['paper_execution_enabled']=bool(enabled() and approval_valid(storage.get_state('paper-execution:approval:v1')))

@@ -422,12 +422,15 @@ class Storage(ResearchStore):
         groups = {}
         for key,symbol,date,position,ret,benchmark,policy in rows:
             entry = groups.setdefault(key, {'symbol':symbol,'samples':[],'benchmarks':[],
-                                            'spy_benchmarks':[],
+                                            'spy_benchmarks':[], 'positions':[], 'pending':0,
                                             'latest_bar':date,'signal':float(position),'legacy':0})
             if policy!='delayed-v3':
                 entry['legacy']+=int(ret is not None)
                 continue
+            if ret is None:
+                entry['pending'] += 1
             if ret is not None and len(entry['samples']) < 90:
+                entry['positions'].append(float(position))
                 entry['samples'].append(float(ret))
                 entry['benchmarks'].append(float(benchmark))
                 entry['spy_benchmarks'].append(spy_by_date.get(date))
@@ -446,6 +449,10 @@ class Storage(ResearchStore):
             eligible = (count >= min_observations and values is not None and values['sharpe'] > .5 and
                         values['total_return'] > 0 and values['max_drawdown'] > -.10 and excess > 0)
             results.append({'key':key, 'symbol':entry['symbol'], 'observations':count,
+                            'active_sessions':sum(p != 0 for p in entry['positions']),
+                            'cash_sessions':sum(p == 0 for p in entry['positions']),
+                            'pending_outcomes':entry['pending'],
+                            'observation_window_max':90,
                             'sharpe':values['sharpe'] if values else None,
                             'return':values['total_return'] if values else (float(np.prod(1+earned)-1) if count else None),
                             'max_drawdown':values['max_drawdown'] if values else (float(np.min(np.cumprod(1+earned)/np.maximum.accumulate(np.r_[1.,np.cumprod(1+earned)])[1:]-1)) if count else None),
