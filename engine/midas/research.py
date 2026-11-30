@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-11-30': (
+        'record_pressure',
+        'An excess of strict upward price records over downward records predicts continuation',
+        ((10, 126),),
+    ),
     '2026-11-29': (
         'bounce_relief',
         'Falling return-based bid-ask-bounce proxy predicts subsequent liquidity relief',

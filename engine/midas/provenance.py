@@ -12,6 +12,35 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'record_pressure':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close take the latest {slow+1} closes, in time order. '
+              'The first close anchors the running high and low but is not counted. '
+              'Count each subsequent close strictly above all earlier closes in this window '
+              'as an upward record, and each strictly below all earlier closes as a downward '
+              'record. Equal retests count neither. Enter or retain long only when upward '
+              f'count minus downward count is at least {fast}. Otherwise exit to cash, '
+              'including warmup. Reset the record anchor to the first close of each rolling '
+              'window. Apply only to subsequent returns; no latest-record or endpoint-drift requirement.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-11-30',
+            source_type='original hypothesis',source_title='Universal Record Statistics of Random Walks and Levy Flights',
+            source_url='https://arxiv.org/abs/0806.0057',author='Satya N. Majumdar and Robert M. Ziff',
+            publication_date='2008-08-01',date_accessed='2026-11-30',
+            original_vs_adapted='Original ETF timing hypothesis adapted from record-count statistics, not a trading-paper replication',
+            source_category='Original hypothesis, verified statistical motivation',
+            source_summary='The paper studies strict records in correlated random-walk paths and shows substantial record-count variation under its null assumptions.',
+            source_access='ArXiv abstract and PDF record definition and random-walk assumptions accessed',
+            source_status='Record imbalance, rolling anchors, the threshold of ten and ETF continuation are unvalidated adaptations. A record imbalance is not statistical significance or proof of alpha.',
+            hypothesis='Repeated expansion of the upper price frontier relative to the lower frontier may reflect persistent buying pressure.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted finite positive closes',
+            expected_favorable_conditions='Repeated upward frontier advances during persistent demand',
+            expected_failure_conditions='Random record imbalance, stale accumulated records, rolling-anchor changes, abrupt crashes, ties and transaction costs',
+            parameters={'fast':{'value':fast,'meaning':'Minimum upward minus downward record count, inclusive threshold'},
+                        'slow':{'value':slow,'meaning':'Return intervals in the rolling window; uses slow plus one closes'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'bounce_relief':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close calculate {slow} log returns. Split the latest '

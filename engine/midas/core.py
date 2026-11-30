@@ -27,6 +27,9 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'record_pressure' and (
+                type(self.fast) is not int or type(self.slow) is not int or self.slow < 20):
+            raise ValueError('Record pressure needs integer record threshold and >=20 return intervals')
         if self.family == 'bounce_relief' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 self.fast < 21 or self.slow-self.fast < 21):
@@ -586,6 +589,16 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'record_pressure':
+        if p.ndim != 1:
+            raise ValueError('Record pressure requires one-dimensional prices')
+        for t in range(strategy.slow, len(p)):
+            w = p[t-strategy.slow:t+1]
+            # Initial close anchors both records but contributes to neither count.
+            upper = np.count_nonzero(w[1:] > np.maximum.accumulate(w[:-1]))
+            lower = np.count_nonzero(w[1:] < np.minimum.accumulate(w[:-1]))
+            pos[t] = upper-lower >= strategy.fast
+        return pos
     if strategy.family == 'bounce_relief':
         if p.ndim != 1:
             raise ValueError('Bounce relief requires one-dimensional prices')
