@@ -12,6 +12,34 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'feedback_asymmetry':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close compute the latest {slow} simple returns from {slow+1} closes. '
+              'Compute Pearson correlation of each return with the next squared return, then '
+              'the reverse correlation of each squared return with the next signed return. '
+              f'Enter or retain long only when the first minus the second strictly exceeds {fast/100:g}. '
+              'Otherwise exit to cash, including warmup and undefined correlations. '
+              'Only fully observed adjacent pairs enter either correlation. Apply exposure to subsequent returns. '
+              'No price-trend or latest-return-sign condition.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-12-01',
+            source_type='original hypothesis',source_title='The leverage effect in financial markets: retarded volatility and market panic',
+            source_url='https://arxiv.org/abs/cond-mat/0101120',author='Jean-Philippe Bouchaud, Andrew Matacz, Marc Potters',
+            publication_date='2001-01-16',date_accessed='2026-12-01',
+            original_vs_adapted='Original timing rule motivated by return-volatility directionality, not a paper replication',
+            source_category='Original hypothesis with verified preprint motivation',
+            source_summary='The source studies how earlier price changes relate to later volatility and distinguishes the reverse time direction.',
+            source_access='ArXiv abstract and PDF accessed, including empirical correlation definition',
+            source_status='Centered Pearson difference, lag one, threshold and ETF timing are unvalidated adaptations; correlation is not causation or significance.',
+            hypothesis='A positive forward-minus-reverse feedback asymmetry may identify exposure less dominated by loss-driven volatility feedback.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted finite positive closes',
+            expected_favorable_conditions='Persistent positive feedback asymmetry with favorable subsequent risk compensation',
+            expected_failure_conditions='Noisy third-order dependence, outlier domination, structural changes, reverse-feedback contamination, crashes and costs',
+            parameters={'fast':{'value':fast,'meaning':'Strict forward-minus-reverse Pearson correlation threshold in hundredths'},
+                        'slow':{'value':slow,'meaning':'Simple returns in the rolling correlation sample; slow minus one adjacent pairs'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'record_pressure':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close take the latest {slow+1} closes, in time order. '

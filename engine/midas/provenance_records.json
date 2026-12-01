@@ -487,6 +487,46 @@
       "expectations_are_hypotheses": true,
       "parent": null,
       "lineage": null
+    },
+    "feedback_asymmetry:15:126": {
+      "identity": "feedback_asymmetry:15:126",
+      "family_id": "feedback_asymmetry",
+      "variant_id": "feedback_asymmetry:15:126",
+      "created_on": "2026-12-01",
+      "source_type": "original hypothesis",
+      "source_title": "The leverage effect in financial markets: retarded volatility and market panic",
+      "source_url": "https://arxiv.org/abs/cond-mat/0101120",
+      "author": "Jean-Philippe Bouchaud, Andrew Matacz, Marc Potters",
+      "publication_date": "2001-01-16",
+      "date_accessed": "2026-12-01",
+      "original_vs_adapted": "Original timing rule motivated by return-volatility directionality, not a paper replication",
+      "source_category": "Original hypothesis with verified preprint motivation",
+      "source_summary": "The source studies how earlier price changes relate to later volatility and distinguishes the reverse time direction.",
+      "source_access": "ArXiv abstract and PDF accessed, including empirical correlation definition",
+      "source_status": "Centered Pearson difference, lag one, threshold and ETF timing are unvalidated adaptations; correlation is not causation or significance.",
+      "hypothesis": "A positive forward-minus-reverse feedback asymmetry may identify exposure less dominated by loss-driven volatility feedback.",
+      "mechanism": "At each completed close compute the latest 126 simple returns from 127 closes. Compute Pearson correlation of each return with the next squared return, then the reverse correlation of each squared return with the next signed return. Enter or retain long only when the first minus the second strictly exceeds 0.15. Otherwise exit to cash, including warmup and undefined correlations. Only fully observed adjacent pairs enter either correlation. Apply exposure to subsequent returns. No price-trend or latest-return-sign condition.",
+      "entry_exit": "At each completed close compute the latest 126 simple returns from 127 closes. Compute Pearson correlation of each return with the next squared return, then the reverse correlation of each squared return with the next signed return. Enter or retain long only when the first minus the second strictly exceeds 0.15. Otherwise exit to cash, including warmup and undefined correlations. Only fully observed adjacent pairs enter either correlation. Apply exposure to subsequent returns. No price-trend or latest-return-sign condition.",
+      "timeframe": "Completed bars; daily hypothesis, hourly exploratory",
+      "markets": "SPY, QQQ, IWM, TLT, GLD",
+      "data_requirements": "Ordered consistently adjusted finite positive closes",
+      "expected_favorable_conditions": "Persistent positive feedback asymmetry with favorable subsequent risk compensation",
+      "expected_failure_conditions": "Noisy third-order dependence, outlier domination, structural changes, reverse-feedback contamination, crashes and costs",
+      "parameters": {
+        "fast": {
+          "value": 15,
+          "meaning": "Strict forward-minus-reverse Pearson correlation threshold in hundredths"
+        },
+        "slow": {
+          "value": 126,
+          "meaning": "Simple returns in the rolling correlation sample; slow minus one adjacent pairs"
+        }
+      },
+      "verified": true,
+      "external_attribution_verified": true,
+      "expectations_are_hypotheses": true,
+      "parent": null,
+      "lineage": null
     }
   }
 }

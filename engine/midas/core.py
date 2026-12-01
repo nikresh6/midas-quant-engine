@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'feedback_asymmetry' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                not 1 <= self.fast < 100 or self.slow < 30):
+            raise ValueError('Feedback asymmetry needs integer correlation points and >=30 returns')
         if self.family == 'record_pressure' and (
                 type(self.fast) is not int or type(self.slow) is not int or self.slow < 20):
             raise ValueError('Record pressure needs integer record threshold and >=20 return intervals')
@@ -578,6 +582,30 @@ def roll_bounce_proxy(returns):
     return 2*sqrt(-covariance)
 
 
+def feedback_correlations(returns):
+    """Completed lag-one return/squared-return Pearson correlations in both directions.
+
+    Neither direction uses an unobserved outcome. Undefined correlations return None.
+    This is an effect-size diagnostic, not a significance or causation test.
+    """
+    r = np.asarray(returns, dtype=float)
+    if r.ndim != 1 or len(r) < 30 or not np.isfinite(r).all() or (r <= -1).any():
+        raise ValueError('Feedback correlations need >=30 finite simple returns above -1')
+    scale = float(np.max(np.abs(r)))
+    if scale == 0:
+        return None
+    r = r/scale
+    def corr(x,y):
+        x,y = x-x.mean(),y-y.mean()
+        a,b = np.linalg.norm(x),np.linalg.norm(y)
+        if a <= 1e-12 or b <= 1e-12:
+            return None
+        return float(np.clip((x/a)@(y/b),-1,1))
+    forward = corr(r[:-1],r[1:]**2)
+    reverse = corr(r[1:],r[:-1]**2)
+    return None if forward is None or reverse is None else (forward,reverse)
+
+
 def signal(strategy: Strategy, prices):
     """Long-only signal, with current-close information traded at the next bar.
 
@@ -589,6 +617,14 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'feedback_asymmetry':
+        if p.ndim != 1:
+            raise ValueError('Feedback asymmetry requires one-dimensional prices')
+        for t in range(strategy.slow,len(p)):
+            r = p[t-strategy.slow+1:t+1]/p[t-strategy.slow:t]-1
+            pair = feedback_correlations(r)
+            pos[t] = pair is not None and pair[0]-pair[1] > strategy.fast/100
+        return pos
     if strategy.family == 'record_pressure':
         if p.ndim != 1:
             raise ValueError('Record pressure requires one-dimensional prices')
