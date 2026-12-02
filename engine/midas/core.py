@@ -27,6 +27,10 @@ class Strategy:
             raise ValueError('Expected 1 <= fast < slow <= 260')
         if not 0 < self.max_weight <= 0.25:
             raise ValueError('Invalid max weight')
+        if self.family == 'occupation_reclaim' and (
+                type(self.fast) is not int or type(self.slow) is not int or
+                not 1 <= self.fast < 100 or self.slow < 30):
+            raise ValueError('Occupation reclaim needs integer percent 1..99 and >=30 intervals')
         if self.family == 'feedback_asymmetry' and (
                 type(self.fast) is not int or type(self.slow) is not int or
                 not 1 <= self.fast < 100 or self.slow < 30):
@@ -617,6 +621,16 @@ def signal(strategy: Strategy, prices):
     if np.any(~np.isfinite(p)) or np.any(p <= 0):
         raise ValueError('Invalid prices')
     pos = np.zeros(len(p), dtype=float)
+    if strategy.family == 'occupation_reclaim':
+        if p.ndim != 1:
+            raise ValueError('Occupation reclaim requires one-dimensional prices')
+        for t in range(strategy.slow,len(p)):
+            w = p[t-strategy.slow:t+1]
+            # Exclude the reference and decision closes from occupation measurement.
+            below = int(np.count_nonzero(w[1:-1] < w[0]))
+            pos[t] = (w[-1] > w[0] and
+                      100*below >= strategy.fast*(strategy.slow-1))
+        return pos
     if strategy.family == 'feedback_asymmetry':
         if p.ndim != 1:
             raise ValueError('Feedback asymmetry requires one-dimensional prices')

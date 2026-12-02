@@ -12,6 +12,34 @@ ORIGINS={
 
 def metadata(row,lineage=None):
     family=row['family'];origin=ORIGINS.get(family)
+    if family == 'occupation_reclaim':
+        fast,slow=row['fast'],row['slow']
+        rule=(f'At each completed close take the latest {slow+1} closes. Use the first as reference. '
+              f'Count the {slow-1} intervening closes strictly below that reference, excluding both endpoints. '
+              f'Enter or retain long only when at least {fast}% of those intervening closes are below '
+              'the reference and the decision close is strictly above it. Otherwise exit to cash, '
+              'including warmup and equality at the decision close. Ties inside the window stay in '
+              'the denominator but do not count below. Recompute the reference each bar; no persistent '
+              'holding timer or requirement for a fresh crossing. Apply exposure only to subsequent returns.')
+        return dict(identity=row['key'],family_id=family,variant_id=f'{family}:{fast}:{slow}',
+            created_on=lineage['created_on'] if lineage else '2026-12-02',
+            source_type='original hypothesis',source_title='An Arcsine Law for Markov Random Walks',
+            source_url='https://arxiv.org/abs/1703.00316',author='Gerold Alsmeyer and Fabian Buckmann',
+            publication_date='2018-03-08',date_accessed='2026-12-02',
+            original_vs_adapted='Original ETF recovery hypothesis using occupation-time concepts, not a replication or consequence of the theorem',
+            source_category='Original hypothesis with verified probability preprint motivation',
+            source_summary='The source defines the fraction of random-walk partial sums on one side of zero and extends arcsine occupation laws to Markov random walks.',
+            source_access='ArXiv abstract and definition accessed',
+            source_status='The theorem does not establish ETF predictability. Extreme occupation can occur by chance. Threshold, rolling price reference and recovery timing are unvalidated adaptations.',
+            hypothesis='A return above a reference after spending most intervening sessions below it may identify recovery demand that can persist.',
+            mechanism=rule,entry_exit=rule,timeframe='Completed bars; daily hypothesis, hourly exploratory',
+            markets='SPY, QQQ, IWM, TLT, GLD',data_requirements='Ordered consistently adjusted finite positive closes',
+            expected_favorable_conditions='Recovery from prolonged depressed price levels with continued demand',
+            expected_failure_conditions='Random occupation extremes, reference-roll artifacts, failed recoveries, sparse signals, abrupt gaps and costs',
+            parameters={'fast':{'value':fast,'meaning':'Inclusive minimum percentage of intervening closes below the reference'},
+                        'slow':{'value':slow,'meaning':'Intervals from reference close to decision close; slow minus one occupation observations'}},
+            verified=True,external_attribution_verified=True,expectations_are_hypotheses=True,
+            parent=lineage.get('parent') if lineage else None,lineage=lineage)
     if family == 'feedback_asymmetry':
         fast,slow=row['fast'],row['slow']
         rule=(f'At each completed close compute the latest {slow} simple returns from {slow+1} closes. '

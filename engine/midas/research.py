@@ -15,6 +15,11 @@ STRATEGY_IDEAS = [
 # after implementation/review. Do not modify earlier dates or rewrite scored history.
 # Each entry is (family, human-readable hypothesis, [(fast,slow), ...]).
 DAILY_IDEA_OVERRIDES = MappingProxyType({
+    '2026-12-02': (
+        'occupation_reclaim',
+        'Reclaiming a reference price after prolonged underwater occupation predicts recovery continuation',
+        ((80, 126),),
+    ),
     '2026-12-01': (
         'feedback_asymmetry',
         'Positive return-volatility time-direction asymmetry predicts more favorable exposure',
