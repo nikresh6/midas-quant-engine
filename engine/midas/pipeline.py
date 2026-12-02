@@ -124,7 +124,8 @@ def run_research(period, now=None, record_forward=True):
             "candidates": registered_candidates(store),
         }
     from .hourly_history import hourly_history
-    data = hourly_history(broker,store,SYMBOLS) if period == 'hourly' else daily_history(broker,store,SYMBOLS,now)
+    hourly_metadata = {}
+    data = hourly_history(broker,store,SYMBOLS,metadata=hourly_metadata) if period == 'hourly' else daily_history(broker,store,SYMBOLS,now)
     valid, errors = [], []
     matching_results = []
     shadow_activity = []
@@ -138,6 +139,8 @@ def run_research(period, now=None, record_forward=True):
                                "first":min((b.get("t","") for b in bars), default=None),
                                "feed":"iex" if period == "hourly" else "sip",
                                "latest":max((b.get("t","") for b in bars), default=None)}
+        if symbol in hourly_metadata:
+            data_health[symbol]['history_vintage'] = hourly_metadata[symbol]
     if period == "daily":
         # FRED latest-vintage data are descriptive historical context only.
         # They must never enter point-in-time trading features without
@@ -217,6 +220,10 @@ def run_research(period, now=None, record_forward=True):
                 result['source']='Yahoo Finance via yfinance; adjusted ETF history, independently unverified'
                 if result.get('data_coverage'):
                     result['data_coverage'].update(feed='Yahoo actual ETF',requested_start=asset_bars[0]['t'])
+            if symbol in hourly_metadata:
+                result['history_vintage'] = hourly_metadata[symbol]
+                if result.get('data_coverage'):
+                    result['data_coverage']['history_vintage'] = hourly_metadata[symbol]
             valid.append(result)
             if result.get('optimization'):
                 audit_evaluation(store,result,asset_bars,spy_bars=data.get('SPY'))
