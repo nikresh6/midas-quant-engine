@@ -157,7 +157,10 @@ def _compare_on_training(parent, challenger, price_data, training_counts=None):
 def _screen_key(training_digest, parent, challenger):
     """An identical pair on the same frozen input is one experiment, not progress."""
     identity = json.dumps([_identity(parent), _identity(challenger)], separators=(",", ":"))
-    return f"adaptive:screen:{SCREEN_VERSION}:{training_digest}:{sha256(identity.encode()).hexdigest()}"
+    # TiDB engine_state.state_key is VARCHAR(120). Hash the complete identity
+    # together, not two separate hex digests. No migration or truncation.
+    digest = sha256(json.dumps([training_digest, identity], separators=(",", ":")).encode()).hexdigest()
+    return f"adaptive:screen:{SCREEN_VERSION}:{digest}"
 
 
 def _failure_reasons(assessment):
