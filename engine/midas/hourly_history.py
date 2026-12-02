@@ -33,12 +33,13 @@ def _refresh(broker, symbol, previous, incoming):
     days = max(3, (datetime.now(timezone.utc) - first).days + 2)
     full = broker.hourly_bars([symbol], days).get(symbol, [])
     full = [b for b in full if b['t'] >= previous[0]['t']]
+    incoming = [b for b in incoming if b['t'] >= previous[0]['t']]
     old, new, recent = _index(previous), _index(full), _index(incoming)
     if not full or full[0]['t'] != previous[0]['t']:
         raise AlpacaError(f'Hourly {symbol} refresh missing original first bar')
     if set(old) != {t for t in new if t <= previous[-1]['t']}:
         raise AlpacaError(f'Hourly {symbol} refresh changed historical timestamp coverage; manual review required')
-    if not set(recent).issubset(new) or _changed(new, incoming):
+    if not incoming or not set(recent).issubset(new) or _changed(new, incoming):
         raise AlpacaError(f'Hourly {symbol} refresh disagrees with recent vendor observations')
     if full[-1]['t'] < max(previous[-1]['t'], incoming[-1]['t']):
         raise AlpacaError(f'Hourly {symbol} refresh is stale')
