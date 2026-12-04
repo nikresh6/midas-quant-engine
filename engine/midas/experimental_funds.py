@@ -1,11 +1,12 @@
 """Separate forward-only experimental funds. No broker orders or real money.
 Persist actual observations and simulated fills in TiDB; no retrospective signals.
 """
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from math import isfinite
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 import os
+import logging
 import re
 import requests
 import xml.etree.ElementTree as ET
@@ -26,6 +27,16 @@ COMPANIES={
  'PLTR':('PALANTIR TECHNOLOGIES INC',1321655),
 }
 NY=ZoneInfo('America/New_York')
+log=logging.getLogger(__name__)
+
+def initialize(store):
+    existing=store.get_state(KEY)
+    if existing is not None:return existing
+    initial={'alternative':empty(),'quant':empty(),'events':[],'sources':{},
+             'created_at':datetime.now(timezone.utc).isoformat(),'mode':'FORWARD_SIMULATION'}
+    store.state_once(KEY,initial)
+    return store.get_state(KEY)
+
 
 def normal(s):
     return re.sub(r'[^A-Z0-9]','',str(s).upper())
@@ -62,14 +73,15 @@ def contracts(now):
         amount=money(row.get('Award Amount'))
         if not symbol or not uid or not str(today-timedelta(days=14))<=start<=str(today) or amount<100000000:continue
         events.append({'id':'award:'+str(uid),'symbol':symbol,'source':'USAspending',
-            'title':'Federal award: '+str(row.get('Awarding Agency') or 'US government'),
+            'title':f'{symbol} listed for a ${amount:,.0f} government contract',
+            'agency':str(row.get('Awarding Agency') or 'US government'),
             'detail':str(row.get('Description') or 'Federal contract record')[:500],
             'amount':amount,'event_date':start,'observed_at':now.isoformat(),
             'url':'https://www.usaspending.gov/award/'+quote(str(uid),safe=''),
             'caveat':'Award-level cumulative amount, not incremental revenue or confirmed publication date.'})
     return events,{'status':'partial' if data.get('page_metadata',{}).get('hasNext') else 'ok',
                     'count':len(events),'checked_at':now.isoformat(),
-                    'note':'Bounded scan; exact legal-name matches only. Defense reporting delays may exclude recent awards.'}
+                    'note':'Checks nine companies for contracts worth $100 million or more. Defense records can be delayed.'}
 
 def parse_form4(content,symbol):
     root=ET.fromstring(content)
@@ -86,7 +98,7 @@ def parse_form4(content,symbol):
 def insiders(now,seen):
     agent=os.getenv('MIDAS_SEC_USER_AGENT','').strip()
     if '@' not in agent:
-        return [],{'status':'setup_required','note':'SEC requires an identifying User-Agent with a contact email. Set MIDAS_SEC_USER_AGENT.'}
+        return [],{'status':'setup_required','note':'Needs a real contact email for SEC access before we can check insider purchases.'}
     s=requests.Session()
     s.headers['User-Agent']=agent
     cutoff=str(now.astimezone(NY).date()-timedelta(days=7))
@@ -110,14 +122,14 @@ def insiders(now,seen):
                 d=s.get(url,timeout=6);d.raise_for_status()
                 amount=parse_form4(d.content,symbol)
                 if amount>=100000:
-                    events.append({'id':uid,'symbol':symbol,'source':'SEC Form 4','title':'Disclosed insider purchase',
+                    events.append({'id':uid,'symbol':symbol,'source':'SEC Form 4','title':f'Company insider reported buying ${amount:,.0f} of {symbol} stock',
                         'detail':'Direct non-derivative code P acquisition; purchase may be open-market or private.',
                         'amount':amount,'event_date':recent['filingDate'][i],'observed_at':now.isoformat(),'url':url,
                         'caveat':'Disclosed purchase, not proof of future returns or unlawful insider trading.'})
         except (requests.RequestException,ValueError,KeyError,IndexError,ET.ParseError):
             errors+=1
     return events,{'status':'partial' if errors else 'ok','count':len(events),'checked_at':now.isoformat(),
-                   'note':'Rotating three-issuer scan; no comprehensive market coverage.'}
+                   'note':'Checks three companies per day for reported insider purchases of $100,000 or more.'}
 
 def prices(broker, symbols, day, now):
     if not symbols:return {}
@@ -179,7 +191,7 @@ def run(store,broker,now):
     local=now.astimezone(NY)
     hour,minute=map(int,close.split(':')[:2])
     if local.hour*60+local.minute<hour*60+minute+30:return {'status':'before_close_buffer'}
-    state=store.get_state(KEY) or {'alternative':empty(),'quant':empty(),'events':[],'sources':{}}
+    state=initialize(store)
     if state['alternative']['last_session']==session:return {'status':'already_saved'}
     alt,quant=state['alternative'],state['quant']
     symbols=set(alt['positions'])|set(alt['pending'])|set(quant['positions'])|set(quant['pending'])
@@ -191,11 +203,13 @@ def run(store,broker,now):
         try:
             found,info=collector();events.extend(found);sources[source]=info
         except Exception as exc:
-            sources[source]={'status':'unavailable','note':type(exc).__name__,'checked_at':now.isoformat()}
-    sources['Congressional disclosures']={'status':'rights_review','note':'No ingestion. Official House disclosures restrict commercial use; source and permitted use need review.'}
+            sources[source]={'status':'unavailable','note':'Source request failed. No trades were created from this source.',
+                             'error':type(exc).__name__,'http_status':getattr(getattr(exc,'response',None),'status_code',None),
+                             'checked_at':now.isoformat()}
+    sources['Congressional disclosures']={'status':'rights_review','note':'Not connected yet. A reliable source and permission to use its records are still needed.'}
     for symbol,pos in alt['positions'].items():
         if (day-type(day).fromisoformat(pos['entry_session'])).days>=28:
-            alt['pending'][symbol]={'side':'sell','session':session,'reason':{'title':'28-calendar-day exit rule','source':'Fund policy'}}
+            alt['pending'][symbol]={'side':'sell','session':session,'reason':{'title':'Sold after the 28-day holding period','source':'Fund policy'}}
     seen=set(alt['seen'])
     new=[]
     for event in sorted(events,key=lambda x:(-x['amount'],x['id'])):
@@ -213,7 +227,7 @@ def run(store,broker,now):
         signal=latest.get('signal')
         model=report.get('model_id')
         if latest.get('date')!=session or signal not in (0.,1.) or not model:continue
-        reason={'title':'Experimental matching model signal','source':'MiDAS quantitative research',
+        reason={'title':f'MiDAS ETF model says {"buy" if signal==1 else "sell"} {symbol}','source':'MiDAS quantitative research',
                 'detail':str(model),'event_date':session,'observed_at':now.isoformat(),
                 'caveat':'Research model may not qualify for Alpaca execution; separate forward simulation.'}
         if signal==1 and symbol not in quant['positions'] and quant.get('valuation_complete'):
@@ -226,3 +240,26 @@ def run(store,broker,now):
     store.state_once('experimental-funds:session:'+session,state)
     return {'status':'completed','signals':len(new),'alternative_positions':len(alt['positions']),
             'quant_positions':len(quant['positions']),'sources':sources}
+
+
+def run_job(store=None,broker=None,now=None):
+    from .storage import Storage
+    from .alpaca import Alpaca
+    now=now or datetime.now(timezone.utc)
+    store=store or Storage()
+    initialize(store)
+    local=now.astimezone(NY)
+    if local.weekday()>=5 or (local.hour,local.minute)<(16,45):
+        return {'status':'waiting_for_close'}
+    key='funds:forward:'+local.date().isoformat()
+    if not store.claim_job(key):return {'status':'already_running_or_complete'}
+    try:
+        result=run(store,broker or Alpaca(),now)
+        status=result['status']
+        store.complete_job(key,'completed' if status in ('completed','already_saved','not_session') else 'failed',result)
+        log.info('midas_funds status=%s signals=%s',status,result.get('signals',0))
+        return result
+    except Exception as exc:
+        store.complete_job(key,'failed',{'error_type':type(exc).__name__})
+        log.exception('midas_funds failed')
+        return {'status':'failed','error_type':type(exc).__name__}

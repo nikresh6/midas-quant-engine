@@ -107,6 +107,7 @@ def overview(x_midas_token: str | None = Header(default=None)):
 
             from .experimental_funds import KEY as FUND_KEY
             result['experimental_funds']=storage.get_state(FUND_KEY)
+            result['fund_jobs']=[j for j in result['jobs'] if j['key'].startswith('funds:')][:5]
             from .paper import enabled
             result['paper_opt_ins_enabled']=enabled()
             from .paper_policy import approval_valid
@@ -213,4 +214,31 @@ def daily_research(background_tasks: BackgroundTasks,
         logger.warning("Daily research rejected: storage unavailable (%s)", type(exc).__name__)
         raise HTTPException(503, "Research storage unavailable; job was NOT queued") from exc
     background_tasks.add_task(_scheduled_daily_research)
+    background_tasks.add_task(_fund_job)
     return {'accepted':True,'research_only':True}
+
+
+def _fund_job():
+    from .experimental_funds import run_job
+    try:
+        run_job()
+    except Exception as exc:
+        logger.error('midas_fund_job status=failed error_type=%s',type(exc).__name__)
+
+@app.on_event('startup')
+def initialize_funds_on_start():
+    # A single bounded startup task initializes new funds even after the old cron window.
+    # No user request, broker orders, or expensive backtest is required.
+    from threading import Thread
+    Thread(target=_fund_job,daemon=True,name='midas-fund-bootstrap').start()
+
+@app.post('/v1/jobs/funds',status_code=202)
+def check_funds(background_tasks: BackgroundTasks,x_midas_token: str | None = Header(default=None)):
+    require_token(x_midas_token)
+    from .experimental_funds import initialize
+    try:
+        initialize(Storage())
+    except Exception as exc:
+        raise HTTPException(503,'Fund storage unavailable') from exc
+    background_tasks.add_task(_fund_job)
+    return {'accepted':True,'message':'Fund check requested; no broker orders'}

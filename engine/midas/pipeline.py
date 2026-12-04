@@ -374,18 +374,13 @@ def tick(now=None):
                          key, type(exc).__name__)
             store.complete_job(key, "failed", {"error": str(exc)[:200]})
             outcomes.append({"job": key, "status": "failed", "error": str(exc)[:200]})
-    # Independent end-of-session forward simulation; reuses authenticated cron, not GitHub Actions.
+    # The shared job lease deduplicates cron, startup and manual checks.
     if plan['daily']:
-        fund_key='funds:forward:'+now.astimezone(ET).date().isoformat()
-        if store.claim_job(fund_key):
-            try:
-                from .experimental_funds import run as run_funds
-                fund_result=run_funds(store,Alpaca(),datetime.now(timezone.utc))
-                store.complete_job(fund_key,'completed' if fund_result['status'] in ('completed','already_saved') else 'failed',fund_result)
-                outcomes.append({'job':fund_key,**fund_result})
-            except Exception as exc:
-                store.complete_job(fund_key,'failed',{'error_type':type(exc).__name__})
-                outcomes.append({'job':fund_key,'status':'failed','error_type':type(exc).__name__})
+        try:
+            from .experimental_funds import run_job
+            outcomes.append({'job':'funds:forward',**run_job(store=store)})
+        except Exception as exc:
+            outcomes.append({'job':'funds:forward','status':'failed','error_type':type(exc).__name__})
     # Zero broker orders unless BOTH explicit environment flags are enabled.
     # Once enabled, broker-idempotent intent keys prevent duplicate daily orders.
     if plan["paper"]:

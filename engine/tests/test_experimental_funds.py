@@ -20,3 +20,27 @@ def test_no_backfill():
 def test_form4_excludes_awards():
     raw=b'<ownershipDocument><issuer><issuerTradingSymbol>LMT</issuerTradingSymbol></issuer><nonDerivativeTable><nonDerivativeTransaction><transactionCoding><transactionCode>A</transactionCode></transactionCoding><transactionAmounts><transactionShares><value>1000</value></transactionShares><transactionPricePerShare><value>200</value></transactionPricePerShare></transactionAmounts></nonDerivativeTransaction></nonDerivativeTable></ownershipDocument>'
     assert parse_form4(raw,'LMT')==0
+
+
+def test_init_preserves_existing_fund():
+    from midas.experimental_funds import initialize,KEY
+    class Store:
+        def __init__(self):self.values={}
+        def get_state(self,key):return self.values.get(key)
+        def state_once(self,key,value):self.values.setdefault(key,value)
+    s=Store()
+    a=initialize(s)
+    assert a['alternative']['cash']==10000 and a['quant']['cash']==10000
+    a['alternative']['cash']=9500
+    assert initialize(s)['alternative']['cash']==9500
+
+def test_run_job_initializes_even_before_close():
+    from midas.experimental_funds import run_job,KEY
+    class Store:
+        def __init__(self):self.values={}
+        def get_state(self,key):return self.values.get(key)
+        def state_once(self,key,value):self.values.setdefault(key,value)
+    s=Store()
+    result=run_job(store=s,now=datetime(2026,12,4,14,tzinfo=timezone.utc))
+    assert result['status']=='waiting_for_close'
+    assert s.get_state(KEY)['alternative']['equity']==10000
