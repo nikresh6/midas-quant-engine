@@ -22,6 +22,7 @@ const NAV = [
   "Strategies",
   "Research lab",
   "Market conditions",
+  "Paper funds",
   "System",
 ];
 function Tag({ children, state }) {
@@ -1737,6 +1738,47 @@ function System({ data }) {
     </>
   );
 }
+function PaperFunds({data}) {
+  const [kind,setKind]=useState("alternative"),[selected,setSelected]=useState(null);
+  const state=data?.experimental_funds, fund=state?.[kind];
+  const money=(x)=>typeof x==="number"&&Number.isFinite(x)?x.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}):"Unavailable";
+  const holdings=Object.entries(fund?.positions||{}).map(([symbol,p])=>({symbol,...p,value:p.qty*(p.mark??p.entry)})).sort((a,b)=>b.value-a.value);
+  const total=fund?.equity, weight=(v)=>total>0?100*v/total:0;
+  const colors=["#2d5844","#62816f","#a2aa7b","#bca47d","#778991","#a2b4aa","#9d8a73","#8f9ca2","#b8b2a2","#72816b"];
+  const allocations=[...holdings.map((p,i)=>({label:p.symbol,value:p.value,color:colors[i%colors.length]})),...(fund?[{label:"Cash",value:fund.cash,color:"#dedfd5"}]:[])];
+  const history=(fund?.history||[]).filter(x=>x.complete);
+  const lo=Math.min(fund?.capital||10000,...history.map(x=>x.equity)),hi=Math.max(fund?.capital||10000,...history.map(x=>x.equity));
+  const points=history.map((x,i)=>[12+i*576/Math.max(1,history.length-1),112-100*(x.equity-lo)/Math.max(1,hi-lo)].join(",")).join(" ");
+  const detail=selected?.reason;
+  const safeLink=(u)=>typeof u==="string"&&/^https:\/\/(www\.usaspending\.gov\/award\/|www\.sec\.gov\/Archives\/)/.test(u);
+  return <div className="fund-workspace">
+    <div className="fund-hero"><div><p className="eyebrow">MiDAS / FORWARD PAPER LAB</p><h2>Research portfolios</h2><p>Two independent experimental sleeves. Real observed data, simulated execution, no live money.</p></div><Tag state="connected">SIMULATION ONLY</Tag></div>
+    <div className="fund-tabs">{[["alternative","Alternative data fund"],["quant","ETF research pilot"]].map(([id,label])=><button className={kind===id?"selected":""} key={id} onClick={()=>{setKind(id);setSelected(null)}}>{label}</button>)}</div>
+    <Panel kicker="PORTFOLIO / PERFORMANCE" heading={kind==="alternative"?"Alternative data fund":"Quantitative pilot"} action={<Tag state={fund?"connected":"blocked"}>{fund?"Recorded observations":"Awaiting first run"}</Tag>}>
+      <div className="metrics"><Metric label="Fund value" value={money(total)}/><Metric label="Return" value={fund?pct(total/fund.capital-1):"Unavailable"}/><Metric label="Cash" value={money(fund?.cash)}/><Metric label="Holdings" value={fund?holdings.length:"Unavailable"}/></div>
+      {history.length>1?<svg role="img" aria-label="Complete daily simulated equity marks" viewBox="0 0 600 130" className="fund-chart"><path d="M12 112 H588" stroke="#dedfd5" fill="none"/><polyline points={points} stroke="#2d5844" strokeWidth="2" fill="none"/></svg>:<Empty>Performance chart begins after two complete forward marks.</Empty>}
+      {fund?.valuation_complete===false&&<p className="footnote">Some price marks are stale. Current valuation is incomplete.</p>}
+      <p className="footnote">Each sleeve starts with $10,000 simulated cash. Next-session IEX open with 10 bps adverse cost; no broker fills, dividends or corporate-action adjustments.</p>
+    </Panel>
+    <Panel kicker="PORTFOLIO / EXPOSURE" heading="Allocation">
+      {fund?<><div className="fund-allocation">{allocations.map(a=><span key={a.label} style={{background:a.color,width:weight(a.value)+"%"}} title={a.label+" "+weight(a.value).toFixed(1)+"%"}/>)}</div><div className="fund-legend">{allocations.map(a=><span key={a.label}><i style={{background:a.color}}/>{a.label} <b>{weight(a.value).toFixed(1)}%</b></span>)}</div></>:<Empty>No persisted fund allocation yet.</Empty>}
+    </Panel>
+    <Panel kicker="PORTFOLIO / HOLDINGS" heading="Holdings and investment theses">
+      {holdings.length?<div className="table-wrap"><table><thead><tr><th>Holding</th><th>Market value</th><th>Weight</th><th>Unrealized return</th><th>Thesis</th></tr></thead><tbody>{holdings.map(p=><tr key={p.symbol}><td><button className="fund-link" onClick={()=>setSelected(p)}>{p.symbol} ↗</button></td><td>{money(p.value)}</td><td>{weight(p.value).toFixed(1)}%</td><td>{pct((p.mark??p.entry)/p.entry-1)}{p.mark_stale?" (stale)":""}</td><td>{p.reason?.title}</td></tr>)}</tbody></table></div>:<Empty>{fund?"No positions yet. Cash stays uninvested until an eligible observed signal.":"No portfolio snapshot yet."}</Empty>}
+      {selected&&<div className="fund-detail"><div className="fund-hero"><div><p className="eyebrow">DECISION RECORD / {selected.symbol}</p><h3>{detail?.title||"Recorded decision"}</h3></div><button className="fund-link" onClick={()=>setSelected(null)}>Close</button></div><p>{detail?.detail}</p><p>Source: {detail?.source} {detail?.amount?money(detail.amount):""}</p><p>Event date: {detail?.event_date||"Not recorded"} · Observed: {detail?.observed_at||"Not recorded"}</p><p className="footnote">{detail?.caveat}</p>{safeLink(detail?.url)&&<a href={detail.url} target="_blank" rel="noreferrer">Open original disclosure ↗</a>}</div>}
+    </Panel>
+    <Panel kicker="EXECUTION / AUDIT" heading="Recent trades">
+      {fund?.trades?.length?<div className="table-wrap"><table><thead><tr><th>Session</th><th>Symbol</th><th>Side</th><th>Fill</th><th>Notional</th><th>Reason</th></tr></thead><tbody>{[...fund.trades].reverse().slice(0,30).map((t,i)=><tr key={t.session+t.symbol+t.side+i}><td>{t.session}</td><td>{t.symbol}</td><td>{t.side.toUpperCase()}</td><td>{money(t.price)}</td><td>{money(t.notional)}</td><td><button className="fund-link" onClick={()=>setSelected(t)}>{t.reason?.title} ↗</button></td></tr>)}</tbody></table></div>:<Empty>No simulated fills recorded.</Empty>}
+      <p className="footnote">{Object.keys(fund?.pending||{}).length} queued intentions for the next market session. Missed or unpriced fills are not backdated.</p>
+    </Panel>
+    <Panel kicker="DATA / PROVENANCE" heading="Source coverage">
+      {Object.entries(state?.sources||{"USAspending":{status:"awaiting_run"},"SEC Form 4":{status:"setup_required"},"Congressional disclosures":{status:"rights_review"}}).map(([name,s])=><div key={name} className="fund-source"><div><b>{name}</b><p>{s.note||"Awaiting first verified response."}</p></div><Tag state={s.status==="ok"?"connected":"blocked"}>{s.status.replaceAll("_"," ")}</Tag></div>)}
+      {kind==="alternative"&&state?.events?.length>0&&<div className="fund-events">{state.events.slice(0,15).map(e=><div className="fund-source" key={e.id}><div><b>{e.symbol} · {e.title}</b><p>{e.event_date} · {money(e.amount)}</p></div>{safeLink(e.url)&&<a href={e.url} target="_blank" rel="noreferrer">Source ↗</a>}</div>)}</div>}
+      <p className="footnote">Alpaca broker opt-ins: {data?.paper_opt_ins_enabled?"enabled":"not enabled or unavailable"}. Reviewed execution: {data?.paper_execution_enabled?"authorized":"not authorized"}. Simulation does not bypass broker approvals.</p>
+    </Panel>
+  </div>;
+}
+
 export default function Home() {
   const [tab, setTab] = useState("Overview"),
     [data, setData] = useState(null),
@@ -1899,6 +1941,8 @@ export default function Home() {
             />
           ) : tab === "Research lab" ? (
             <Research data={data} rows={rows} />
+          ) : tab === "Paper funds" ? (
+            <PaperFunds data={data} />
           ) : tab === "Market conditions" ? (
             <Market data={data} />
           ) : (

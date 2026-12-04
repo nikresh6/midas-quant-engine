@@ -105,10 +105,13 @@ def overview(x_midas_token: str | None = Header(default=None)):
                 result['errors'].append('Portfolio control unavailable: '+type(exc).__name__)
                 result['portfolio_control'] = None
 
+            from .experimental_funds import KEY as FUND_KEY
+            result['experimental_funds']=storage.get_state(FUND_KEY)
             from .paper import enabled
+            result['paper_opt_ins_enabled']=enabled()
             from .paper_policy import approval_valid
             result['paper_execution_enabled']=bool(enabled() and approval_valid(storage.get_state('paper-execution:approval:v1')))
-            result['paper_execution_blocker']='Paper execution frozen pending verified reconciliation, qualified model and independent forward evidence'
+            result['paper_execution_blocker']=None if result['paper_execution_enabled'] else 'Broker orders require reviewed reconciliation, price adjustments and qualified models; forward simulation is separate.'
             result['research_ready']=True
     except Exception as err:
         result['research_ready']=False
