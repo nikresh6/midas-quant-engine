@@ -488,121 +488,47 @@ function OverviewVisuals({data,rows,open,navigate}) {
   </div>;
 }
 
-function Overview({ data, rows, open, navigate }) {
-  const leaders = winners(rows),
-    quality = rows.filter((r) => finite(r.research_quality?.score)),
-    counts = data?.stress_review
-      ? {
-          completed: 0,
-          pending: 0,
-          running: 0,
-          failed: 0,
-          ...data.stress_review.counts,
-        }
-      : {};
-  return (
-    <>
-      <div className="intro-row">
-        <div>
-          <p className="eyebrow">MiDAS / INVESTMENT RESEARCH</p>
-          <h2>Research at a glance.</h2>
-          <p>Track market research, new findings and the performance of both paper funds.</p>
-        </div>
-        <button className="button" onClick={() => navigate("Research lab")}>
-          Open research lab <span>↗</span>
-        </button>
-      </div>
-      <div className="metrics overview-metrics">
-        <Metric
-          label="Registered variants"
-          value={number(data?.registry?.registered_variants)}
-          note="Each evaluated across five funds"
-        />
-        <Metric
-          label="Daily evidence coverage"
-          value={`${quality.length} / ${rows.length}`}
-          note="Scores require saved, auditable evidence"
-        />
-        <Metric
-          label="Stress reviews completed"
-          value={number(counts.completed)}
-          note={`${number(counts.pending)} pending · ${number(counts.running)} running`}
-        />
-      </div>
-      <OverviewVisuals data={data} rows={rows} open={open} navigate={navigate} />
-      <ResearchPulse data={data} />
-      <Panel
-        kicker="HISTORICAL RESEARCH LEADERS"
-        heading="Five funds. Comparable research."
-        action={
-          <span className="footnote">
-            Historical quality ≠ current market fit
-          </span>
-        }
-      >
-        <div className="fund-grid">
-          {leaders.map(({ symbol, row }) => (
-            <button
-              className="fund-card"
-              key={symbol}
-              onClick={() => (row ? open(row) : navigate("Strategies"))}
-            >
-              <div className="fund-top">
-                <b>{symbol}</b>
-                <span>↗</span>
-              </div>
-              <small>{NAMES[symbol]}</small>
-              <div className="fund-score">
-                <Score value={row?.research_quality?.score} />
-              </div>
-              <h3>{row ? title(row) : "Awaiting scored evidence"}</h3>
-              <dl>
-                <div>
-                  <dt>Historical return</dt>
-                  <dd>
-                    {pct(row?.research_quality?.historical?.total_return)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Confidence</dt>
-                  <dd>{row?.research_quality?.confidence || "Unavailable"}</dd>
-                </div>
-                <div>
-                  <dt>Forward sessions</dt>
-                  <dd>{number(row?.forward?.observations)}</dd>
-                </div>
-              </dl>
-            </button>
-          ))}
-        </div>
-      </Panel>
-      <div className="two-col">
-        <Panel
-          kicker="WHAT MiDAS LEARNED TODAY"
-          heading="Changes backed by evidence"
-        >
-          <Improvements data={data} />
-        </Panel>
-        <Panel
-          kicker="DAILY ACTIVITY"
-          heading="The research trail"
-          action={
-            <button
-              className="text-button"
-              onClick={() => navigate("Research lab")}
-            >
-              View all ↗
-            </button>
-          }
-        >
-          <Feed jobs={(data?.jobs || []).slice(0, 4)} />
-        </Panel>
-      </div>
-      <details className="home-audit"><summary>Detailed evidence and research checks</summary><EvidencePriorities data={data} rows={rows} open={open} /></details>
-      <Paper data={data} />
-    </>
-  );
+function LearningStudio({data}) {
+  const model=data?.experimental_funds?.learning;
+  const weights=model?.weights||{impact:30,freshness:25,source:20,confirmation:15,reaction:10};
+  const labels={impact:"Financial impact",freshness:"Freshness",source:"Source quality",confirmation:"Other reports",reaction:"Price reaction"};
+  const review=model?.reviews?.at(-1),challenger=model?.challenger;
+  const resolved=model?.resolved??0,pending=model?.pending??0,needed=model?.training_minimum??30;
+  return <section className="lab-surface learning-studio"><div className="studio-title"><div><p className="eyebrow">ALTERNATIVE MODEL</p><h2>Learning engine</h2><p>{challenger?"Testing new weights on future events.":review?.accepted?"A new weighting has earned its place.":"Collecting results before changing weights."}</p></div><span className="lab-pill">{challenger?"Testing":model?"Learning":"Starting weights"}</span></div>
+    <div className="learning-grid"><div className="learning-progress"><div className="learning-ring" style={{"--progress":Math.min(100,100*(challenger?model.test_events:resolved)/(challenger?model.validation_minimum:needed))+"%"}}><div><strong>{challenger?model.test_events:resolved}</strong><small>of {challenger?model.validation_minimum:needed} events</small></div></div><div><b>{challenger?"Forward validation":"Evidence collection"}</b><p>{pending} waiting for five market sessions</p><p>{challenger?model.test_days+" / "+model.validation_days:model?.resolved_days??0} separate entry days</p></div></div><div className="learning-weights">{Object.entries(weights).map(([key,value])=><div key={key}><span>{labels[key]||key}</span><div><i style={{width:value+"%"}}/></div><b>{value}%</b>{challenger&&<small>{challenger.weights[key]===value?"":(challenger.weights[key]>value?"+":"")+(challenger.weights[key]-value)}</small>}</div>)}</div></div>
+    <details className="studio-details"><summary>How it learns and previous weight changes</summary><p>Every eligible scored report, including skipped buys, can be tested against SPY over the next five trading sessions. The engine proposes a small weight change using completed observations, then freezes it and evaluates only reports arriving afterward. It requires at least 30 observations across 15 entry days for training and 20 across 10 days for testing. No past scores are overwritten. This is experimental, not a validated prediction model.</p>{review&&<p>Last review: {review.date} · {review.accepted?"Accepted":"Rejected"} · challenger {pct(review.challenger_excess)} vs old weights {pct(review.baseline_excess)} in the test.</p>}</details></section>;
 }
+function ResearchStudio({data,rows,open,navigate}) {
+  const progress=data?.research_progress;
+  const leaders=winners(rows);
+  const [mode,setMode]=useState("score");
+  const [active,setActive]=useState("SPY");
+  const [showAudit,setShowAudit]=useState(false);
+  const metrics={score:{label:"Research score",get:r=>r?.research_quality?.score,format:v=>number(v,1),max:100},return:{label:"Historical return",get:r=>r?.research_quality?.historical?.total_return??latest(r,"daily")?.out_of_sample?.total_return,format:pct},sharpe:{label:"Sharpe",get:r=>r?.research_quality?.historical?.sharpe??latest(r,"daily")?.out_of_sample?.sharpe,format:v=>number(v,2)},forward:{label:"Forward return",get:r=>r?.forward?.return,format:pct}};
+  const m=metrics[mode],values=leaders.map(x=>({...x,value:m.get(x.row)}));
+  const scale=m.max||Math.max(.01,...values.filter(x=>finite(x.value)).map(x=>Math.abs(x.value)));
+  const selected=leaders.find(x=>x.symbol===active)?.row;
+  const q=selected?.research_quality, o=latest(selected||{},"daily")?.out_of_sample;
+  return <section className="lab-surface research-studio"><div className="studio-title"><div><p className="eyebrow">STRATEGY RESEARCH</p><h2>Find the strongest strategy.</h2><p>Compare the current leaders and explore their results.</p></div><button className="lab-button" onClick={()=>navigate("Strategies")}>Explore strategies ↗</button></div>
+    <div className="studio-grid"><div><div className="chart-ranges studio-toggle">{Object.entries(metrics).map(([k,v])=><button key={k} aria-pressed={mode===k} onClick={()=>setMode(k)}>{v.label}</button>)}</div><div className="research-bars">{values.map(x=><button key={x.symbol} onClick={()=>setActive(x.symbol)} aria-pressed={active===x.symbol} className="research-bar"><span><b>{x.symbol}</b><small>{x.row?title(x.row):"No score"}</small></span><span className="research-bar-track"><i className={x.value<0?"loss":""} style={{width:finite(x.value)?Math.min(100,Math.abs(x.value)/scale*100)+"%":"0%"}}/></span><strong>{finite(x.value)?m.format(x.value):"N/A"}</strong></button>)}</div></div><div className="selected-strategy"><span className="lab-pill">{active} · leader</span><h3>{selected?title(selected):"No saved leader"}</h3><div className="selected-metrics"><div><span>Score</span><b>{number(q?.score,1)}</b></div><div><span>Historical return</span><b>{pct(q?.historical?.total_return??o?.total_return)}</b></div><div><span>Sharpe</span><b>{number(q?.historical?.sharpe??o?.sharpe,2)}</b></div><div><span>Forward return</span><b>{pct(selected?.forward?.return)}</b></div></div><div className="validation-progress"><span>Forward observations</span><b>{number(selected?.forward?.observations)} / 60</b><div><i style={{width:Math.min(100,(selected?.forward?.observations||0)/60*100)+"%"}}/></div></div><button className="lab-button solid" disabled={!selected} onClick={()=>open(selected)}>Open strategy ↗</button></div></div>
+    <div className="studio-bottom"><span>{number(progress?.registered_ideas_7d)} new ideas this week</span><span>{number(progress?.adaptive_7d?.challengers_accepted)} accepted changes</span><button className="text-button" onClick={()=>setShowAudit(!showAudit)}>{showAudit?"Hide research history":"View research history"} {showAudit?"↑":"↓"}</button></div>{showAudit&&<ResearchPulse data={data}/>}</section>;
+}
+function PaperPreview({data,navigate}) {
+  const f=data?.experimental_funds;
+  const usd=v=>finite(v)?v.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}):"N/A";
+  return <section className="lab-surface paper-preview"><div className="studio-title"><div><p className="eyebrow">PAPER TRADING</p><h2>Your research portfolios</h2></div><button className="lab-button" onClick={()=>navigate("Paper funds")}>Open portfolios ↗</button></div><div className="preview-grid">{["alternative","quant"].map(k=>{const p=f?.[k];return <div key={k} className="preview-fund"><div><span>{k==="alternative"?"Alternative data fund":"ETF fund"}</span><strong>{usd(p?.equity)}</strong><small>{p?pct(p.equity/p.capital-1)+" since start":"Waiting for first check"}</small></div><FundChart history={(p?.history||[]).filter(x=>x.complete)} capital={p?.capital||10000}/><button className="text-button" onClick={()=>navigate("Paper funds")}>{Object.keys(p?.positions||{}).length} holdings · {Object.keys(p?.pending||{}).length} planned trades ↗</button></div>})}</div></section>;
+}
+
+function Overview({data,rows,open,navigate}) {
+  return <div className="premium-overview">
+    <div className="lab-welcome"><div><p className="eyebrow">MiDAS INVESTMENT LAB</p><h2>Research. Test. Refine.</h2><p>Explore the evidence, track the portfolios, and see what the models learn.</p></div><div className="lab-welcome-status"><span className="live-dot"/><span>{data?.broker_status==="connected"?"Paper market connection":"Market connection unverified"}</span></div></div>
+    <PaperPreview data={data} navigate={navigate}/>
+    <ResearchStudio data={data} rows={rows} open={open} navigate={navigate}/>
+    <LearningStudio data={data}/>
+    <details className="studio-details lab-surface"><summary>Research evidence and system checks</summary><EvidencePriorities data={data} rows={rows} open={open}/><Improvements data={data}/><Feed jobs={(data?.jobs||[]).slice(0,4)}/><Paper data={data}/></details>
+  </div>;
+}
+
 function HistoricalWindowEvidence({ evidence }) {
   if (!evidence) return (
     <Empty>Multi-period historical checks await a completed updated daily research run.</Empty>
@@ -876,7 +802,7 @@ function Strategies({ rows, initial }) {
     [query, setQuery] = useState(""),
     [period, setPeriod] = useState("daily"),
     [selection, setSelection] = useState(initial?.key || null),
-    [page, setPage] = useState(0);
+    [page, setPage] = useState(0),[sortBy,setSortBy]=useState("score");
   const filtered = ranked(
     rows.filter(
       (r) =>
@@ -892,12 +818,14 @@ function Strategies({ rows, initial }) {
       (fund === "All funds" || r.symbol === fund) &&
       title(r).toLowerCase().includes(query.toLowerCase()),
   );
-  const display =
+  const rawDisplay =
     status === "Retired"
       ? retired
       : status === "All statuses"
         ? [...filtered, ...retired]
         : filtered;
+  const sortValue=r=>sortBy==="score"?r.research_quality?.score:sortBy==="forward"?r.forward?.return:sortBy==="sharpe"?latest(r,period)?.out_of_sample?.sharpe:latest(r,period)?.out_of_sample?.total_return;
+  const display=[...rawDisplay].sort((a,b)=>(finite(sortValue(b))?sortValue(b):-Infinity)-(finite(sortValue(a))?sortValue(a):-Infinity)||a.key.localeCompare(b.key));
   const selected = rows.find((r) => r.key === selection);
   const condition = (r, strong) => {
     const a = (r.research_quality?.regimes || [])
@@ -910,10 +838,9 @@ function Strategies({ rows, initial }) {
       <div className="intro-row">
         <div>
           <p className="eyebrow">THE STRATEGY REGISTER</p>
-          <h2>Every hypothesis earns its evidence.</h2>
+          <h2>Find your next strategy.</h2>
           <p>
-            Research scores, confidence, and forward qualification are separate
-            measures.
+            Sort by the metrics that matter. Open a strategy for its full research record.
           </p>
         </div>
         <span className="count-label">
@@ -972,13 +899,14 @@ function Strategies({ rows, initial }) {
               Frequency
               <select
                 value={period}
-                onChange={(e) => setPeriod(e.target.value)}
+                onChange={(e) => {setPeriod(e.target.value);setPage(0);}}
               >
                 <option value="daily">Daily</option>
                 <option value="hourly">Hourly</option>
                 <option value="midday">Midday experiment</option>
               </select>
             </label>
+            <label>Sort by<select value={sortBy} onChange={e=>{setSortBy(e.target.value);setPage(0)}}><option value="score">Score</option><option value="return">Historical return</option><option value="sharpe">Sharpe</option><option value="forward">Forward return</option></select></label>
             <label className="search">
               Search
               <input
@@ -1000,13 +928,10 @@ function Strategies({ rows, initial }) {
                     <tr>
                       <th>Strategy / fund</th>
                       <th>Research score</th>
-                      <th>Confidence</th>
                       <th>Historical return</th>
-                      <th>Annualized alpha vs ETF</th>
-                      <th>Annualized alpha vs SPY</th>
-                      <th>Best environment</th>
-                      <th>Weakest environment</th>
-                      <th>Current market fit</th>
+                      <th>Sharpe</th>
+                      <th>Forward return</th>
+                      <th>Drawdown</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1030,24 +955,10 @@ function Strategies({ rows, initial }) {
                         <td>
                           <Score value={r.research_quality?.score} />
                         </td>
-                        <td>
-                          {r.research_quality?.confidence || "Unavailable"}
-                        </td>
-                        <td
-                          className={stateClass(
-                            (latest(r, period)?.out_of_sample?.total_return ||
-                              0) > 0
-                              ? "completed"
-                              : "",
-                          )}
-                        >
-                          {pct(latest(r, period)?.out_of_sample?.total_return)}
-                        </td>
-                        <td>{pct(r.research_quality?.benchmark?.etf?.annualized_excess_return)}</td>
-                        <td>{pct(r.research_quality?.benchmark?.spy?.annualized_excess_return)}</td>
-                        <td>{condition(r, true)}</td>
-                        <td>{condition(r, false)}</td>
-                        <td>Not qualified</td>
+                        <td>{pct(latest(r,period)?.out_of_sample?.total_return)}</td>
+                        <td>{number(latest(r,period)?.out_of_sample?.sharpe,2)}</td>
+                        <td>{pct(r.forward?.return)}</td>
+                        <td>{pct(latest(r,period)?.out_of_sample?.max_drawdown)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1149,7 +1060,10 @@ function Stress({ data }) {
     </Panel>
   );
 }
-function Research({ data, rows }) {
+function Research({data,rows,open,navigate}) {
+  return <div className="premium-overview"><ResearchStudio data={data} rows={rows} open={open} navigate={navigate}/><LearningStudio data={data}/><details className="lab-surface studio-details"><summary>Experiments, stress tests and job history</summary><ResearchAudit data={data} rows={rows}/></details></div>;
+}
+function ResearchAudit({ data, rows }) {
   const [tab, setTab] = useState("Activity");
   const jobs = data?.jobs || [];
   return (
@@ -1492,7 +1406,7 @@ function Market({ data }) {
           </Empty>
         )}
       </Panel>
-      <Panel
+      <details className="lab-surface studio-details compact-disclosure"><summary>Data history and provenance</summary><Panel
         kicker="DATA PROVENANCE"
         heading="Long history has different meanings"
       >
@@ -1533,8 +1447,8 @@ function Market({ data }) {
             </tbody>
           </table>
         </div>
-      </Panel>
-      <Panel kicker="50+ YEAR MACRO CONTEXT" heading="Retrospective economic analogues">
+      </Panel></details>
+      <details className="lab-surface studio-details compact-disclosure"><summary>Economic history and analogues</summary><Panel kicker="50+ YEAR MACRO CONTEXT" heading="Retrospective economic analogues">
         {macro?.status === "descriptive_only" ? (
           <>
             <div className="metrics">
@@ -1569,8 +1483,8 @@ function Market({ data }) {
         ) : (
           <Empty>Historical inflation and Treasury observations are still being verified and loaded.</Empty>
         )}
-      </Panel>
-      <Panel kicker="ACTUAL ETF HISTORY" heading="Inception to present, research staging">
+      </Panel></details>
+      <details className="lab-surface studio-details compact-disclosure"><summary>Long-term ETF data</summary><Panel kicker="ACTUAL ETF HISTORY" heading="Inception to present, research staging">
         <p className="body-note">
           Only actual post-inception ETF trading histories are eligible. The staged
           vendor data below have not been independently adjustment-verified and
@@ -1594,7 +1508,7 @@ function Market({ data }) {
             </tbody>
           </table>
         </div>
-      </Panel>
+      </Panel></details>
       <Panel kicker="CONTROL COMPARISON" heading={`${fund} historical matching versus fixed rules`}>
         {data?.market_state_comparison?.results?.[fund] ? (
           <>
@@ -1678,7 +1592,7 @@ function System({ data }) {
             </div>
           </dl>
         </Panel>
-        <Panel kicker="RESOURCE BUDGET" heading="Compute & workload">
+        <details className="lab-surface studio-details compact-disclosure"><summary>Compute and workload</summary><Panel kicker="RESOURCE BUDGET" heading="Compute & workload">
           <div className="metrics">
             <Metric
               label="Peak process memory"
@@ -1728,10 +1642,10 @@ function System({ data }) {
               </dd>
             </div>
           </dl>
-        </Panel>
+        </Panel></details>
       </div>
       <Stress data={data} />
-      <Panel
+      <details className="lab-surface studio-details compact-disclosure"><summary>Data coverage and freshness</summary><Panel
         kicker="DATA FRESHNESS & COVERAGE"
         heading="What the engine actually used"
       >
@@ -1765,7 +1679,7 @@ function System({ data }) {
         ) : (
           <Empty />
         )}
-      </Panel>
+      </Panel></details>
       <Panel
         kicker="SAFETY CONTROLS"
         heading="Paper-only. Disabled by default."
@@ -1838,6 +1752,7 @@ function PaperFunds({data,onRefresh}) {
       {pending.length?<div className="table-wrap"><table><thead><tr><th>Stock</th><th>Action</th><th>Amount</th>{kind==="alternative"&&<th>Score</th>}<th>Reason</th></tr></thead><tbody>{pending.map(p=><tr key={p.symbol}><td>{p.symbol}</td><td>{p.side==="buy"?"Buy":"Sell"}</td><td>{p.side==="buy"?money(p.budget):"Full holding"}</td>{kind==="alternative"&&<td><EventScore assessment={p.reason?.assessment} onClick={()=>setSelected(p)}/></td>}<td><button className="fund-link" onClick={()=>setSelected(p)}>{reason(p.reason,p.symbol)} ↗</button></td></tr>)}</tbody></table></div>:<div className="fund-blank">No trades planned.</div>}
     </section>
     <section className="panel fund-panel"><h2>Recent trades</h2>{fund?.trades?.length?<div className="table-wrap"><table><thead><tr><th>Date</th><th>Stock</th><th>Action</th><th>Amount</th>{kind==="alternative"&&<th>Score</th>}<th>Reason</th></tr></thead><tbody>{[...fund.trades].reverse().slice(0,30).map((t,i)=><tr key={t.session+t.symbol+t.side+i}><td>{t.session}</td><td>{t.symbol}</td><td>{t.side==="buy"?"Buy":"Sell"}</td><td>{money(t.notional)}</td>{kind==="alternative"&&<td><EventScore assessment={t.reason?.assessment} onClick={()=>setSelected(t)}/></td>}<td><button className="fund-link" onClick={()=>setSelected(t)}>{reason(t.reason,t.symbol)} ↗</button></td></tr>)}</tbody></table></div>:<div className="fund-blank">No trades have been made yet.</div>}</section>
+    {kind==="alternative"&&<LearningStudio data={data}/>}
     {kind==="alternative"&&<section className="panel fund-panel"><div className="chart-toolbar"><div><h2>Latest findings</h2><p>Reports MiDAS found, including those it did not buy.</p></div><div className="chart-ranges">{[["all","All"],["buy","Buy"],["watch","Watch"],["pass","Pass"]].map(([v,l])=><button key={v} aria-pressed={signalFilter===v} onClick={()=>setSignalFilter(v)}>{l}</button>)}</div></div><p className="score-key"><span className="strong">75+ buy candidate</span><span className="watch">55+ watch</span><span className="pass">Below 55 pass</span> · requires sufficient evidence</p>{findings.length?findings.map(e=><div className="fund-source" key={e.id}><div><b>{reason(e,e.symbol)}</b><p>{e.event_date} · {e.source}</p></div><EventScore assessment={e.assessment} onClick={()=>setSelected({symbol:e.symbol,reason:e})}/></div>):<div className="fund-blank">{state?.updated_at?"No reports match this view.":"No source check completed yet."}</div>}</section>}
     <section className="panel fund-panel"><h2>Data sources</h2>{Object.entries(sources).map(([name,s])=><div key={name} className="fund-source"><div><b>{name==="SEC Form 4"?"Company insider purchases":name==="USAspending"?"Government contracts":name}</b><p>{s.note}</p>{typeof s.count==="number"&&<small>{s.count} matching reports</small>}</div><Tag state={s.status==="ok"?"connected":"blocked"}>{statusLabels[s.status]||s.status}</Tag></div>)}
       <details className="fund-technical"><summary>How the fund works</summary><p>The alternative fund checks nine companies for federal contracts of at least $100 million or reported insider purchases of at least $100,000. A new buy needs a score of 75/100 and at least 75% of the weighted evidence available. It uses up to 5% of the starting fund value, with a planned sale after 28 days. Contract amounts are listed totals, not necessarily new revenue.</p><p>Trades are simulated at the following market open with a 0.1% price adjustment for costs. No actual broker orders are placed by these funds. Alpaca execution is {data?.paper_execution_enabled?"authorized separately":"not authorized by the existing broker safety checks"}.</p></details>
@@ -2007,7 +1922,7 @@ export default function Home() {
               initial={initial}
             />
           ) : tab === "Research lab" ? (
-            <Research data={data} rows={rows} />
+            <Research data={data} rows={rows} open={open} navigate={navigate} />
           ) : tab === "Paper funds" ? (
             <PaperFunds data={data} onRefresh={refresh} />
           ) : tab === "Market conditions" ? (

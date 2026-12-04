@@ -211,6 +211,13 @@ def run(store,broker,now):
         if (day-type(day).fromisoformat(pos['entry_session'])).days>=28:
             alt['pending'][symbol]={'side':'sell','session':session,'reason':{'title':'Sold after the 28-day holding period','source':'Fund policy'}}
     from .event_scoring import score_event,revenue_from_facts,recent_moves,VERSION
+    from . import event_learning as learning
+    learned=state.get('learning_state') or learning.initial()
+    try:
+        learning.resolve(learned,broker,day,now)
+        learning.evaluate(learned,session)
+    except Exception:
+        log.exception('midas_funds learning data unavailable')
     seen=set(alt['seen'])
     new=[]
     unseen=[e for e in events if e['id'] not in seen]
@@ -246,7 +253,7 @@ def run(store,broker,now):
                 if 0<=age<=14*86400:independent.add(other['source'])
             except (ValueError,TypeError,KeyError):continue
         event['assessment']=score_event(event,day,revenues.get(event['symbol']),independent,
-                                        moves.get(event['symbol']),confirmation_checked)
+                                        moves.get(event['symbol']),confirmation_checked,learned['weights'],learned['version'])
     for event in sorted(unseen,key=lambda x:(-(x['assessment']['score'] or 0),-x['amount'],x['id'])):
         if event['id'] in seen:continue
         seen.add(event['id']);new.append(event)
@@ -254,6 +261,9 @@ def run(store,broker,now):
         if (symbol in alt['positions'] or symbol in alt['pending'] or len(alt['positions'])+sum(x['side']=='buy' for x in alt['pending'].values())>=10):continue
         if not alt.get('valuation_complete') or event['assessment']['decision']!='buy':continue
         alt['pending'][symbol]={'side':'buy','session':session,'budget':min(CAPITAL,alt['equity'])*.05,'reason':event}
+    learning.track(learned,unseen,session)
+    state['learning_state']=learned
+    state['learning']=learning.summary(learned)
     alt['seen']=sorted(seen)
     state['events']=(new+state['events'])[:200]
     for symbol in ETFS:
@@ -272,7 +282,7 @@ def run(store,broker,now):
     state.update(sources=sources,updated_at=now.isoformat(),mode='FORWARD_SIMULATION',scoring_version=VERSION)
     # One atomic snapshot holds the state transition; never overwrite existing research keys.
     store.set_state(KEY,state)
-    store.state_once('experimental-funds:session:'+session,state)
+    store.state_once('experimental-funds:session:'+session,{k:v for k,v in state.items() if k!='learning_state'})
     return {'status':'completed','signals':len(new),'alternative_positions':len(alt['positions']),
             'quant_positions':len(quant['positions']),'sources':sources}
 

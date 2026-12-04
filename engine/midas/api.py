@@ -106,7 +106,8 @@ def overview(x_midas_token: str | None = Header(default=None)):
                 result['portfolio_control'] = None
 
             from .experimental_funds import KEY as FUND_KEY
-            result['experimental_funds']=storage.get_state(FUND_KEY)
+            fund_state=storage.get_state(FUND_KEY)
+            result['experimental_funds']={k:v for k,v in fund_state.items() if k!='learning_state'} if fund_state else None
             result['fund_jobs']=[j for j in result['jobs'] if j['key'].startswith('funds:')][:5]
             from .paper import enabled
             result['paper_opt_ins_enabled']=enabled()

@@ -16,14 +16,15 @@ def positive(x):
 def bounded(x):
     return max(0.,min(100.,float(x)))
 
-def score_event(event,day,revenue=None,other_sources=(),price_change=None,confirmation_checked=False):
+def score_event(event,day,revenue=None,other_sources=(),price_change=None,confirmation_checked=False,weights=None,weight_version='baseline-v1'):
     """Only evidence available at the decision time. Missing factors are excluded,
     not invented; at least 75% of the fixed weight must be measured to buy.
     Award dates and absolute amounts are conservative proxies, explicitly labeled.
     """
+    weights=weights or WEIGHTS
     parts=[]
     def add(key,value,note,proxy=False):
-        parts.append({'key':key,'label':LABELS[key],'weight':WEIGHTS[key],
+        parts.append({'key':key,'label':LABELS[key],'weight':weights[key],
                       'value':round(bounded(value),1) if value is not None else None,
                       'note':note,'proxy':proxy})
     amount=event.get('amount')
@@ -65,7 +66,7 @@ def score_event(event,day,revenue=None,other_sources=(),price_change=None,confir
     required=all(any(p['key']==k and p['value'] is not None for p in measured) for k in ('impact','freshness','source'))
     qualified=score is not None and score>=BUY and coverage>=MIN_COVERAGE and required
     decision='buy' if qualified else 'watch' if score is not None and score>=WATCH else 'pass'
-    return {'version':VERSION,'score':score,'coverage':coverage,'decision':decision,'parts':parts,
+    return {'version':VERSION,'weight_version':weight_version,'score':score,'coverage':coverage,'decision':decision,'parts':parts,
             'buy_threshold':BUY,'minimum_coverage':MIN_COVERAGE,'scored_on':day.isoformat(),
             'note':'Experimental rule-based score, not a probability of profit. Missing inputs are excluded and disclosed.'}
 
