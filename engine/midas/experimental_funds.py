@@ -210,14 +210,49 @@ def run(store,broker,now):
     for symbol,pos in alt['positions'].items():
         if (day-type(day).fromisoformat(pos['entry_session'])).days>=28:
             alt['pending'][symbol]={'side':'sell','session':session,'reason':{'title':'Sold after the 28-day holding period','source':'Fund policy'}}
+    from .event_scoring import score_event,revenue_from_facts,recent_moves,VERSION
     seen=set(alt['seen'])
     new=[]
-    for event in sorted(events,key=lambda x:(-x['amount'],x['id'])):
+    unseen=[e for e in events if e['id'] not in seen]
+    symbols_to_score={e['symbol'] for e in unseen}
+    moves={}
+    try:
+        moves=recent_moves(broker,symbols_to_score,day,now)
+    except Exception:
+        log.warning('midas_funds score price data unavailable')
+    # SEC financials are optional until the operator configures a real contact.
+    revenues={}
+    agent=os.getenv('MIDAS_SEC_USER_AGENT','').strip()
+    if '@' in agent:
+        for symbol in sorted(symbols_to_score):
+            try:
+                cik=COMPANIES[symbol][1]
+                response=requests.get(f'https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json',
+                                      headers={'User-Agent':agent},timeout=5)
+                response.raise_for_status()
+                revenues[symbol]=revenue_from_facts(response.json(),day)
+            except Exception:
+                log.warning('midas_funds revenue unavailable symbol=%s',symbol)
+    # Corroboration must come from a distinct source actually observed within 14 days.
+    # A zero result from partial/disabled source coverage is not negative evidence.
+    all_recent=events+state.get('events',[])
+    confirmation_checked=all(sources.get(k,{}).get('status')=='ok' for k in ('USAspending','SEC Form 4','Congressional disclosures'))
+    for event in unseen:
+        independent=set()
+        for other in all_recent:
+            if other.get('symbol')!=event['symbol'] or other.get('source')==event['source']:continue
+            try:
+                age=(now-datetime.fromisoformat(other['observed_at'])).total_seconds()
+                if 0<=age<=14*86400:independent.add(other['source'])
+            except (ValueError,TypeError,KeyError):continue
+        event['assessment']=score_event(event,day,revenues.get(event['symbol']),independent,
+                                        moves.get(event['symbol']),confirmation_checked)
+    for event in sorted(unseen,key=lambda x:(-(x['assessment']['score'] or 0),-x['amount'],x['id'])):
         if event['id'] in seen:continue
         seen.add(event['id']);new.append(event)
         symbol=event['symbol']
         if (symbol in alt['positions'] or symbol in alt['pending'] or len(alt['positions'])+sum(x['side']=='buy' for x in alt['pending'].values())>=10):continue
-        if not alt.get('valuation_complete'):continue
+        if not alt.get('valuation_complete') or event['assessment']['decision']!='buy':continue
         alt['pending'][symbol]={'side':'buy','session':session,'budget':min(CAPITAL,alt['equity'])*.05,'reason':event}
     alt['seen']=sorted(seen)
     state['events']=(new+state['events'])[:200]
@@ -234,7 +269,7 @@ def run(store,broker,now):
             quant['pending'][symbol]={'side':'buy','session':session,'budget':min(CAPITAL,quant['equity'])*.2,'reason':reason}
         elif signal==0 and symbol in quant['positions']:
             quant['pending'][symbol]={'side':'sell','session':session,'reason':reason}
-    state.update(sources=sources,updated_at=now.isoformat(),mode='FORWARD_SIMULATION')
+    state.update(sources=sources,updated_at=now.isoformat(),mode='FORWARD_SIMULATION',scoring_version=VERSION)
     # One atomic snapshot holds the state transition; never overwrite existing research keys.
     store.set_state(KEY,state)
     store.state_once('experimental-funds:session:'+session,state)
