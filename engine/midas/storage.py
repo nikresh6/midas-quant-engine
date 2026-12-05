@@ -565,6 +565,25 @@ class Storage(ResearchStore):
                             'ON CONFLICT(state_key) DO UPDATE SET value_json=excluded.value_json',
                             (key,payload))
 
+    def compare_vintage_pointer(self, key, expected_digest, value):
+        """Atomically activate a reviewed research artifact, never a paper flag."""
+        if not key.startswith('vintage-active:'):
+            raise ValueError('Only research vintage pointers may use this operation')
+        payload = json.dumps(value, allow_nan=False)
+        mark = '%s' if self.host else '?'
+        with self.connect() as db:
+            cur = db.cursor()
+            if expected_digest is None:
+                verb = 'INSERT IGNORE' if self.host else 'INSERT OR IGNORE'
+                cur.execute(verb+' INTO engine_state(state_key,value_json) VALUES('+mark+','+mark+')', (key,payload))
+            else:
+                field = "JSON_EXTRACT(value_json,'$.model_digest')"
+                if self.host:
+                    field = 'JSON_UNQUOTE('+field+')'
+                cur.execute('UPDATE engine_state SET value_json='+mark+' WHERE state_key='+mark+
+                            ' AND '+field+'='+mark,(payload,key,expected_digest))
+            return cur.rowcount == 1
+
     def claim_paper_intent(self, client_id, symbol, side, qty):
         """Once only, even after ambiguous broker failures."""
         mark = '%s' if self.host else '?'

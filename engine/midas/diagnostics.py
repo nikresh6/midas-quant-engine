@@ -61,11 +61,18 @@ def research_health(store, now=None):
     active = any(schedule(now).values())
     jobs = store.recent_jobs(30)
     latest = {}
+    verification = None
     for job in jobs:
+        if ':verification:' in job['key']:
+            if verification is None:
+                verification = job
+            continue
         period = job['key'].split(':')[1] if ':' in job['key'] else 'unknown'
         if period not in latest:
             latest[period] = job
-    failures = [j for j in latest.values() if j['status'] == 'failed']
+    partial = [j for j in latest.values() if j['status'] == 'completed' and
+               (j.get('result') or {}).get('errors')]
+    failures = [j for j in latest.values() if j['status'] == 'failed'] + partial
     stalled = []
     for job in latest.values():
         started = datetime.fromisoformat(job['started_at']).replace(tzinfo=timezone.utc)
@@ -76,6 +83,9 @@ def research_health(store, now=None):
     return {'status': state, 'last_tick': stamp, 'heartbeat_age_seconds': age,
             'scheduled_window': active, 'latest_jobs': latest,
             'failed_periods': [j['key'] for j in failures], 'stalled_periods': stalled,
+            'partial_periods': [j['key'] for j in partial],
+            'latest_verification': verification,
+            'component_errors': {j['key']:j['result']['errors'] for j in partial},
             'last_completed_at': next((j['started_at'] for j in jobs if j['status'] == 'completed'), None),
             'learning_method': 'Training-only parameter selection plus genuine forward outcome tracking',
             'incremental_model_training': False}

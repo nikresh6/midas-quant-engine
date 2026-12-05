@@ -130,6 +130,7 @@ def run_research(period, now=None, record_forward=True):
     matching_results = []
     shadow_activity = []
     learning_report = None
+    market_state_recovery = None
     # A missing/stale feed is not a valid zero-return strategy. Record a
     # visible error instead of publishing a stale series as current research.
     data_health = {}
@@ -186,11 +187,15 @@ def run_research(period, now=None, record_forward=True):
         from .ledger import monitor
         monitor(broker, store, now)
         from .matching_runtime import run_matching
+        from .vintage_recovery import Recovery
+        vintage_recovery = Recovery(store, broker, now)
         for symbol in SYMBOLS:
             try:
-                matched = run_matching(store, symbol, data.get(symbol, []), now, record_forward)
+                matched = run_matching(store, symbol, data.get(symbol, []), now, record_forward,
+                                       recovery=vintage_recovery)
                 matching_results.append({'symbol':symbol,'model_id':matched['model_id'],
-                                         'forward_sessions':matched['forward']['sessions']})
+                                         'forward_sessions':matched['forward']['sessions'],
+                                         'vintage_recovery':matched.get('vintage_recovery')})
             except Exception as exc:
                 # Preserve existing research but expose a failed matching run.
                 errors.append(f"Market matching {symbol}: {type(exc).__name__}: {str(exc)[:120]}")
@@ -272,8 +277,20 @@ def run_research(period, now=None, record_forward=True):
             cohort=store.get_state('research-history-provider:v3') or 'alpaca_sip'
             model_key='market-state:model:v4:'+cohort
             try:
-                twins,model=historical_twins(data,store.get_state(model_key))
-                store.state_once(model_key,model)
+                from .vintage_recovery import load_model
+                prior_model=load_model(store,model_key)
+                try:
+                    twins,model=historical_twins(data,prior_model)
+                except ValueError as exc:
+                    if prior_model is None or str(exc) != 'Market-state training vintage changed; review before refitting':
+                        raise
+                    vintage_recovery.verify(data)
+                    from .market_state import build
+                    _,_,_,model=build(data,prior_model['training_count'])
+                    twins,model=historical_twins(data,model)
+                    market_state_recovery = vintage_recovery.publish(model_key,prior_model,model,data)
+                if prior_model is None:
+                    store.state_once(model_key,model)
                 store.set_state('market-state:latest:v3',twins)
                 store.set_state('market-state:error:v3',None)
             except (ValueError,KeyError,IndexError) as exc:
@@ -300,6 +317,7 @@ def run_research(period, now=None, record_forward=True):
                                   "scored": len(valid), "errors": errors,
                                   "data_health": data_health})
     return {"period": period, "idea": idea["title"], "scored": len(valid),
+            "market_state_recovery": market_state_recovery,
             "macro_context": macro_summary if period == "daily" else None,
             "etf_history_refresh": etf_history_refresh if period == "daily" else None,
             "variants_evaluated":len(idea["candidates"])*len(valid),
@@ -402,4 +420,5 @@ def tick(now=None):
                     "finished_at": datetime.now(timezone.utc).isoformat(),
                     "outcomes": [{"job": o["job"], "status": o["status"]} for o in outcomes]})
     return {"timestamp": now.isoformat(), "jobs": outcomes, "schedule": plan}
+
 

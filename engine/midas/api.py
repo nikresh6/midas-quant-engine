@@ -205,6 +205,30 @@ def _scheduled_daily_research():
         logger.error("midas_daily_research status=failed error_type=%s", type(exc).__name__)
         store.complete_job(key, 'failed', {'error':str(exc)[:200]})
 
+def _verification_research():
+    """Explicit retrospective verification, never fund work or forward inserts."""
+    now=datetime.now(timezone.utc)
+    store=Storage()
+    key=daily_job_key(now.astimezone(CT).strftime('%Y%m%d'),'verification')
+    if not store.claim_job(key):
+        return
+    try:
+        result=run_research('daily',now,record_forward=False)
+        store.complete_job(key,'completed',result)
+    except Exception as exc:
+        logger.error('Research verification failed: %s',type(exc).__name__)
+        store.complete_job(key,'failed',{'error':str(exc)[:200]})
+
+
+@app.post('/v1/jobs/verify-research', status_code=202)
+def verify_research(background_tasks: BackgroundTasks,
+                    x_midas_token: str | None = Header(default=None)):
+    require_token(x_midas_token)
+    Storage().ping()
+    background_tasks.add_task(_verification_research)
+    return {'accepted':True,'research_only':True,'record_forward':False,'fund_work':False}
+
+
 @app.post('/v1/jobs/daily-research', status_code=202)
 def daily_research(background_tasks: BackgroundTasks,
                    x_midas_token: str | None = Header(default=None)):
@@ -243,3 +267,4 @@ def check_funds(background_tasks: BackgroundTasks,x_midas_token: str | None = He
         raise HTTPException(503,'Fund storage unavailable') from exc
     background_tasks.add_task(_fund_job)
     return {'accepted':True,'message':'Fund check requested; no broker orders'}
+

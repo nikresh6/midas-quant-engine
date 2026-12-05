@@ -19,9 +19,9 @@ def forward_summary(store, model_id, symbol):
                 m['total_return']>0 and m['sharpe']>.5 and m['max_drawdown']>-.10 and excess>0),
             'kind':'Delayed close-to-close shadow outcomes, not broker fills'}
 
-def run_matching(store, symbol, bars, now, record_signals):
+def run_matching(store, symbol, bars, now, record_signals, recovery=None):
     try:
-        return _run_matching(store,symbol,bars,now,record_signals)
+        return _run_matching(store,symbol,bars,now,record_signals,recovery)
     except Exception:
         # Do not leave yesterday's successful qualification usable when
         # today's data or computation fails. Keep diagnostics for inspection,
@@ -36,7 +36,7 @@ def run_matching(store, symbol, bars, now, record_signals):
         })
         raise
 
-def _run_matching(store, symbol, bars, now, record_signals):
+def _run_matching(store, symbol, bars, now, record_signals, recovery=None):
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError('Timezone-aware observation time required')
     local=now.astimezone(ET)
@@ -48,12 +48,35 @@ def _run_matching(store, symbol, bars, now, record_signals):
           (b['t'][:10]==today and (local.hour,local.minute)>=(16,30))]
     # Model artifacts freeze the bank, scaler, rule pool and training boundary.
     model_key=f'analog-model:{VERSION}:{symbol}'
-    model=store.get_state(model_key)
+    from .vintage_recovery import load_model, digest
+    model=load_model(store,model_key)
     if model is None:
         candidate=fit(bars)
         store.state_once(model_key,candidate)
         model=store.get_state(model_key)
-    result=evaluate(bars,model=model)
+    try:
+        result=evaluate(bars,model=model)
+    except ValueError as exc:
+        if recovery is None or str(exc) != 'Frozen training history mismatch; review price vintage before continuing':
+            raise
+        recovery.verify({symbol:bars})
+        candidate=fit(bars,training_count=model['training_count'])
+        if (candidate['training_end'] != model['training_end'] or
+                candidate['dates'] != model['dates'] or
+                candidate['label_end_dates'] != model['label_end_dates']):
+            raise ValueError('Vintage recovery found changed frozen session alignment')
+        candidate['parent_model_id']=model['id']
+        candidate['recovery_version']='verified-vintage-revision-v1'
+        candidate['id']=VERSION+'-r-'+digest(candidate)[:24]
+        result=evaluate(bars,model=candidate)
+        recovery.publish(model_key,model,candidate,{symbol:bars})
+        model=candidate
+    pointer=store.get_state('vintage-active:'+digest(model_key))
+    if pointer:
+        audit=store.get_state(pointer['audit_key'])
+        result['vintage_recovery']={k:v for k,v in audit.items() if k!='parent_model'}
+        result['vintage_recovery']['parent_model_id']=audit['parent_model'].get('id')
+        result['vintage_recovery']['audit_key']=pointer['audit_key']
     prefix=f"analog-decision:{model['id']}:{symbol}:"
     lookup={b['t'][:10]:i for i,b in enumerate(bars)}
     for old in store.state_prefix(prefix,limit=1000):

@@ -147,7 +147,7 @@ def test_daily_pipeline_invokes_matching_without_enabling_orders(monkeypatch):
         def shadow_leaders(self,**kwargs):return []
         def set_state(self,*args):pass
         def event(self,*args):pass
-    def match(store,symbol,bars,now,record):
+    def match(store,symbol,bars,now,record,**kwargs):
         calls.append((symbol,record))
         return {'model_id':'test','forward':{'sessions':0}}
     monkeypatch.setattr(pipeline,'Alpaca',Broker)

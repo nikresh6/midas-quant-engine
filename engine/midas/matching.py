@@ -41,10 +41,12 @@ def features(p, t):
 def rule_positions(p):
     return np.asarray([signal(s, p) for s in RULES])
 
-def fit(bars):
+def fit(bars, training_count=None):
     """Use first 55% only, including scaler and fully matured forward labels."""
     p, dates = prices_and_dates(bars)
-    boundary = int(len(p)*.55)
+    boundary = int(len(p)*.55) if training_count is None else training_count
+    if type(boundary) is not int or not 0 < boundary <= int(len(p)*.55):
+        raise ValueError('Invalid frozen matching boundary')
     p = p[:boundary]
     # Signal at t -> enter at close t+1 -> first earned return ends t+2.
     # Charge a conservative round trip each active day, including in controls.
