@@ -393,7 +393,7 @@ def tick(now=None):
             store.complete_job(key, "failed", {"error": str(exc)[:200]})
             outcomes.append({"job": key, "status": "failed", "error": str(exc)[:200]})
     # The shared job lease deduplicates cron, startup and manual checks.
-    if plan['daily']:
+    if plan['daily'] or plan['hourly']:
         try:
             from .experimental_funds import run_job
             outcomes.append({'job':'funds:forward',**run_job(store=store)})

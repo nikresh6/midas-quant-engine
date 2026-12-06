@@ -34,13 +34,33 @@ def test_init_preserves_existing_fund():
     a['alternative']['cash']=9500
     assert initialize(s)['alternative']['cash']==9500
 
-def test_run_job_initializes_even_before_close():
+def test_run_job_initializes_even_before_close(monkeypatch):
     from midas.experimental_funds import run_job,KEY
     class Store:
         def __init__(self):self.values={}
         def get_state(self,key):return self.values.get(key)
         def state_once(self,key,value):self.values.setdefault(key,value)
     s=Store()
+    monkeypatch.setattr('midas.experimental_funds.discovery',lambda store,now:{'status':'discovery_completed'})
     result=run_job(store=s,now=datetime(2026,12,4,14,tzinfo=timezone.utc))
-    assert result['status']=='waiting_for_close'
+    assert result['status']=='discovery_completed'
     assert s.get_state(KEY)['alternative']['equity']==10000
+
+
+def test_congress_stale_never_trades(monkeypatch):
+    from midas.experimental_funds import congressional
+    class Response:
+        def raise_for_status(self):pass
+        def json(self):return {'trades':[{'id':'a','ticker':'NVDA','politician':'Example','asset_type':'Stock','transaction_type':'purchase','amount_range':'$1,001 - $15,000','disclosure_date':'2026-11-01','transaction_date':'2026-10-01'}]}
+    monkeypatch.setattr('midas.experimental_funds.requests.get',lambda *a,**k:Response())
+    events,source=congressional(datetime(2026,12,5,22,tzinfo=timezone.utc))
+    assert events==[] and source['status']=='stale'
+
+def test_congress_fresh_research_only(monkeypatch):
+    from midas.experimental_funds import congressional
+    class Response:
+        def raise_for_status(self):pass
+        def json(self):return {'trades':[{'id':'a','ticker':'NVDA','politician':'Example','asset_type':'Stock','transaction_type':'purchase','amount_range':'$15,001 - $50,000','disclosure_date':'2026-12-04','transaction_date':'2026-11-01'}]}
+    monkeypatch.setattr('midas.experimental_funds.requests.get',lambda *a,**k:Response())
+    events,source=congressional(datetime(2026,12,5,22,tzinfo=timezone.utc))
+    assert events[0]['research_only'] and events[0]['amount']==15001 and source['status']=='partial'

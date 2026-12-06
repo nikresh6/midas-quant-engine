@@ -25,6 +25,27 @@ COMPANIES={
  'LDOS':('LEIDOS INC',1336920),
  'HII':('HUNTINGTON INGALLS INDUSTRIES INC',1501585),
  'PLTR':('PALANTIR TECHNOLOGIES INC',1321655),
+ 'ACN':('ACCENTURE PLC',1467373),
+ 'IBM':('INTERNATIONAL BUSINESS MACHINES CORPORATION',51143),
+ 'MSFT':('MICROSOFT CORPORATION',789019),
+ 'ORCL':('ORACLE CORPORATION',1341439),
+ 'HON':('HONEYWELL INTERNATIONAL INC',773840),
+ 'CAT':('CATERPILLAR INC',18230),
+ 'DE':('DEERE & COMPANY',315189),
+ 'GE':('GENERAL ELECTRIC COMPANY',40545),
+ 'TXT':('TEXTRON INC',217346),
+ 'BAH':('BOOZ ALLEN HAMILTON HOLDING CORPORATION',1443646),
+ 'CACI':('CACI INTERNATIONAL INC',16058),
+ 'SAIC':('SCIENCE APPLICATIONS INTERNATIONAL CORPORATION',1571123),
+ 'KBR':('KBR INC',1357615),
+ 'J':('JACOBS SOLUTIONS INC',52988),
+ 'OSK':('OSHKOSH CORPORATION',775158),
+ 'MCK':('MCKESSON CORPORATION',927653),
+ 'CVS':('CVS HEALTH CORPORATION',64803),
+ 'PFE':('PFIZER INC',78003),
+ 'MRK':('MERCK & CO INC',310158),
+ 'FDX':('FEDEX CORPORATION',1048911),
+ 'UPS':('UNITED PARCEL SERVICE INC',1090727),
 }
 NY=ZoneInfo('America/New_York')
 log=logging.getLogger(__name__)
@@ -55,13 +76,14 @@ def empty():
 def contracts(now):
     today=now.astimezone(NY).date()
     names={normal(v[0]):k for k,v in COMPANIES.items()}
+    names.update({normal('BOEING COMPANY'):'BA',normal('RAYTHEON COMPANY'):'RTX',normal('LOCKHEED MARTIN CORP'):'LMT',normal('LEIDOS INNOVATIONS CORPORATION'):'LDOS',normal('GENERAL DYNAMICS INFORMATION TECHNOLOGY INC'):'GD',normal('HUNTINGTON INGALLS INC'):'HII',normal('BOOZ ALLEN HAMILTON INC'):'BAH',normal('PALANTIR USG INC'):'PLTR'})
     payload={'filters':{'award_type_codes':['A','B','C','D'],
-        'time_period':[{'start_date':str(today-timedelta(days=14)),'end_date':str(today)}],
-        'recipient_search_text':[v[0] for v in COMPANIES.values()],
-        'award_amounts':[{'lower_bound':100000000}]},
-        'fields':['Award ID','Recipient Name','Start Date','Award Amount','Awarding Agency','Description','generated_internal_id'],
-        'limit':100,'page':1,'sort':'Award Amount','order':'desc','subawards':False}
-    r=requests.post('https://api.usaspending.gov/api/v2/search/spending_by_award/',json=payload,timeout=18)
+        'time_period':[{'start_date':str(today-timedelta(days=30)),'end_date':str(today)}],
+        'recipient_search_text':list(dict.fromkeys([v[0] for v in COMPANIES.values()]+['BOEING COMPANY','RAYTHEON COMPANY','GENERAL DYNAMICS INFORMATION TECHNOLOGY INC','LEIDOS INNOVATIONS CORPORATION','HUNTINGTON INGALLS INC','BOOZ ALLEN HAMILTON INC','PALANTIR USG INC'])),
+        'award_amounts':[{'lower_bound':1000000}]},
+        'fields':['Award ID','Mod','Recipient Name','Action Date','Transaction Amount','Awarding Agency','Transaction Description','generated_internal_id'],
+        'limit':100,'page':1,'sort':'Transaction Amount','order':'desc'}
+    r=requests.post('https://api.usaspending.gov/api/v2/search/spending_by_transaction/',json=payload,timeout=18)
     r.raise_for_status()
     data=r.json()
     if not isinstance(data.get('results'),list):raise ValueError('Invalid award response')
@@ -69,19 +91,21 @@ def contracts(now):
     for row in data['results']:
         symbol=names.get(normal(row.get('Recipient Name')))
         uid=row.get('generated_internal_id')
-        start=str(row.get('Start Date') or '')
-        amount=money(row.get('Award Amount'))
-        if not symbol or not uid or not str(today-timedelta(days=14))<=start<=str(today) or amount<100000000:continue
-        events.append({'id':'award:'+str(uid),'symbol':symbol,'source':'USAspending',
-            'title':f'{symbol} listed for a ${amount:,.0f} government contract',
+        start=str(row.get('Action Date') or '')
+        amount=money(row.get('Transaction Amount'))
+        mod=row.get('Mod')
+        if not symbol or not uid or mod is None or not str(today-timedelta(days=30))<=start<=str(today) or amount<1000000:continue
+        events.append({'id':'transaction:'+str(uid)+':'+str(mod)+':'+start,'symbol':symbol,'source':'USAspending',
+            'title':f'{symbol} reported ${amount:,.0f} in federal contract funding',
+            'amount_kind':'positive_transaction_obligation',
             'agency':str(row.get('Awarding Agency') or 'US government'),
-            'detail':str(row.get('Description') or 'Federal contract record')[:500],
+            'detail':str(row.get('Transaction Description') or 'Federal contract record')[:500],
             'amount':amount,'event_date':start,'observed_at':now.isoformat(),
             'url':'https://www.usaspending.gov/award/'+quote(str(uid),safe=''),
-            'caveat':'Award-level cumulative amount, not incremental revenue or confirmed publication date.'})
+            'caveat':'Positive contract transaction obligation, not necessarily new revenue. Action date is not the publication date.'})
     return events,{'status':'partial' if data.get('page_metadata',{}).get('hasNext') else 'ok',
                     'count':len(events),'checked_at':now.isoformat(),
-                    'note':'Checks nine companies for contracts worth $100 million or more. Defense records can be delayed.'}
+                    'note':f'Checks {len(COMPANIES)} parent companies and selected subsidiaries for positive contract transactions of $1M or more over 30 days. Defense records may be delayed; this is not a real-time announcement feed.'}
 
 def parse_form4(content,symbol):
     root=ET.fromstring(content)
@@ -105,8 +129,8 @@ def insiders(now,seen):
     events=[];errors=0
     # Bound work per run. Rotate issuer coverage instead of unbounded scraping.
     symbols=list(COMPANIES)
-    offset=(now.astimezone(NY).date().toordinal()%3)*3
-    for symbol in symbols[offset:offset+3]:
+    offset=(now.astimezone(NY).date().toordinal()*5)%len(symbols)
+    for symbol in (symbols+symbols)[offset:offset+5]:
         cik=COMPANIES[symbol][1]
         try:
             r=s.get(f'https://data.sec.gov/submissions/CIK{cik:010d}.json',timeout=6);r.raise_for_status()
@@ -117,11 +141,12 @@ def insiders(now,seen):
                 uid='form4:'+accession
                 if uid in seen:continue
                 document=recent['primaryDocument'][i].split('/')[-1]
+                # SEC often gives an XSL display path; fetch the underlying XML.
                 if not document.endswith('.xml') or not re.fullmatch(r'[A-Za-z0-9_.-]+',document):continue
                 url=f'https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace("-","")}/{document}'
                 d=s.get(url,timeout=6);d.raise_for_status()
                 amount=parse_form4(d.content,symbol)
-                if amount>=100000:
+                if amount>=25000:
                     events.append({'id':uid,'symbol':symbol,'source':'SEC Form 4','title':f'Company insider reported buying ${amount:,.0f} of {symbol} stock',
                         'detail':'Direct non-derivative code P acquisition; purchase may be open-market or private.',
                         'amount':amount,'event_date':recent['filingDate'][i],'observed_at':now.isoformat(),'url':url,
@@ -129,7 +154,75 @@ def insiders(now,seen):
         except (requests.RequestException,ValueError,KeyError,IndexError,ET.ParseError):
             errors+=1
     return events,{'status':'partial' if errors else 'ok','count':len(events),'checked_at':now.isoformat(),
-                   'note':'Checks three companies per day for reported insider purchases of $100,000 or more.'}
+                   'note':'Checks five companies per day for reported insider purchases of $25,000 or more. Coverage is intentionally bounded.'}
+
+SCAN_KEY='experimental-funds:discovery:v2'
+
+def congressional(now):
+    """Private research use only; no wholesale dataset publication.
+    Provider data is not independently verified against original filings.
+    """
+    today=now.astimezone(NY).date()
+    r=requests.get('https://quantengines.com/api/v1/trades/recent/list',
+                   params={'limit':100,'skip':0},timeout=12)
+    r.raise_for_status()
+    rows=r.json().get('trades')
+    if not isinstance(rows,list):raise ValueError('Unexpected congressional feed')
+    valid=[];latest=None
+    for row in rows:
+        try:
+            from datetime import date
+            disclosed=date.fromisoformat(row['disclosure_date'])
+            traded=date.fromisoformat(row['transaction_date'])
+            if not traded<=disclosed<=today:continue
+            latest=max(latest or disclosed,disclosed)
+            if (today-disclosed).days>14 or row.get('transaction_type','').lower()!='purchase':continue
+            if str(row.get('asset_type','')).lower() not in ('stock','equity','common stock'):continue
+            symbol=str(row.get('ticker','')).upper()
+            if not re.fullmatch(r'[A-Z]{1,5}',symbol) or not row.get('id'):continue
+            amounts=re.findall(r'\$([\d,]+)',str(row.get('amount_range','')))
+            if not amounts:continue
+            lower=int(amounts[0].replace(',',''))
+            if lower<1000:continue
+            member=str(row.get('politician') or 'Member of Congress')[:120]
+            valid.append({'id':'congress:'+str(row['id'])[:150],'symbol':symbol,'source':'Congressional disclosures',
+                'title':f'{member} reported buying {symbol}',
+                'detail':f"Reported range: {str(row.get('amount_range'))[:80]}; trade date {traded}. Provider report has not been checked against the original filing.",
+                'amount':lower,'event_date':str(disclosed),'observed_at':now.isoformat(),
+                'url':'https://quantengines.com/api-docs','caveat':'Disclosure may be delayed; amount is the lower bound of a range. Research only until independently verified.',
+                'research_only':True})
+        except (KeyError,ValueError,TypeError):continue
+    stale=latest is None or (today-latest).days>14
+    return ([] if stale else valid),{'status':'stale' if stale else 'partial','count':0 if stale else len(valid),
+        'checked_at':now.isoformat(),'note':'QuantEngines feed; research-only pending original-filing verification.' if not stale else 'No recent valid disclosure dates returned. Feed is stale or empty.',
+        'latest_disclosure':str(latest) if latest else None}
+
+def collect_sources(now,seen):
+    events=[];sources={}
+    for source,collector in [('USAspending',lambda:contracts(now)),('SEC Form 4',lambda:insiders(now,seen)),('Congressional disclosures',lambda:congressional(now))]:
+        try:
+            found,info=collector();events.extend(found);sources[source]=info
+        except Exception as exc:
+            sources[source]={'status':'unavailable','note':'Source request failed. No trades were created from this source.',
+                'error':type(exc).__name__,'http_status':getattr(getattr(exc,'response',None),'status_code',None),'checked_at':now.isoformat()}
+    return events,sources
+
+def discovery(store,now):
+    # Separate key: weekend/manual scans never change fund positions or overwrite a close ledger.
+    key='funds:discovery:'+now.astimezone(NY).strftime('%Y%m%d:%H')
+    if not store.claim_job(key):return {'status':'already_running_or_complete'}
+    try:
+        state=initialize(store)
+        events,sources=collect_sources(now,set(state['alternative']['seen']))
+        store.set_state(SCAN_KEY,{'events':events[:200],'sources':sources,'checked_at':now.isoformat()})
+        store.complete_job(key,'completed',{'count':len(events),'sources':sources})
+        log.info('midas_funds discovery count=%s sources=%s',len(events),{k:v['status'] for k,v in sources.items()})
+        return {'status':'discovery_completed','count':len(events)}
+    except Exception as exc:
+        store.complete_job(key,'failed',{'error_type':type(exc).__name__})
+        log.exception('midas_funds discovery failed')
+        return {'status':'failed'}
+
 
 def prices(broker, symbols, day, now):
     if not symbols:return {}
@@ -197,16 +290,7 @@ def run(store,broker,now):
     symbols=set(alt['positions'])|set(alt['pending'])|set(quant['positions'])|set(quant['pending'])
     marks=prices(broker,symbols,session,now)
     advance(alt,session,marks,now,days[-2]);advance(quant,session,marks,now,days[-2])
-    events=[]
-    sources={}
-    for source,collector in [('USAspending',lambda:contracts(now)),('SEC Form 4',lambda:insiders(now,set(alt['seen'])))]:
-        try:
-            found,info=collector();events.extend(found);sources[source]=info
-        except Exception as exc:
-            sources[source]={'status':'unavailable','note':'Source request failed. No trades were created from this source.',
-                             'error':type(exc).__name__,'http_status':getattr(getattr(exc,'response',None),'status_code',None),
-                             'checked_at':now.isoformat()}
-    sources['Congressional disclosures']={'status':'rights_review','note':'Not connected yet. A reliable source and permission to use its records are still needed.'}
+    events,sources=collect_sources(now,set(alt['seen']))
     for symbol,pos in alt['positions'].items():
         if (day-type(day).fromisoformat(pos['entry_session'])).days>=28:
             alt['pending'][symbol]={'side':'sell','session':session,'reason':{'title':'Sold after the 28-day holding period','source':'Fund policy'}}
@@ -221,7 +305,7 @@ def run(store,broker,now):
     seen=set(alt['seen'])
     new=[]
     unseen=[e for e in events if e['id'] not in seen]
-    symbols_to_score={e['symbol'] for e in unseen}
+    symbols_to_score={e['symbol'] for e in unseen if not e.get('research_only')}
     moves={}
     try:
         moves=recent_moves(broker,symbols_to_score,day,now)
@@ -247,19 +331,20 @@ def run(store,broker,now):
     for event in unseen:
         independent=set()
         for other in all_recent:
-            if other.get('symbol')!=event['symbol'] or other.get('source')==event['source']:continue
+            if other.get('research_only') or other.get('symbol')!=event['symbol'] or other.get('source')==event['source']:continue
             try:
                 age=(now-datetime.fromisoformat(other['observed_at'])).total_seconds()
                 if 0<=age<=14*86400:independent.add(other['source'])
             except (ValueError,TypeError,KeyError):continue
+        if event.get('research_only'):continue
         event['assessment']=score_event(event,day,revenues.get(event['symbol']),independent,
                                         moves.get(event['symbol']),confirmation_checked,learned['weights'],learned['version'])
-    for event in sorted(unseen,key=lambda x:(-(x['assessment']['score'] or 0),-x['amount'],x['id'])):
+    for event in sorted(unseen,key=lambda x:(-(x.get('assessment',{}).get('score') or 0),-x['amount'],x['id'])):
         if event['id'] in seen:continue
         seen.add(event['id']);new.append(event)
         symbol=event['symbol']
         if (symbol in alt['positions'] or symbol in alt['pending'] or len(alt['positions'])+sum(x['side']=='buy' for x in alt['pending'].values())>=10):continue
-        if not alt.get('valuation_complete') or event['assessment']['decision']!='buy':continue
+        if event.get('research_only') or not alt.get('valuation_complete') or event['assessment']['decision']!='buy':continue
         alt['pending'][symbol]={'side':'buy','session':session,'budget':min(CAPITAL,alt['equity'])*.05,'reason':event}
     learning.track(learned,unseen,session)
     state['learning_state']=learned
@@ -295,9 +380,9 @@ def run_job(store=None,broker=None,now=None):
     initialize(store)
     local=now.astimezone(NY)
     if local.weekday()>=5 or (local.hour,local.minute)<(16,45):
-        return {'status':'waiting_for_close'}
+        return discovery(store,now)
     key='funds:forward:'+local.date().isoformat()
-    if not store.claim_job(key):return {'status':'already_running_or_complete'}
+    if not store.claim_job(key):return discovery(store,now)
     try:
         result=run(store,broker or Alpaca(),now)
         status=result['status']
