@@ -114,7 +114,12 @@ def overview(x_midas_token: str | None = Header(default=None)):
                 if scan.get('checked_at','')>f.get('updated_at',''):
                     f['sources']=scan['sources'];f['discovery_checked_at']=scan['checked_at']
                     known={e['id'] for e in f.get('events',[])}
-                    f['discovery_events']=[e for e in scan['events'] if e['id'] not in known][:100]
+                    # Keep the existing deployed dashboard compatible while frontend credits are exhausted.
+                    # This is a presentation copy, not a trade or learning ledger mutation.
+                    f['events']=([e for e in scan['events'] if e['id'] not in known]+f.get('events',[]))[:200]
+                    for source in f['sources'].values():
+                        if source.get('checked_at'):
+                            source['note']=source.get('note','')+' Last source check: '+source['checked_at'][:16]+' UTC.'
             result['fund_jobs']=[j for j in result['jobs'] if j['key'].startswith('funds:')][:5]
             from .paper import enabled
             result['paper_opt_ins_enabled']=enabled()
