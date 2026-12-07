@@ -415,6 +415,9 @@ function EvidencePriorities({ data, rows, open }) {
       </div>
       {inconsistent.length > 0 && <p className="negative">Forward exposure counts do not reconcile for {number(inconsistent.length)} pairs. Investigate before relying on them.</p>}
       <p className="body-note">Broker reconciliation: {data?.paper_reconciliation?.status || "Unavailable"}. Long-history adjustment validation and independent qualification remain separate prerequisites.</p>
+      <h3>Strategy lifecycle</h3>
+      <div className="metrics">{["Promising","Developing","Weak","Archived"].map(label=><Metric key={label} label={label} value={rows.some(r=>r.classification)?number(rows.filter(r=>r.classification===label).length):"Unavailable"} />)}</div>
+      <p className="footnote">Reporting-only classifications require aligned historical and genuine forward evidence. Existing strategies continue to be evaluated; no new variants are registered.</p>
       <h3>Positive-excess research candidates</h3>
       <p className="footnote">Descriptive triage only. Do not use this reused holdout shortlist for parameter selection, independent validation or orders.</p>
       {promising.length ? <div className="table-wrap"><table><thead><tr><th>Strategy</th><th>ETF excess / year</th><th>Forward sessions</th><th>Active / cash</th></tr></thead><tbody>
@@ -445,7 +448,7 @@ function EventScore({assessment,onClick}) {
   return onClick?<button type="button" className={"event-score "+tone} title={label+" · click for breakdown"} onClick={onClick}>{content}</button>:<span className={"event-score "+tone} title={label}>{content}</span>;
 }
 function EventBreakdown({assessment}) {
-  if(!assessment)return <p className="footnote">No score was recorded at the time of this decision. Older records are not rescored.</p>;
+  if(!assessment)return <p className="footnote">No decision score recorded. Discovery reports await the close cycle; legacy or research-only reports may remain unscored.</p>;
   return <div className="event-breakdown">
     <div className="event-breakdown-head"><div><p className="eyebrow">SCORE AT DECISION</p><EventScore assessment={assessment}/></div><div><b>{assessment.coverage}%</b><p>Evidence available</p></div></div>
     <p>{assessment.decision==="buy"?"Passed the score requirement.":assessment.decision==="watch"?"Worth watching, but not approved by the scoring rules.":"Below the watch threshold."} Buy threshold: {assessment.buy_threshold}/100.</p>
@@ -633,8 +636,11 @@ function StrategyDetail({ row, onClose, period }) {
         <Metric label="Holdout return" value={pct(o?.total_return)} />
         <Metric label="Sharpe ratio" value={number(o?.sharpe, 2)} />
         <Metric label="Maximum drawdown" value={pct(o?.max_drawdown)} />
-        <Metric label="Annualized alpha vs ETF" value={pct(q?.benchmark?.etf?.annualized_excess_return)} />
-        <Metric label="Annualized alpha vs SPY" value={pct(q?.benchmark?.spy?.annualized_excess_return)} />
+        <Metric label="Annualized excess vs ETF" value={pct(q?.benchmark?.etf?.annualized_excess_return)} />
+        <Metric label="Annualized excess vs SPY" value={pct(q?.benchmark?.spy?.annualized_excess_return)} />
+        <Metric label="ETF information ratio" value={number(q?.benchmark?.etf?.information_ratio,2)} />
+        <Metric label="SPY information ratio" value={number(q?.benchmark?.spy?.information_ratio,2)} />
+        <Metric label="Strategy / ETF Sharpe" value={q?.benchmark?.etf?.benchmark_sharpe!=null?number(q.benchmark.etf.strategy_sharpe,2)+" / "+number(q.benchmark.etf.benchmark_sharpe,2):"Unavailable"} />
       </div>
       <div className="two-col">
         <div>
@@ -1680,6 +1686,12 @@ function System({ data }) {
           <Empty />
         )}
       </Panel></details>
+      <Panel kicker="JOB MONITOR" heading="Recent job results">
+        {h?.issues?.length>0&&h.issues.map(j=><p key={j.key} className="negative">{j.key}: {j.reason}</p>)}
+        {Object.entries(h?.latest_success_started_at||{}).map(([key,stamp])=><p key={key} className="body-note">{key} · last successful run started {date(stamp,true)} CT</p>)}
+        {data?.jobs?.slice(0,10).map(j=><p key={j.key} className="footnote">{j.key} · {j.status} · {date(j.started_at,true)} CT</p>)}
+        <p className="footnote">Timestamps are recorded job start times, not inferred completion times.</p>
+      </Panel>
       <Panel
         kicker="SAFETY CONTROLS"
         heading="Paper-only. Disabled by default."
@@ -1690,6 +1702,7 @@ function System({ data }) {
           pending-order protection, idempotent submission, fill reconciliation
           and emergency shutdown remain mandatory.
         </p>
+        {data?.paper_reconciliation?.next_action&&<p className="body-note">{data.paper_reconciliation.next_action}</p>}
         {data?.paper_reconciliation?.reason && (
           <p className="negative">{data.paper_reconciliation.reason}</p>
         )}
@@ -1715,7 +1728,10 @@ function PaperFunds({data,onRefresh}) {
   const colors=["#2d5844","#62816f","#a2aa7b","#bca47d","#778991","#a2b4aa","#9d8a73","#8f9ca2","#b8b2a2","#72816b"];
   const allocations=[...holdings.map((p,i)=>({label:p.symbol,value:p.value,color:colors[i%colors.length]})),...(fund?[{label:"Cash",value:fund.cash,color:"#d5d9ca"}]:[])];
   const history=(fund?.history||[]).filter(x=>x.complete);
-  const findings=[...(state?.discovery_events||[]),...(state?.events||[])].filter(e=>signalFilter==="all"||e.assessment?.decision===signalFilter).slice(0,20);
+  const uniqueFindings=[...new Map([...(state?.discovery_events||[]),...(state?.events||[])].map(e=>[e.id,e])).values()];
+  const evaluated=uniqueFindings.filter(e=>e.assessment?.score!=null);
+  const discoveries=uniqueFindings.filter(e=>e.assessment?.score==null);
+  const findings=(signalFilter==="unscored"?discoveries:signalFilter==="all"?evaluated:evaluated.filter(e=>e.assessment?.decision===signalFilter)).slice(0,20);
   const detail=selected?.reason;
   const safeLink=u=>typeof u==="string"&&/^https:\/\/(www\.usaspending\.gov\/award\/|www\.sec\.gov\/Archives\/|quantengines\.com\/api-docs$)/.test(u);
   const latestJob=data?.fund_jobs?.[0];
@@ -1740,6 +1756,7 @@ function PaperFunds({data,onRefresh}) {
       <div className="fund-mini"><div><span>Cash available</span><b>{fund?money(fund.cash):"Not set up"}</b></div><div><span>{kind==="alternative"?"Stocks owned":"ETFs owned"}</span><b>{fund?holdings.length:"Not set up"}</b></div><div><span>Planned trades</span><b>{pending.length}</b></div></div>
       <div className="fund-update">{(state?.discovery_checked_at||state?.updated_at)?"Last source check: "+date(state.discovery_checked_at||state.updated_at,true)+" CT":fund?"Cash is ready. First market check has not finished.":"Setting up the fund's starting cash."}{latestJob?.status==="failed"?" · Last check failed.":latestJob?.status==="running"?" · Checking now.":""}</div>
     </section>
+    {state?.last_decision_at&&<p className="footnote">Last recorded decision cycle: {date(state.last_decision_at,true)} CT</p>}
     {fund?.valuation_complete===false&&<p className="fund-notice">Some stock prices are out of date. The fund value may change when new prices arrive.</p>}
     <div className="fund-overview-grid">
       <section className="panel fund-panel"><h2>Performance</h2><FundChart key={kind} history={history} capital={fund?.capital||10000}/><p className="footnote">Returns exclude dividends and stock splits.</p></section>
@@ -1753,9 +1770,9 @@ function PaperFunds({data,onRefresh}) {
     </section>
     <section className="panel fund-panel"><h2>Recent trades</h2>{fund?.trades?.length?<div className="table-wrap"><table><thead><tr><th>Date</th><th>Stock</th><th>Action</th><th>Amount</th>{kind==="alternative"&&<th>Score</th>}<th>Reason</th></tr></thead><tbody>{[...fund.trades].reverse().slice(0,30).map((t,i)=><tr key={t.session+t.symbol+t.side+i}><td>{t.session}</td><td>{t.symbol}</td><td>{t.side==="buy"?"Buy":"Sell"}</td><td>{money(t.notional)}</td>{kind==="alternative"&&<td><EventScore assessment={t.reason?.assessment} onClick={()=>setSelected(t)}/></td>}<td><button className="fund-link" onClick={()=>setSelected(t)}>{reason(t.reason,t.symbol)} ↗</button></td></tr>)}</tbody></table></div>:<div className="fund-blank">No trades have been made yet.</div>}</section>
     {kind==="alternative"&&<LearningStudio data={data}/>}
-    {kind==="alternative"&&<section className="panel fund-panel"><div className="chart-toolbar"><div><h2>Latest findings</h2><p>Reports MiDAS found, including those it did not buy.</p></div><div className="chart-ranges">{[["all","All"],["buy","Buy"],["watch","Watch"],["pass","Pass"]].map(([v,l])=><button key={v} aria-pressed={signalFilter===v} onClick={()=>setSignalFilter(v)}>{l}</button>)}</div></div><p className="score-key"><span className="strong">75+ buy candidate</span><span className="watch">55+ watch</span><span className="pass">Below 55 pass</span> · requires sufficient evidence</p>{findings.length?findings.map(e=><div className="fund-source" key={e.id}><div><b>{reason(e,e.symbol)}</b><p>{e.event_date} · {e.source}</p></div><EventScore assessment={e.assessment} onClick={()=>setSelected({symbol:e.symbol,reason:e})}/></div>):<div className="fund-blank">{state?.updated_at?"No reports match this view.":"No source check completed yet."}</div>}</section>}
+    {kind==="alternative"&&<section className="panel fund-panel"><div className="chart-toolbar"><div><h2>Latest findings</h2><p>{evaluated.length} evaluated · {discoveries.length} unscored discoveries. New decisions are recorded after market close.</p></div><div className="chart-ranges">{[["all","Evaluated"],["buy","Buy"],["watch","Watch"],["pass","Pass"],["unscored","Unscored"]].map(([v,l])=><button key={v} aria-pressed={signalFilter===v} onClick={()=>setSignalFilter(v)}>{l}</button>)}</div></div><p className="score-key"><span className="strong">75+ buy candidate</span><span className="watch">55+ watch</span><span className="pass">Below 55 pass</span> · requires sufficient evidence</p>{findings.length?findings.map(e=><div className="fund-source" key={e.id}><div><b>{reason(e,e.symbol)}</b><p>{e.event_date} · {e.source}</p></div><EventScore assessment={e.assessment} onClick={()=>setSelected({symbol:e.symbol,reason:e})}/></div>):<div className="fund-blank">{state?.updated_at?"No reports match this view.":"No source check completed yet."}</div>}</section>}
     <section className="panel fund-panel"><h2>Data sources</h2>{Object.entries(sources).map(([name,s])=><div key={name} className="fund-source"><div><b>{name==="SEC Form 4"?"Company insider purchases":name==="USAspending"?"Government contracts":name}</b><p>{s.note}</p>{typeof s.count==="number"&&<small>{s.count} matching reports</small>}</div><Tag state={s.status==="ok"?"connected":"blocked"}>{statusLabels[s.status]||s.status}</Tag></div>)}
-      <details className="fund-technical"><summary>How the fund works</summary><p>The alternative fund checks 30 parent companies and selected subsidiaries for positive government contract transactions of at least $1 million, plus reported insider purchases of at least $25,000 when SEC access is configured. Congressional reports are research-only until verified. New reports are scored after market close. A new buy needs a score of 75/100 and at least 75% of the weighted evidence available. It uses up to 5% of the starting fund value, with a planned sale after 28 days. Contract amounts are listed totals, not necessarily new revenue.</p><p>Trades are simulated at the following market open with a 0.1% price adjustment for costs. No actual broker orders are placed by these funds. Alpaca execution is {data?.paper_execution_enabled?"authorized separately":"not authorized by the existing broker safety checks"}.</p></details>
+      <details className="fund-technical"><summary>How the fund works</summary><p>The alternative fund checks 30 parent companies and selected subsidiaries for positive government contract transactions of at least $1 million, plus reported insider purchases of at least $25,000 when SEC access is configured. Congressional reports are research-only until verified. New reports are scored after market close. A new buy needs a score of 75/100 and at least 75% of the weighted evidence available. It uses up to 5% of the starting fund value, with a planned sale after 28 days. Positive contract transaction amounts are obligations, not necessarily new revenue.</p><p>Trades are simulated at the following market open with a 0.1% price adjustment for costs. No actual broker orders are placed by these funds. Alpaca execution is {data?.paper_execution_enabled?"authorized separately":"not authorized by the existing broker safety checks"}.</p></details>
     </section>
     {selected&&<div className="fund-modal-backdrop" onClick={()=>setSelected(null)}><section role="dialog" aria-modal="true" aria-label="Trade details" className="fund-modal" onClick={e=>e.stopPropagation()}><div className="fund-hero"><div><p className="eyebrow">{selected.symbol} {names[selected.symbol]||""}</p><h2>{reason(detail,selected.symbol)}</h2></div><button className="fund-link" onClick={()=>setSelected(null)} autoFocus>Close ×</button></div>{kind==="alternative"&&<EventBreakdown assessment={detail?.assessment}/>} {detail?.agency&&<p>Government agency: {detail.agency}</p>}{detail?.amount>0&&<p>Reported amount: <b>{money(detail.amount)}</b></p>}{detail?.source==="USAspending"&&<p>{detail.detail}</p>}<p>Source: {detail?.source||"Not recorded"}</p>{detail?.event_date&&<p>Report or contract date: {detail.event_date}</p>}{detail?.observed_at&&<p>MiDAS found it: {date(detail.observed_at,true)} CT</p>}{detail?.source==="USAspending"&&<p className="footnote">The reported contract amount is not necessarily new revenue. The contract may have been public before MiDAS found it.</p>}{detail?.source==="SEC Form 4"&&<p className="footnote">This is a reported legal disclosure. It does not guarantee the stock will rise.</p>}{safeLink(detail?.url)&&<a href={detail.url} target="_blank" rel="noreferrer">Read the original report ↗</a>}</section></div>}
   </div>;

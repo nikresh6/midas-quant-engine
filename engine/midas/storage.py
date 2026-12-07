@@ -411,7 +411,7 @@ class Storage(ResearchStore):
         with self.connect() as db:
             cur = db.cursor()
             cur.execute('SELECT strategy_key,symbol,bar_time,signal,realized_return,benchmark_return,evidence_policy '+
-                        'FROM strategy_shadows ORDER BY bar_time DESC LIMIT 30000')
+                        'FROM strategy_shadows ORDER BY bar_time DESC LIMIT 45000')
             rows = cur.fetchall()
         # A completed SPY session supplies its own raw SPY buy-and-hold
         # reference for every matching ETF decision date. No backfilling.
@@ -429,7 +429,7 @@ class Storage(ResearchStore):
                 continue
             if ret is None:
                 entry['pending'] += 1
-            if ret is not None and len(entry['samples']) < 90:
+            if ret is not None and len(entry['samples']) < 120:
                 entry['positions'].append(float(position))
                 entry['samples'].append(float(ret))
                 entry['benchmarks'].append(float(benchmark))
@@ -452,7 +452,7 @@ class Storage(ResearchStore):
                             'active_sessions':sum(p != 0 for p in entry['positions']),
                             'cash_sessions':sum(p == 0 for p in entry['positions']),
                             'pending_outcomes':entry['pending'],
-                            'observation_window_max':90,
+                            'observation_window_max':120,
                             'sharpe':values['sharpe'] if values else None,
                             'return':values['total_return'] if values else (float(np.prod(1+earned)-1) if count else None),
                             'max_drawdown':values['max_drawdown'] if values else (float(np.min(np.cumprod(1+earned)/np.maximum.accumulate(np.r_[1.,np.cumprod(1+earned)])[1:]-1)) if count else None),

@@ -64,7 +64,8 @@ def reconcile(intents, orders, activities, positions):
             raise ValueError('Dividend ownership requires verified entitlement evidence')
         elif typ not in ('CSD','CSW','DIV'):
             # Account-level fees without ownership attribution cannot be silently ignored.
-            raise ValueError('Unattributed account activity requires review')
+            raise ValueError('Unattributed account activity requires review (type: '+
+                             (typ if isinstance(typ,str) and typ.isascii() and typ.isalnum() and len(typ)<=24 else 'unknown')+')')
     for oid,o in mapped.items():
         if filled[oid]!=amount(o.get('filled_qty',0)): raise ValueError('Missing or stale fill activities')
     broker={p['symbol']:p for p in positions}
@@ -102,6 +103,8 @@ def monitor(broker, store, now=None):
     except Exception as exc:
         result={'status':'blocked','reason':type(exc).__name__+': '+str(exc)[:180],
                 'execution_authorized':False}
+    if result['status']=='blocked':
+        result['next_action']='Review the paper account activity type and ownership in Alpaca; do not approve execution until attribution is verified.'
     result['checked_at']=now.isoformat()
     store.set_state('paper-reconciliation:latest',result)
     return result

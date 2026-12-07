@@ -116,11 +116,19 @@ def overview(x_midas_token: str | None = Header(default=None)):
                     known={e['id'] for e in f.get('events',[])}
                     # Keep the existing deployed dashboard compatible while frontend credits are exhausted.
                     # This is a presentation copy, not a trade or learning ledger mutation.
-                    f['events']=([e for e in scan['events'] if e['id'] not in known]+f.get('events',[]))[:200]
+                    discoveries=[e for e in scan['events'] if e['id'] not in known]
+                    f['discovery_events']=discoveries[:200]
+                    # Keep assessed decisions first for older clients; no ledger mutation.
+                    f['events']=(f.get('events',[])+discoveries)[:200]
                     for source in f['sources'].values():
                         if source.get('checked_at'):
                             source['note']=source.get('note','')+' Last source check: '+source['checked_at'][:16]+' UTC.'
             result['fund_jobs']=[j for j in result['jobs'] if j['key'].startswith('funds:')][:5]
+            if result['experimental_funds'] is not None:
+                f=result['experimental_funds']
+                f['last_decision_at']=f.get('updated_at')
+                f['scored_findings_count']=sum(e.get('assessment',{}).get('score') is not None for e in f.get('events',[]))
+                f['unscored_findings_count']=sum(e.get('assessment',{}).get('score') is None for e in f.get('events',[]))
             from .paper import enabled
             result['paper_opt_ins_enabled']=enabled()
             from .paper_policy import approval_valid

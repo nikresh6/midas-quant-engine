@@ -263,7 +263,14 @@ def run_research(period, now=None, record_forward=True):
         # New challengers start collecting forward observations NEXT session.
         if record_forward:
             try:
-                learning_report = improve_daily(store, research_date, data, valid, training_counts=training_counts)
+                # Keep the registered universe fixed; existing forward observations continue.
+                from .adaptive import LATEST_KEY
+                count=len(registered_candidates(store))
+                learning_report={'date':research_date.isoformat(),'status':'REGISTRY_FROZEN',
+                                 'strategy_count_before':count,'strategy_count_after':count,
+                                 'proposals_screened':0,'accepted':None,'paper_eligible':False,
+                                 'reason':'Operator requested no new strategy variants; existing strategies continue evaluation.'}
+                store.set_state(LATEST_KEY,learning_report)
             except (ValueError, TypeError, KeyError, RuntimeError) as exc:
                 errors.append(f"Adaptive learning: {type(exc).__name__}: {str(exc)[:120]}")
         store.set_state("shadow_leaders", store.shadow_leaders(min_observations=60, limit=30))

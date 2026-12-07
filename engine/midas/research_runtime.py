@@ -35,6 +35,10 @@ def audit_evaluation(store, result, bars, spy_bars=None):
     if not trials or count is None:
         return
     lower=count-1
+    audit_key=f"research-audit-input:v1:{result['period']}:{result['symbol']}"
+    audit_identity={'asset':data_fingerprint(bars),'spy':data_fingerprint(spy_bars) if spy_bars else None,
+                    'training_count':count,'trials':[[t['family'],t['fast'],t['slow'],t['training_robustness']['passed']] for t in trials]}
+    if store.get_state(audit_key)==audit_identity:return
     dates=[b['t'][:10] for b in bars[1:]]
     # Shared causal state masks are computed once per asset, not per variant.
     previous=prices[:-1]
@@ -84,6 +88,25 @@ def audit_evaluation(store, result, bars, spy_bars=None):
                 store.enqueue_stress(key,data_fingerprint(bars[:count])+':frozen-training',net[:lower],int(trial['informative']))
 
     if result['period']=='daily':store.set_state('stress-coverage:v3:'+result['symbol'],stress_coverage)
+    store.set_state(audit_key,audit_identity)
+
+
+def research_classification(row):
+    """Reporting only: never authorizes trades or changes model selection."""
+    q=row.get('research_quality') or {}
+    f=row.get('forward') or {}
+    h=q.get('historical') or {}
+    if q.get('status')=='Retired':return 'Archived'
+    if (q.get('effective_observations',0)<60 or q.get('trades',0)<10 or
+            f.get('observations',0)<60 or f.get('active_sessions',0)<20):return 'Developing'
+    etf=(q.get('benchmark') or {}).get('etf') or {}
+    spy=(q.get('benchmark') or {}).get('spy') or {}
+    values=(etf.get('annualized_excess_return'),spy.get('annualized_excess_return'),
+            f.get('excess_total_return'),f.get('sharpe'),h.get('sharpe'))
+    if any(v is None for v in values):return 'Developing'
+    if all(v>0 for v in values):return 'Promising'
+    if all(v<0 for v in values):return 'Weak'
+    return 'Developing'
 
 
 def enrich_rows(store, rows):
@@ -102,6 +125,7 @@ def enrich_rows(store, rows):
                 q['status']='Retired'
             row['research_quality']=q
         variant=next((v for v in provenance if (v['family'],v['fast'],v['slow'])==(row['family'],row['fast'],row['slow'])),None)
+        row['classification']=research_classification(row)
         row['lineage']=variant
         from .provenance import metadata
         row['provenance']=metadata(row,variant)
