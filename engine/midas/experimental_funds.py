@@ -6,6 +6,10 @@ from math import isfinite
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 import os
+import csv
+import io
+import hashlib
+import time
 import logging
 import re
 import requests
@@ -144,22 +148,32 @@ def insiders(now,seen):
     events=[];errors=0
     # Bound work per run. Rotate issuer coverage instead of unbounded scraping.
     symbols=list(COMPANIES)
-    offset=(now.astimezone(NY).date().toordinal()*5)%len(symbols)
-    for symbol in (symbols+symbols)[offset:offset+5]:
+    batch_size=10
+    offset=(now.astimezone(NY).date().toordinal()*batch_size)%len(symbols)
+    checked=[]
+    for symbol in (symbols+symbols)[offset:offset+batch_size]:
         cik=COMPANIES[symbol][1]
         try:
+            time.sleep(.15)
             r=s.get(f'https://data.sec.gov/submissions/CIK{cik:010d}.json',timeout=6);r.raise_for_status()
+            checked.append(symbol)
             recent=r.json()['filings']['recent']
-            for i,form in enumerate(recent['form'][:40]):
+            filing_count=0
+            for i,form in enumerate(recent['form'][:100]):
                 if form!='4' or recent['filingDate'][i]<cutoff:continue
                 accession=recent['accessionNumber'][i]
                 uid='form4:'+accession
                 if uid in seen:continue
+                if filing_count>=12:
+                    errors+=1
+                    break
+                filing_count+=1
                 document=recent['primaryDocument'][i].split('/')[-1]
                 # SEC often gives an XSL display path; fetch the underlying XML.
                 if not document.endswith('.xml') or not re.fullmatch(r'[A-Za-z0-9_.-]+',document):continue
                 url=f'https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace("-","")}/{document}'
                 try:
+                    time.sleep(.15)
                     d=s.get(url,timeout=6);d.raise_for_status()
                     amount=parse_form4(d.content,symbol)
                 except (requests.RequestException,ValueError,ET.ParseError) as exc:
@@ -181,11 +195,12 @@ def insiders(now,seen):
             log.warning('midas_funds SEC issuer unavailable symbol=%s http=%s error=%s',symbol,status,type(exc).__name__)
             if status==429:break
     return events,{'status':'partial' if errors else 'ok','count':len(events),'checked_at':now.isoformat(),'errors':errors,
-                   'note':'Checks five companies per day for reported insider purchases of $25,000 or more. Coverage is intentionally bounded.'}
+                   'checked_symbols':checked,'universe_size':len(symbols),
+                   'note':f'Checks up to {batch_size} of {len(symbols)} issuers per rotating daily cohort for reported insider purchases of $25,000 or more. Filing scans are bounded; zero is not market-wide coverage.'}
 
 SCAN_KEY='experimental-funds:discovery:v2'
 
-def congressional(now):
+def congressional_primary(now):
     """Private research use only; no wholesale dataset publication.
     Provider data is not independently verified against original filings.
     """
@@ -224,11 +239,79 @@ def congressional(now):
         'checked_at':now.isoformat(),'note':'QuantEngines feed; research-only pending original-filing verification.' if not stale else 'No recent valid disclosure dates returned. Feed is stale or empty.',
         'latest_disclosure':str(latest) if latest else None}
 
-def collect_sources(now,seen):
+def congressional_fallback(now):
+    """CC BY 4.0 CapitolStockWatch normalized feed. Research-only, not original filing verification."""
+    today=now.astimezone(NY).date()
+    url='https://www.capitolstockwatch.com/data/open-data/congress_trades_latest.csv'
+    with requests.get(url,timeout=(5,12),stream=True) as response:
+        response.raise_for_status()
+        raw=bytearray()
+        for chunk in response.iter_content(chunk_size=65536):
+            raw.extend(chunk)
+            if len(raw)>4_000_000:raise ValueError('Congress feed exceeds bounded download')
+    rows=csv.DictReader(io.StringIO(raw.decode('utf-8-sig')))
+    required={'filing_date','transaction_date','ticker','security_type','transaction_type','amount_min_usd','filer_name','filing_url'}
+    if not required<=set(rows.fieldnames or []):raise ValueError('Unexpected fallback schema')
+    latest=None;events={}
+    from datetime import date
+    for row in rows:
+        try:
+            disclosed=date.fromisoformat(row['filing_date'])
+            traded=date.fromisoformat(row['transaction_date'])
+            if not traded<=disclosed<=today:continue
+            latest=max(latest or disclosed,disclosed)
+            if (today-disclosed).days>14 or row['transaction_type'].strip().lower()!='purchase':continue
+            if row['security_type'].strip().lower()!='stock':continue
+            symbol=row['ticker'].strip().upper()
+            amount=money(row['amount_min_usd'])
+            if not re.fullmatch(r'[A-Z]{1,5}',symbol) or amount<1000:continue
+            member=row['filer_name'].strip()[:120]
+            filing=row['filing_url']
+            identity=hashlib.sha256('|'.join([member,symbol,str(traded),str(disclosed),str(amount),filing]).encode()).hexdigest()
+            events[identity]={'id':'congress:csw:'+identity,'symbol':symbol,'source':'Congressional disclosures',
+                'title':f'{member or "Member of Congress"} reported buying {symbol}',
+                'detail':f'Reported minimum ${amount:,.0f}; trade date {traded}. CapitolStockWatch, CC BY 4.0; original filing unverified.',
+                'amount':amount,'event_date':str(disclosed),'observed_at':now.isoformat(),
+                'url':'https://www.capitolstockwatch.com/','provider':'CapitolStockWatch',
+                'research_only':True,'caveat':'Delayed disclosure, range lower bound; research only.'}
+        except (KeyError,ValueError,TypeError,AttributeError):continue
+    stale=latest is None or (today-latest).days>14
+    valid=sorted(events.values(),key=lambda e:(e['event_date'],e['id']),reverse=True)[:100] if not stale else []
+    return valid,{'status':'stale' if stale else 'partial','count':len(valid),'checked_at':now.isoformat(),
+        'latest_disclosure':str(latest) if latest else None,'provider':'CapitolStockWatch',
+        'note':'CapitolStockWatch (CC BY 4.0) fallback; research-only pending original filing verification.' if not stale else 'Fallback feed also stale.'}
+
+def congressional(now):
+    try:
+        events,info=congressional_primary(now)
+        if info['status']!='stale':return events,info
+    except Exception as exc:
+        info={'status':'unavailable','count':0,'checked_at':now.isoformat(),'note':'Primary congressional feed failed.','error':type(exc).__name__}
+    try:
+        events,fallback=congressional_fallback(now)
+        fallback['primary_status']=info['status']
+        return events,fallback
+    except Exception as exc:
+        info['fallback_error']=type(exc).__name__
+        info['note']+=' Fallback unavailable; no congressional decisions.'
+        return [],info
+
+def collect_sources(now,seen,store=None):
     events=[];sources={}
     for source,collector in [('USAspending',lambda:contracts(now)),('SEC Form 4',lambda:insiders(now,seen)),('Congressional disclosures',lambda:congressional(now))]:
         try:
-            found,info=collector();events.extend(found);sources[source]=info
+            cache=store.get_state('experimental-funds:sec-scan:v1') if store is not None and source=='SEC Form 4' else None
+            if cache and cache.get('checked_at'):
+                try:age=(now-datetime.fromisoformat(cache['checked_at'])).total_seconds()
+                except (ValueError,TypeError):age=-1
+            else:age=-1
+            if cache and 0<=age<21600 and cache.get('info',{}).get('status')=='ok':
+                found,info=cache['events'],cache['info']
+            else:
+                found,info=collector()
+                if store is not None and source=='SEC Form 4' and info.get('status')=='ok':
+                    store.set_state('experimental-funds:sec-scan:v1',{'events':found,'info':info,'checked_at':now.isoformat()})
+            events.extend(found);sources[source]=info
         except Exception as exc:
             log.warning('midas_funds source unavailable source=%s error=%s http=%s',source,type(exc).__name__,getattr(getattr(exc,'response',None),'status_code',None))
             sources[source]={'status':'unavailable','note':'Source request failed. No trades were created from this source.',
@@ -241,7 +324,7 @@ def discovery(store,now):
     if not store.claim_job(key):return {'status':'already_running_or_complete'}
     try:
         state=initialize(store)
-        events,sources=collect_sources(now,set(state['alternative']['seen']))
+        events,sources=collect_sources(now,set(state['alternative']['seen']),store)
         store.set_state(SCAN_KEY,{'events':events[:200],'sources':sources,'checked_at':now.isoformat()})
         store.complete_job(key,'completed',{'count':len(events),'sources':sources})
         log.info('midas_funds discovery count=%s sources=%s',len(events),{k:v['status'] for k,v in sources.items()})
@@ -318,7 +401,7 @@ def run(store,broker,now):
     symbols=set(alt['positions'])|set(alt['pending'])|set(quant['positions'])|set(quant['pending'])
     marks=prices(broker,symbols,session,now)
     advance(alt,session,marks,now,days[-2]);advance(quant,session,marks,now,days[-2])
-    events,sources=collect_sources(now,set(alt['seen']))
+    events,sources=collect_sources(now,set(alt['seen']),store)
     for symbol,pos in alt['positions'].items():
         if (day-type(day).fromisoformat(pos['entry_session'])).days>=28:
             alt['pending'][symbol]={'side':'sell','session':session,'reason':{'title':'Sold after the 28-day holding period','source':'Fund policy'}}
@@ -392,6 +475,22 @@ def run(store,broker,now):
             quant['pending'][symbol]={'side':'buy','session':session,'budget':min(CAPITAL,quant['equity'])*.2,'reason':reason}
         elif signal==0 and symbol in quant['positions']:
             quant['pending'][symbol]={'side':'sell','session':session,'reason':reason}
+    # Recompute matched SPY benchmark from one adjustment vintage; never change fund fills or history.
+    try:
+        complete=[x['session'] for x in alt['history'] if x.get('complete')]
+        if complete:
+            response=broker.get('/v2/stocks/bars',data=True,params={'symbols':'SPY','timeframe':'1Day',
+                'start':min(complete)+'T00:00:00Z','end':now.isoformat(),'adjustment':'all','feed':'iex','limit':1000,'sort':'asc'})
+            if response.get('next_page_token'):raise ValueError('Incomplete benchmark')
+            closes={x['t'][:10]:x['c'] for x in response.get('bars',{}).get('SPY',[]) if money(x.get('c')) and x.get('t')}
+            if min(complete) not in closes:raise ValueError('Benchmark inception missing')
+            anchor=closes[min(complete)]
+            state['benchmark']={'symbol':'SPY','start_session':min(complete),'adjustment':'all','checked_at':now.isoformat(),
+                'history':[{'session':d,'equity':CAPITAL*closes[d]/anchor} for d in complete if d in closes]}
+    except Exception:
+        log.warning('midas_funds benchmark unavailable')
+        state['benchmark_status']='unavailable'
+    else:state['benchmark_status']='ok' if state.get('benchmark') else 'unavailable'
     state.update(sources=sources,updated_at=now.isoformat(),mode='FORWARD_SIMULATION',scoring_version=VERSION)
     # One atomic snapshot holds the state transition; never overwrite existing research keys.
     store.set_state(KEY,state)
