@@ -83,12 +83,25 @@ def contracts(now):
         'award_amounts':[{'lower_bound':1000000}]},
         'fields':['Award ID','Mod','Recipient Name','Action Date','Transaction Amount','Awarding Agency','Transaction Description','generated_internal_id'],
         'limit':100,'page':1,'sort':'Transaction Amount','order':'desc'}
-    r=requests.post('https://api.usaspending.gov/api/v2/search/spending_by_transaction/',json=payload,timeout=18)
-    r.raise_for_status()
-    data=r.json()
-    if not isinstance(data.get('results'),list):raise ValueError('Invalid award response')
+    recipients=payload['filters']['recipient_search_text']
+    rows=[]; failures=[]; truncated=False; succeeded=0
+    # Isolate failures to bounded batches, rather than losing every recipient.
+    for offset in range(0,len(recipients),10):
+        batch={**payload,'filters':{**payload['filters'],'recipient_search_text':recipients[offset:offset+10]}}
+        try:
+            r=requests.post('https://api.usaspending.gov/api/v2/search/spending_by_transaction/',json=batch,timeout=12)
+            r.raise_for_status()
+            data=r.json()
+            if not isinstance(data.get('results'),list):raise ValueError('Invalid award response')
+            rows.extend(data['results']);succeeded+=1
+            truncated=truncated or bool(data.get('page_metadata',{}).get('hasNext'))
+        except (requests.RequestException,ValueError) as exc:
+            status=getattr(getattr(exc,'response',None),'status_code',None)
+            failures.append({'error':type(exc).__name__,'http_status':status})
+            log.warning('midas_funds USAspending batch=%s failed=%s http=%s',offset//10+1,type(exc).__name__,status)
+            if status==429:break
     events=[]
-    for row in data['results']:
+    for row in rows:
         symbol=names.get(normal(row.get('Recipient Name')))
         uid=row.get('generated_internal_id')
         start=str(row.get('Action Date') or '')
@@ -103,8 +116,10 @@ def contracts(now):
             'amount':amount,'event_date':start,'observed_at':now.isoformat(),
             'url':'https://www.usaspending.gov/award/'+quote(str(uid),safe=''),
             'caveat':'Positive contract transaction obligation, not necessarily new revenue. Action date is not the publication date.'})
-    return events,{'status':'partial' if data.get('page_metadata',{}).get('hasNext') else 'ok',
+    events=list({event['id']:event for event in events}.values())
+    return events,{'status':'unavailable' if not succeeded else 'partial' if failures or truncated else 'ok',
                     'count':len(events),'checked_at':now.isoformat(),
+                    'successful_batches':succeeded,'failed_batches':failures,'truncated':truncated,
                     'note':f'Checks {len(COMPANIES)} parent companies and selected subsidiaries for positive contract transactions of $1M or more over 30 days. Defense records may be delayed; this is not a real-time announcement feed.'}
 
 def parse_form4(content,symbol):
@@ -144,16 +159,28 @@ def insiders(now,seen):
                 # SEC often gives an XSL display path; fetch the underlying XML.
                 if not document.endswith('.xml') or not re.fullmatch(r'[A-Za-z0-9_.-]+',document):continue
                 url=f'https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace("-","")}/{document}'
-                d=s.get(url,timeout=6);d.raise_for_status()
-                amount=parse_form4(d.content,symbol)
+                try:
+                    d=s.get(url,timeout=6);d.raise_for_status()
+                    amount=parse_form4(d.content,symbol)
+                except (requests.RequestException,ValueError,ET.ParseError) as exc:
+                    errors+=1
+                    status=getattr(getattr(exc,'response',None),'status_code',None)
+                    log.warning('midas_funds SEC filing unavailable symbol=%s http=%s error=%s',symbol,status,type(exc).__name__)
+                    if status==429:
+                        return events,{'status':'partial','count':len(events),'checked_at':now.isoformat(),
+                                       'note':'SEC rate limit reached; remaining issuers deferred.','errors':errors}
+                    continue
                 if amount>=25000:
                     events.append({'id':uid,'symbol':symbol,'source':'SEC Form 4','title':f'Company insider reported buying ${amount:,.0f} of {symbol} stock',
                         'detail':'Direct non-derivative code P acquisition; purchase may be open-market or private.',
                         'amount':amount,'event_date':recent['filingDate'][i],'observed_at':now.isoformat(),'url':url,
                         'caveat':'Disclosed purchase, not proof of future returns or unlawful insider trading.'})
-        except (requests.RequestException,ValueError,KeyError,IndexError,ET.ParseError):
+        except (requests.RequestException,ValueError,KeyError,IndexError,ET.ParseError) as exc:
             errors+=1
-    return events,{'status':'partial' if errors else 'ok','count':len(events),'checked_at':now.isoformat(),
+            status=getattr(getattr(exc,'response',None),'status_code',None)
+            log.warning('midas_funds SEC issuer unavailable symbol=%s http=%s error=%s',symbol,status,type(exc).__name__)
+            if status==429:break
+    return events,{'status':'partial' if errors else 'ok','count':len(events),'checked_at':now.isoformat(),'errors':errors,
                    'note':'Checks five companies per day for reported insider purchases of $25,000 or more. Coverage is intentionally bounded.'}
 
 SCAN_KEY='experimental-funds:discovery:v2'
@@ -203,6 +230,7 @@ def collect_sources(now,seen):
         try:
             found,info=collector();events.extend(found);sources[source]=info
         except Exception as exc:
+            log.warning('midas_funds source unavailable source=%s error=%s http=%s',source,type(exc).__name__,getattr(getattr(exc,'response',None),'status_code',None))
             sources[source]={'status':'unavailable','note':'Source request failed. No trades were created from this source.',
                 'error':type(exc).__name__,'http_status':getattr(getattr(exc,'response',None),'status_code',None),'checked_at':now.isoformat()}
     return events,sources
