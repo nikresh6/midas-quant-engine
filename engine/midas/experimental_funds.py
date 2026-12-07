@@ -379,15 +379,17 @@ def advance(fund,session,marks,now,previous_session=None):
         if symbol not in marks:
             complete=False;pos['mark_stale']=True;continue
         pos.update(mark=marks[symbol]['close'],mark_session=session,mark_stale=False)
-    equity=fund['cash']+sum(p['qty']*p.get('mark',p['entry']) for p in fund['positions'].values())
+    equity=fund['cash']+sum(p['qty']*p.get('mark',p['entry']) for p in fund['positions'].values())+sum(r['amount'] for r in fund.get('dividend_receivables',{}).values())
     fund.update(equity=equity,last_session=session,valuation_complete=complete)
     fund['history'].append({'session':session,'equity':equity,'complete':complete})
     fund['history']=fund['history'][-400:]
     fund['trades']=fund['trades'][-500:]
+    from .fund_actions import snapshot
+    snapshot(fund,session)
 
 def run(store,broker,now):
     day=now.astimezone(NY).date();session=str(day)
-    cal=broker.get('/v2/calendar',params={'start':str(day-timedelta(days=10)),'end':session})
+    cal=broker.get('/v2/calendar',params={'start':str(day-timedelta(days=95)),'end':session})
     days=sorted({x['date'] for x in cal})
     if not days or days[-1]!=session:return {'status':'not_session'}
     if len(days)<2:raise ValueError('Previous session unknown')
@@ -398,12 +400,33 @@ def run(store,broker,now):
     state=initialize(store)
     if state['alternative']['last_session']==session:return {'status':'already_saved'}
     alt,quant=state['alternative'],state['quant']
+    from .fund_actions import fetch_actions,prepare,relevant_symbols
     symbols=set(alt['positions'])|set(alt['pending'])|set(quant['positions'])|set(quant['pending'])
     marks=prices(broker,symbols,session,now)
-    advance(alt,session,marks,now,days[-2]);advance(quant,session,marks,now,days[-2])
+    action_symbols=relevant_symbols(alt,session)|relevant_symbols(quant,session)
+    actions=None
+    try:
+        actions=fetch_actions(broker,action_symbols,session)
+    except Exception as exc:
+        log.warning('midas_funds corporate action feed unavailable: %s',type(exc).__name__)
+    for key in ('alternative','quant'):
+        fund=state[key]
+        try:
+            if actions is None and relevant_symbols(fund,session):
+                raise ValueError('Corporate action source unavailable')
+            prepared=prepare(fund,actions or [],session,days)
+            advance(prepared,session,marks,now,days[-2])
+            state[key]=prepared
+        except Exception as exc:
+            # Preserve prior fills, equity and cash when entitlement is uncertain.
+            fund['accounting_status']='review_required'
+            fund['accounting_blocker']=str(exc)[:180] if isinstance(exc,ValueError) else type(exc).__name__
+            fund['valuation_complete']=False
+            log.warning('midas_funds accounting review required fund=%s: %s',key,type(exc).__name__)
+    alt,quant=state['alternative'],state['quant']
     events,sources=collect_sources(now,set(alt['seen']),store)
     for symbol,pos in alt['positions'].items():
-        if (day-type(day).fromisoformat(pos['entry_session'])).days>=28:
+        if alt.get('accounting_status')!='review_required' and (day-type(day).fromisoformat(pos['entry_session'])).days>=28:
             alt['pending'][symbol]={'side':'sell','session':session,'reason':{'title':'Sold after the 28-day holding period','source':'Fund policy'}}
     from .event_scoring import score_event,revenue_from_facts,recent_moves,VERSION
     from . import event_learning as learning
@@ -473,7 +496,7 @@ def run(store,broker,now):
                 'caveat':'Research model may not qualify for Alpaca execution; separate forward simulation.'}
         if signal==1 and symbol not in quant['positions'] and quant.get('valuation_complete'):
             quant['pending'][symbol]={'side':'buy','session':session,'budget':min(CAPITAL,quant['equity'])*.2,'reason':reason}
-        elif signal==0 and symbol in quant['positions']:
+        elif signal==0 and symbol in quant['positions'] and quant.get('accounting_status')!='review_required':
             quant['pending'][symbol]={'side':'sell','session':session,'reason':reason}
     # Recompute matched SPY benchmark from one adjustment vintage; never change fund fills or history.
     try:
