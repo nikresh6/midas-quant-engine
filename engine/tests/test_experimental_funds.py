@@ -64,3 +64,29 @@ def test_congress_fresh_research_only(monkeypatch):
     monkeypatch.setattr('midas.experimental_funds.requests.get',lambda *a,**k:Response())
     events,source=congressional(datetime(2026,12,5,22,tzinfo=timezone.utc))
     assert events[0]['research_only'] and events[0]['amount']==15001 and source['status']=='partial'
+
+def test_fallback_congress_when_primary_stale(monkeypatch):
+    from midas.experimental_funds import congressional
+    class Response:
+        def __enter__(self):return self
+        def __exit__(self,*args):pass
+        def raise_for_status(self):pass
+        def json(self):return {'trades':[]}
+        def iter_content(self,chunk_size):
+            yield b'filing_date,transaction_date,ticker,security_type,transaction_type,amount_min_usd,filer_name,filing_url\n2026-12-04,2026-11-01,NVDA,stock,Purchase,15001,Example,https://example.org/filing\n'
+    monkeypatch.setattr('midas.experimental_funds.requests.get',lambda *a,**k:Response())
+    events,source=congressional(datetime(2026,12,5,22,tzinfo=timezone.utc))
+    assert source['provider']=='CapitolStockWatch' and source['primary_status']=='stale'
+    assert len(events)==1 and events[0]['research_only'] and events[0]['amount']==15001
+
+def test_invalid_fallback_never_creates_reports(monkeypatch):
+    from midas.experimental_funds import congressional
+    class Response:
+        def __enter__(self):return self
+        def __exit__(self,*args):pass
+        def raise_for_status(self):pass
+        def json(self):return {'trades':[]}
+        def iter_content(self,chunk_size):yield b'<html>oops</html>'
+    monkeypatch.setattr('midas.experimental_funds.requests.get',lambda *a,**k:Response())
+    events,source=congressional(datetime(2026,12,5,22,tzinfo=timezone.utc))
+    assert not events and source['status']=='stale' and source['fallback_error']=='ValueError'
