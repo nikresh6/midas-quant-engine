@@ -101,7 +101,7 @@ def track(state,events,session):
         if event['symbol'] in occupied or not event.get('assessment') or len(pending)>=MAX_PENDING:continue
         pending.append({'id':event['id'],'symbol':event['symbol'],'observed_session':session,
                         'parts':event['assessment']['parts'],'eligible':event['assessment'].get('eligible',True),
-                        'rubric_version':event['assessment'].get('version'),'outcomes':{}})
+                        'rubric_version':event['assessment'].get('version'),'decision_score':event['assessment'].get('score'),'outcomes':{}})
         occupied.add(event['symbol'])
 
 def resolve(state,broker,day,now):
@@ -160,7 +160,7 @@ def summary(state):
         horizons[str(h)]={'count':len(values),'mean_excess':sum(v['excess'] for v in values)/len(values) if values else None}
     bins={}
     for low,high in [(0,54),(55,74),(75,100)]:
-        group=[r for r in all_rows if r.get('rubric_version')==VERSION and (score:=measured_score(r['parts'],state['weights'])) is not None and low<=round(score)<=high]
+        group=[r for r in all_rows if r.get('rubric_version')==VERSION and (score:=r.get('decision_score')) is not None and low<=round(score)<=high]
         bins[f'{low}-{high}']={'count':len(group),'mean_excess':sum(r['excess'] for r in group)/len(group) if group else None}
     return {'weights':state['weights'],'version':state['version'],'resolved':len(rows),
             'pending':len(state['pending']),'all_resolved':len(all_rows),'expired_pending':state.get('expired_pending',0),'horizons':horizons,'score_bins':bins,'training_minimum':MIN_TRAIN,'training_days':TRAIN_DAYS,
