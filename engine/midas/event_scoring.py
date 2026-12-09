@@ -85,7 +85,8 @@ def revenue_from_facts(payload,day):
 
 def recent_moves(broker,symbols,day,now,context=None):
     """Bounded adjusted IEX prices; liquidity is a conservative feed proxy."""
-    from statistics import median
+    from statistics import median,stdev
+    from math import sqrt
     if not symbols:return {}
     if len(symbols)>25:
         out={};ordered=sorted(symbols)
@@ -109,7 +110,10 @@ def recent_moves(broker,symbols,day,now,context=None):
             turnover=[b['c']*b['v'] for b in window if positive(b.get('v')) and isfinite(b['c']*b['v'])]
             dollar=median(turnover) if len(turnover)==20 else None
             last=seq[-1][1]['c']
+            ret=[b['c']/a['c']-1 for a,b in zip(window,window[1:])]
+            vol=stdev(ret)*sqrt(252) if len(ret)==19 else None
             context[symbol]={'asof':str(day),'feed':'IEX','close':last,'sessions':len(window),
+                             'annualized_volatility_20':vol,
                              'median_daily_dollar_volume_20':dollar,
                              'liquidity_proxy_passed':bool(dollar is not None and dollar>=250000 and last>=2),
                              'note':'Partial-exchange dollar volume proxy, not consolidated market liquidity. New issuers require 20 valid daily observations, $2 close and $250k median IEX dollar turnover.'}

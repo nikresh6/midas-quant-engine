@@ -219,7 +219,7 @@ def read_funds(store):
         result['benchmarks'][sim.BENCHMARK[family]]=state['benchmark']
         result['comparisons'].update(state['comparisons'])
         if family=='alternative':
-            for k in ('events','sources','learning_state','learning','scoring_version','ingestion_queue'):
+            for k in ('events','sources','learning_state','learning','scoring_version','ingestion_queue','source_model_policy'):
                 if k in state:result[k]=state[k]
             # Preserve the existing frontend's alternative source freshness meaning.
             result['updated_at']=state.get('updated_at')
@@ -258,9 +258,15 @@ def alternative_decisions(state,store,broker,now,day,session):
             if first>now or (now-first).total_seconds()>72*3600:e['research_only']=True
         except (ValueError,TypeError,KeyError):e['research_only']=True
     symbols_to_score={e['symbol'] for e in unseen if not e.get('research_only')}
+    # Market context for research-only sources is bounded as well; no order
+    # eligibility is granted by scoring an otherwise excluded disclosure.
+    research_symbols=sorted({e['symbol'] for e in unseen if e.get('research_only')}-symbols_to_score)[:25]
     moves={};market_context={}
     try:
-        moves=recent_moves(broker,symbols_to_score,day,now,market_context)
+        moves=recent_moves(broker,symbols_to_score|set(research_symbols)|{'SPY'},day,now,market_context)
+        if 'SPY' in moves:
+            for symbol,context in market_context.items():
+                if symbol in moves:context['relative_five_session_move']=moves[symbol]-moves['SPY']
     except Exception:
         log.warning('midas_funds score price data unavailable')
     from .alternative_ingestion import fundamentals
@@ -292,6 +298,10 @@ def alternative_decisions(state,store,broker,now,day,session):
         if event.get('research_only'):continue
         event['assessment']=score_event(event,day,revenues.get(event['symbol']),independent,
                                         moves.get(event['symbol']),confirmation_checked,learned['weights'],learned['version'])
+    from . import alternative_alpha as alpha
+    for event in unseen:
+        event['source_assessment']=alpha.assessment(event,day,now,all_recent,moves.get(event['symbol']))
+    state['source_model_policy']=alpha.policy_summary()
     alternative_audit=[]
     registry=[]
     for event in sorted(unseen,key=lambda x:(-(x.get('assessment',{}).get('score') or 0),-x['amount'],x['id'])):
@@ -310,7 +320,8 @@ def alternative_decisions(state,store,broker,now,day,session):
             why='buy_planned'
             alt['pending'][symbol]={'side':'buy','session':session,'budget':min(CAPITAL,alt['equity'])*.05,'reason':event}
         alternative_audit.append({'event_id':event['id'],'symbol':symbol,'result':why,
-                                  'score':assessment.get('score'),'coverage':assessment.get('coverage')})
+                                  'score':assessment.get('score'),'coverage':assessment.get('coverage'),
+                                  'source_assessment':{k:(event.get('source_assessment') or {}).get(k) for k in ('opportunity_score','confidence_score','risk_score','status')}})
         entry={'signal_id':event['id'],'symbol':symbol,'source':event['source'],
                'observed_at':event.get('observed_at'),'event_date':event.get('event_date'),
                'title':event.get('title'),'url':event.get('url'),'amount':event.get('amount'),
@@ -319,13 +330,16 @@ def alternative_decisions(state,store,broker,now,day,session):
                'transaction_dates':event.get('transaction_dates'),'fundamentals':event.get('fundamentals'),
                'reporting_owners':event.get('reporting_owners'),'items':event.get('items'),
                'market_context':event.get('market_context'),'expanded_universe_eligible':event.get('expanded_universe_eligible'),
-               'assessment':assessment or None,'research_only':bool(event.get('research_only')),
+               'assessment':assessment or None,'source_assessment':event.get('source_assessment'),'research_only':bool(event.get('research_only')),
                'decisions':{'alternative-primary':why}}
         score,coverage=sim.fixed_event_score(assessment)
         entry.update(fixed_score=score,fixed_coverage=coverage)
         for key,shadow in state['shadows'].items():
             if event.get('research_only'):decision='research_only'
             elif event.get('expanded_universe_eligible') is False:decision='expanded_universe_liquidity_unverified'
+            elif key in alpha.SHADOWS:
+                if not alpha.shadow_eligible(key,event,event.get('source_assessment')):decision='source_specific_gate'
+                else:decision=sim.plan_buy(shadow,symbol,session,{**event,'strategy_policy':alpha.VERSION},.05,10)
             elif score is None or score<sim.REGISTRY[key]['threshold']:decision='score_or_evidence_gate'
             else:decision=sim.plan_buy(shadow,symbol,session,event,.05,10)
             entry['decisions'][key]=decision
@@ -444,6 +458,7 @@ def run_family(store,broker,now,family):
               'signals':state['signals'],'decisions':state['decision_audit'],'comparisons':state['comparisons'],
               'policies':{key:sim.REGISTRY[key] for key in (*ledgers,benchmark['strategy_id'])},
               'ingestion_queue':state.get('ingestion_queue'),
+              'source_model_policy':state.get('source_model_policy'),
               'ledgers':{key:{'cash':ledger['cash'],'equity':ledger['equity'],'positions':ledger['positions'],
                               'pending':ledger['pending'],'valuation_complete':ledger['valuation_complete'],
                               'execution_audit':ledger['execution_audit'],

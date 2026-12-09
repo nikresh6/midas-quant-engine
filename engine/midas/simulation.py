@@ -15,6 +15,9 @@ REGISTRY={
     'alternative-primary':{'family':'alternative','policy':'existing learned score >=75; coverage >=75','kind':'existing'},
     'alternative-65-v1':{'family':'alternative','policy':'fixed baseline weights, score >=65; coverage >=75','threshold':65,'weights':ALT_WEIGHTS,'kind':'challenger'},
     'alternative-55-v1':{'family':'alternative','policy':'fixed baseline weights, score >=55; coverage >=75','threshold':55,'weights':ALT_WEIGHTS,'kind':'challenger'},
+    'alternative-contract-v2':{'family':'alternative','policy':'frozen contract-specific opportunity/confidence/risk gates v2','kind':'challenger'},
+    'alternative-insider-v2':{'family':'alternative','policy':'frozen insider-specific opportunity/confidence/risk gates v2','kind':'challenger'},
+    'alternative-multi-v2':{'family':'alternative','policy':'qualified source-specific signal plus distinct official positive catalyst v2','kind':'challenger'},
     'etf-primary':{'family':'quant','policy':'verified same-session matching decisions','kind':'existing'},
     'etf-trend-20-80-v1':{'family':'quant','policy':'fixed trend:20:80, contemporaneous delayed-v3 decisions','kind':'challenger'},
     'etf-ensemble-majority-v1':{'family':'quant','policy':'frozen diverse cluster representatives; strict majority','kind':'challenger'},
@@ -22,7 +25,7 @@ REGISTRY={
     'alternative-benchmark-v1':{'family':'alternative','policy':'SPY raw price buy-and-hold, next-open cost','kind':'benchmark'},
     'etf-benchmark-v1':{'family':'quant','policy':'equal initial allocation to five ETFs, buy-and-hold, next-open cost','kind':'benchmark'},
 }
-SHADOWS={'alternative':('alternative-65-v1','alternative-55-v1'),'quant':('etf-trend-20-80-v1','etf-ensemble-majority-v1','etf-ensemble-regime-v1')}
+SHADOWS={'alternative':('alternative-65-v1','alternative-55-v1','alternative-contract-v2','alternative-insider-v2','alternative-multi-v2'),'quant':('etf-trend-20-80-v1','etf-ensemble-majority-v1','etf-ensemble-regime-v1')}
 BENCHMARK={'alternative':'alternative-benchmark-v1','quant':'etf-benchmark-v1'}
 PRIMARY={'alternative':'alternative-primary','quant':'etf-primary'}
 

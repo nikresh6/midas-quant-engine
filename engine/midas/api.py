@@ -132,6 +132,11 @@ def overview(x_midas_token: str | None = Header(default=None)):
                 f['last_decision_at']=f.get('updated_at')
                 f['scored_findings_count']=sum(e.get('assessment',{}).get('score') is not None for e in f.get('events',[]))
                 f['unscored_findings_count']=sum(e.get('assessment',{}).get('score') is None for e in f.get('events',[]))
+                from .alternative_alpha import policy_summary
+                f['source_model_policy']=policy_summary()
+                assessments=[e['source_assessment'] for e in f.get('events',[]) if e.get('source_assessment')]
+                f['source_model_summary']={'assessed':len(assessments),'qualified':sum(a['qualified'] for a in assessments),
+                    'research_only':sum(a['status']=='research_only' for a in assessments),'unscored':sum(a['opportunity_score'] is None for a in assessments)}
             from .paper import enabled
             result['paper_opt_ins_enabled']=enabled()
             from .paper_policy import approval_valid

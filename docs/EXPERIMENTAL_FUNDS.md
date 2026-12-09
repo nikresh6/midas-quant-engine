@@ -11,3 +11,6 @@ See [MIDAS_ARCHITECTURE.md](../MIDAS_ARCHITECTURE.md) for active architecture, p
 
 ## Phase 03 ingestion
 See MIDAS_ARCHITECTURE.md. The active pipeline uses bounded EDGAR master-index and companyfacts ingestion, rotating expanded USAspending batches and research-only congressional/8-K data. Source coverage is explicitly partial, not a complete market-wide live feed. SEC requires the existing MIDAS_SEC_USER_AGENT with genuine contact email. Optional MIDAS_FMP_API_KEY is not required to operate other sources. No new paid service or production deployment.
+
+## Phase 04 source-specific research
+The primary remains the v1 control until evidence-driven promotion. The new contract, insider and multi-source v2 challengers have separate simulated ledgers, explicit opportunity/confidence/risk and source-specific required features. See MIDAS_ARCHITECTURE.md for exact policy and limitations. No live orders.
