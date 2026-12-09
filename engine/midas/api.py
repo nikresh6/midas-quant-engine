@@ -27,7 +27,7 @@ def require_token(token: str | None):
 @app.get('/health')
 def health():
     # Only operational metadata is public, never account or strategy results.
-    result = {'service':'midas-engine','version':'4.0.0','status':'up',
+    result = {'service':'midas-engine','version':'4.0.0','release':'4.0-data-reliability','status':'up',
               'checked_at':datetime.now(timezone.utc).isoformat(),
               'commit':os.getenv('RENDER_GIT_COMMIT')}
     try:

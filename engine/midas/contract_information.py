@@ -9,11 +9,13 @@ from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 from copy import deepcopy
 import json
+import logging
 import re
 import time
 
 from . import early_contracts as early, alternative_ingestion as ingest, forward_evidence as forward
 
+log=logging.getLogger(__name__)
 NY=ZoneInfo('America/New_York')
 VERSION='contract-information-advantage-v1'
 KEY='early-contracts:scoring:v1:latest'
@@ -339,7 +341,11 @@ def run_step(store,broker,calendar,now,legacy,clock=lambda:datetime.now(timezone
         registry=store.get_state(early.KEY) or {}
         observations=registry.get('observations',[])
         scan=store.get_state(ingest.SCAN_KEY) or {}
-        transactions=scan.get('events',[])
+        transactions=list(scan.get('events',[]))
+        # The hourly scan buffer excludes consumed events; the primary ledger
+        # retains recent prior observations. Read it without modifying it.
+        family=store.get_state('simulation:family:v2:alternative') or {}
+        transactions.extend(family.get('events',[]))
         # Persist each exact modification group once. Old or missing
         # timestamps are controls, not promoted to early opportunities.
         seen=state['seen'];pending={}
@@ -348,7 +354,13 @@ def run_step(store,broker,calendar,now,legacy,clock=lambda:datetime.now(timezone
             if row.get('source') not in (early.DOD,early.SAM) or not g or g in seen or not first or first>now or now-first>timedelta(days=MAX_OBSERVATION_AGE_DAYS):continue
             prev=pending.get(g)
             if prev is None or (row['observed_at'],row['id'])<(prev['observed_at'],prev['id']):pending[g]=row
-        queue=sorted(pending.items(),key=lambda p:(p[1]['observed_at'],p[1]['id']))
+        intervals=sessions(calendar)
+        latest_close=max((b for _,b in intervals if b+timedelta(minutes=30)<=now),default=None)
+        # A typical defense announcement is published after regular hours.
+        # Do not irrevocably score it before a regular-session reaction can
+        # exist. Defer to the next completed session, never backdate the score.
+        waiting_for_session={g for g,r in pending.items() if (pub:=dt(r.get('publication_at'))) and latest_close and pub+timedelta(minutes=10)>latest_close}
+        queue=sorted(((g,r) for g,r in pending.items() if g not in waiting_for_session),key=lambda p:(p[1]['observed_at'],p[1]['id']))
         remaining_capacity=max(0,MAX_SEEN_GROUPS-len(seen))
         selected=select_groups(queue,now,min(MAX_PER_SESSION,remaining_capacity))
         historical_observations=[v['observation'] for v in seen.values() if isinstance(v.get('observation'),dict)]
@@ -388,20 +400,24 @@ def run_step(store,broker,calendar,now,legacy,clock=lambda:datetime.now(timezone
         state.update(last_session=session,latest_assessments=assessments,
                      total_assessed=state['total_assessed']+len(assessments),
                      total_research_candidates=state['total_research_candidates']+sum(x['assessment']['research_candidate'] for x in assessments),
-                     queue_deferred=max(0,len(queue)-len(selected)),identity_capacity_exhausted=len(seen)>=MAX_SEEN_GROUPS,
+                     queue_deferred=max(0,len(queue)-len(selected))+len(waiting_for_session),
+                     waiting_for_regular_session=len(waiting_for_session),identity_capacity_exhausted=len(seen)>=MAX_SEEN_GROUPS,
                      updated_at=actual.isoformat())
         # Never forget an assessed award/modification to admit it as new.
         # At the explicit identity ceiling, stop new admissions, retain prior
         # observations and continue resolving outstanding research outcomes.
         snapshot={'version':VERSION,'session':session,'observed_at':actual.isoformat(),'feature_cutoff':now.isoformat(),
                   'policy':policy(),'assessments':assessments,'forward_evidence_delta':delta,
-                  'queue_deferred':state['queue_deferred'],'identity_capacity_exhausted':state['identity_capacity_exhausted'],'research_only':True}
+                  'queue_deferred':state['queue_deferred'],'waiting_for_regular_session':state['waiting_for_regular_session'],
+                  'identity_capacity_exhausted':state['identity_capacity_exhausted'],'research_only':True}
         previous=store.get_state(KEY)['last_session']
         # Never permit a concurrent transition to overwrite another session.
         if previous!=evidence_previous:raise ValueError('concurrent score session')
         if not store.commit_contract_score_session(previous,state,snapshot):raise ValueError('score session commit conflict')
         result={'status':'completed','assessed':len(assessments),'research_candidates':sum(x['assessment']['research_candidate'] for x in assessments),'queue_deferred':state['queue_deferred']}
-        store.complete_job(key,'completed',result);return result
+        store.complete_job(key,'completed',result)
+        log.info('midas_contract_score status=completed assessed=%s candidates=%s deferred=%s waiting_session=%s',result['assessed'],result['research_candidates'],result['queue_deferred'],len(waiting_for_session))
+        return result
     except Exception as exc:
         result={'status':'failed','error_type':type(exc).__name__}
         store.complete_job(key,'failed',result);return result
@@ -411,7 +427,7 @@ def presentation(store):
     if not state:return {'status':'not_collected','policy':policy(),'research_only':True}
     return {'status':'recorded','policy':policy(),'last_session':state.get('last_session'),
             'updated_at':state.get('updated_at'),'total_assessed':state['total_assessed'],
-            'total_research_candidates':state['total_research_candidates'],'queue_deferred':state.get('queue_deferred',0),
+            'total_research_candidates':state['total_research_candidates'],'queue_deferred':state.get('queue_deferred',0),'waiting_for_regular_session':state.get('waiting_for_regular_session',0),
             'identity_capacity_exhausted':state.get('identity_capacity_exhausted',False),
             'latest_assessments':state['latest_assessments'],'forward_evidence':forward.summary(state['forward']),
             'research_only':True,'trade_eligible':False}

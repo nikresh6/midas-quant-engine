@@ -78,11 +78,16 @@ def project(store):
         registry['retained_signal_count']=len(signals)
         registry['signals']=signals[:MAX_SIGNALS]
     from .early_contracts import presentation as early_disclosure
-    f['early_disclosure']=early_disclosure(store,f['events']+(scan.get('events') or []))
-    # Old frontend already lists source health; new evidence remains separate
-    # from assessed events and cannot modify a frozen portfolio decision.
-    f['sources']={**f['sources'],**f['early_disclosure']['sources']}
-    from .contract_information import presentation as contract_information
-    f['contract_information_advantage']=contract_information(store)
+    # Isolate new research projections from the two existing fund ledgers.
+    try:
+        f['early_disclosure']=early_disclosure(store,f['events']+(scan.get('events') or []))
+        f['sources']={**f['sources'],**f['early_disclosure']['sources']}
+    except Exception as exc:
+        f['early_disclosure']={'status':'unavailable','error_type':type(exc).__name__,'research_only':True}
+    try:
+        from .contract_information import presentation as contract_information
+        f['contract_information_advantage']=contract_information(store)
+    except Exception as exc:
+        f['contract_information_advantage']={'status':'unavailable','error_type':type(exc).__name__,'research_only':True,'trade_eligible':False}
     f['presentation_version']=VERSION
     return f

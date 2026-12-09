@@ -10,6 +10,7 @@ from html.parser import HTMLParser
 from urllib.parse import urlparse,urljoin
 from zoneinfo import ZoneInfo
 import json
+import logging
 import os
 import re
 import time
@@ -18,12 +19,14 @@ import requests
 
 from . import alternative_ingestion as ingest
 
+log=logging.getLogger(__name__)
 NY=ZoneInfo('America/New_York')
 KEY='early-contracts:v1:latest'
 DOD='Defense contract announcements'
 SAM='SAM.gov award notices'
 IR='Issuer press releases'
 DOD_RSS='https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=400&Site=945&max=10'
+DOD_LIST='https://www.war.gov/News/Contracts/'
 SAM_URL='https://api.sam.gov/opportunities/v2/search'
 IR_FEEDS={
     'LMT':'https://investors.lockheedmartin.com/rss/news-releases.xml',
@@ -37,9 +40,9 @@ MAX_SAM_PAGES=2
 MIN_AMOUNT=1_000_000
 ID_PATTERN=r'[A-Z0-9]{6}-?[0-9]{2}-?[A-Z]-?[A-Z0-9]{4,8}'
 CONTRACT_RE=re.compile(r'(?<![A-Z0-9])('+ID_PATTERN+r')(?![A-Z0-9])',re.I)
-AWARD_RE=re.compile(r'\b(?:was|is|has been)\s+awarded\s+(?:an?\s+)?(?:maximum\s+)?\$\s*([\d,]+(?:\.\d{1,2})?)\b',re.I)
+AWARD_RE=re.compile(r'\b(?:was|is|has been)\s+awarded\s+(?:an?\s+)?(?:(?:maximum|estimated)\s+)?\$\s*([\d,]+(?:\.\d{1,2})?)\b',re.I)
 MOD_RE=re.compile(r'\bmodification\s*\(([A-Z0-9]{1,12})\)',re.I)
-OBLIGATION_RE=re.compile(r'\bfunds\s+in the amount of\s+\$([\d,]+(?:\.\d{1,2})?)\s+will be obligated at time of award\b',re.I)
+OBLIGATION_RE=re.compile(r'\bfunds\s+in the amount of\s+\$([\d,]+(?:\.\d{1,2})?)\s+(?:will be|were|are being) obligated at (?:the )?time of (?:the )?award\b',re.I)
 
 def identity(*values):
     return sha256(json.dumps(values,separators=(',',':'),sort_keys=True).encode()).hexdigest()[:32]
@@ -97,6 +100,51 @@ def rss(raw,now,hosts):
         if not timing or not valid_url(link,hosts) or not title:continue
         rows.append({'title':title[:300],'url':link,'description':(item.findtext('description') or '')[:20000],**timing})
     return rows
+
+class ContractPage(HTMLParser):
+    """Official list links and explicitly labeled publication metadata only."""
+    def __init__(self,base):
+        super().__init__(convert_charrefs=True)
+        self.base=base;self.links=[];self.published=[]
+    def handle_starttag(self,tag,attrs):
+        a=dict(attrs)
+        if tag=='a' and a.get('href'):
+            url=urljoin(self.base,a['href'])
+            if valid_url(url,{'www.war.gov','www.defense.gov'}) and re.search(r'/news/contracts/(?:contract/)?article/\d+/',urlparse(url).path,re.I):
+                self.links.append(url)
+        if tag=='meta' and (a.get('property') or a.get('name') or '').lower() in ('article:published_time','datepublished'):
+            self.published.append(a.get('content'))
+        if tag=='time' and a.get('itemprop')=='datePublished':
+            self.published.append(a.get('datetime'))
+
+def official_page(raw,url):
+    p=ContractPage(url);p.feed(raw.decode('utf-8',errors='replace'));return p
+
+def defense_articles(now,hosts):
+    try:
+        raw,_=fetch(DOD_RSS,hosts)
+        return rss(raw,now,hosts),'rss',None
+    except requests.HTTPError as exc:
+        if ingest.status(exc) not in (404,410):raise
+        diagnostic=ingest.error(exc)
+    except (ValueError,ET.ParseError) as exc:
+        diagnostic=ingest.error(exc)
+    # Only an absent/invalid RSS endpoint permits the documented list fallback.
+    # Do not switch endpoints in response to access denial or rate limits.
+    raw,_=fetch(DOD_LIST,hosts)
+    page=official_page(raw,DOD_LIST)
+    links=list(dict.fromkeys(page.links))[:10]
+    if not links:raise ValueError('official list returned no recognized contract links')
+    return [{'url':url,'title':'Official defense contract announcement'} for url in links],'official_list',diagnostic
+
+def article_timing(article,raw,now):
+    if article.get('publication_date'):
+        return article
+    page=official_page(raw,article['url'])
+    values=[stamp(v,now) for v in page.published if isinstance(v,str)]
+    if not values or any(v is None or v!=values[0] for v in values):
+        return None
+    return {**article,**values[0]}
 
 class Paragraphs(HTMLParser):
     def __init__(self):
@@ -289,10 +337,10 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
                              **ingest.error(exc),'note':'Official source unavailable; no inference of absent disclosures.'}
     def dod(prev):
         hosts={'www.war.gov','www.defense.gov'}
-        raw,headers=fetch(DOD_RSS,hosts)
-        articles=rss(raw,current(),hosts)
+        articles,mode,feed_error=defense_articles(current(),hosts)
         done=dict(prev.get('articles',{}));rows=[];errors=0;processed=0
-        candidates=[a for a in articles if '/news/contracts/contract/article/' in urlparse(a['url']).path.lower()]
+        candidates=[a for a in articles if re.search(r'/news/contracts/(?:contract/)?article/\d+/',urlparse(a['url']).path,re.I)]
+        unknown_timing=0
         # Revisit recent documents at most once per day for corrections.
         for a in candidates:
             if processed>=MAX_ARTICLES:break
@@ -300,12 +348,15 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
             processed+=1
             try:
                 raw,_=fetch(a['url'],hosts)
-                rows.extend(defense_records(a,paragraphs(raw),names,issuers,legacy,current()))
+                timed=article_timing(a,raw,current())
+                if timed is None:unknown_timing+=1
+                else:rows.extend(defense_records(timed,paragraphs(raw),names,issuers,legacy,current()))
                 done[a['url']]=current().isoformat()
             except Exception:errors+=1
         meta[DOD]['articles']={a['url']:done[a['url']] for a in candidates if a['url'] in done}
         return rows,{'status':'unavailable' if processed and errors==processed else 'partial' if candidates else 'empty','feed_items':len(candidates),
-                     'articles_attempted':processed,'article_errors':errors,
+                     'articles_attempted':processed,'article_errors':errors,'unknown_article_timing':unknown_timing,
+                     'collection_mode':mode,'feed_error':feed_error,
                      'note':'Bounded official announcement scan. Exact recipients only; joint awards and corrections excluded.'}
     def sam(prev):
         token=os.getenv('MIDAS_SAM_API_KEY','').strip()
@@ -339,6 +390,7 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
                              'meta':meta,'checked_at':current().isoformat(),'overflow':overflow})
         result={'status':'completed','observations':len(records),'source_status':{s:v['status'] for s,v in sources.items()},'overflow':overflow}
         store.complete_job(key,'completed',result)
+        log.info('midas_early_disclosure status=completed observations=%s sources=%s',len(records),result['source_status'])
         return result
     except Exception as exc:
         store.complete_job(key,'failed',{'error_type':type(exc).__name__})
