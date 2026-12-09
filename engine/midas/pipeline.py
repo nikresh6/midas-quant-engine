@@ -355,6 +355,7 @@ def schedule(now):
             "paper": trading_day and (12, 0) <= (et.hour, et.minute) <= (15, 30)}
 
 def tick(now=None):
+    supplied_now=now
     now = now or datetime.now(timezone.utc)
     plan, store = schedule(now), Storage()
     try:
@@ -362,6 +363,18 @@ def tick(now=None):
     except Exception as exc:
         logger.error("midas_scheduler status=unavailable error_type=%s", type(exc).__name__)
         raise
+    # Real-time public discovery must not depend on Alpaca or full-registry
+    # research readiness. Explicit dated replay never polls current sources.
+    outcomes=[]
+    if supplied_now is None:
+        try:
+            from .early_contracts import scan
+            from .experimental_funds import COMPANIES
+            public_scan=scan(store,datetime.now(timezone.utc),COMPANIES)
+            if public_scan['status'] not in ('outside_window','already_running_or_complete'):
+                outcomes.append({'job':'early-disclosure',**public_scan})
+        except Exception as exc:
+            outcomes.append({'job':'early-disclosure','status':'failed','error_type':type(exc).__name__})
     from .research_calendar import market_calendar,admit,slot as research_slot
     try:
         calendar=market_calendar(Alpaca(),now)
@@ -370,7 +383,7 @@ def tick(now=None):
         store.set_state('scheduler_heartbeat',{'started_at':now.isoformat(),
             'finished_at':datetime.now(timezone.utc).isoformat(),'calendar_status':'unavailable',
             'error_type':type(exc).__name__})
-        return {'timestamp':now.isoformat(),'jobs':[],'schedule':{k:False for k in plan},
+        return {'timestamp':now.isoformat(),'jobs':outcomes,'schedule':{k:False for k in plan},
                 'error':'Exchange calendar unavailable; new research and paper execution not admitted'}
     jobs = []
     # Recover missed after-close research without inventing historical signals.
@@ -384,7 +397,6 @@ def tick(now=None):
         jobs.append(("midday", now.astimezone(CT).strftime("%Y%m%d")))
     if plan["daily"]:
         jobs.append(("daily", now.astimezone(CT).strftime("%Y%m%d")))
-    outcomes = []
     for period, slot in jobs:
         catchup = period == "daily_catchup"
         period = "daily" if catchup else period
@@ -425,15 +437,6 @@ def tick(now=None):
                 outcomes.append({'job':'market-fingerprint',**repair})
         except Exception as exc:
             outcomes.append({'job':'market-fingerprint','status':'failed','error_type':type(exc).__name__})
-    # Separate public-disclosure research, independent of portfolio execution.
-    try:
-        from .early_contracts import scan
-        from .experimental_funds import COMPANIES
-        public_scan=scan(store,datetime.now(timezone.utc),COMPANIES)
-        if public_scan['status'] not in ('outside_window','already_running_or_complete'):
-            outcomes.append({'job':'early-disclosure',**public_scan})
-    except Exception as exc:
-        outcomes.append({'job':'early-disclosure','status':'failed','error_type':type(exc).__name__})
     # Bounded archive research, after primary fund work, separately leased.
     # No synthetic historical events enter prospective ledgers.
     if plan['daily']:

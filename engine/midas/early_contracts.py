@@ -77,8 +77,9 @@ def fetch(url,hosts,params=None,headers=None):
         if r.status_code==304:return None,{}
         r.raise_for_status()
         if r.status_code!=200:raise ValueError('unexpected source response')
-        out=bytearray()
+        out=bytearray();deadline=time.monotonic()+12
         for chunk in r.iter_content(65536):
+            if time.monotonic()>deadline:raise TimeoutError('source read deadline exceeded')
             out.extend(chunk)
             if len(out)>MAX_BYTES:raise ValueError('source response exceeds byte limit')
         return bytes(out),{k:r.headers[k] for k in ('ETag','Last-Modified') if k in r.headers}
@@ -240,10 +241,12 @@ def link_evidence(observations,transactions):
             groups.setdefault((row['symbol'],number),[]).append(row)
     out=[]
     for (symbol,number),rows in sorted(groups.items()):
-        matching=[]
+        matching=[];seen=set()
         for tx in transactions:
             p=tx.get('provenance') or {}
             if tx.get('source')!='USAspending' or tx.get('symbol')!=symbol or contract_number(p.get('contract_number'))!=number:continue
+            if tx.get('id') in seen or not tx.get('id'):continue
+            seen.add(tx['id'])
             matching.append({'event_id':tx['id'],'modification':p.get('modification'),'action_date':tx.get('event_date'),
                              'obligation':tx.get('amount'),'observed_at':tx.get('observed_at')})
         # Never combine sums across disclosure versions, modifications or sources.
@@ -301,7 +304,7 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
                 done[a['url']]=current().isoformat()
             except Exception:errors+=1
         meta[DOD]['articles']={a['url']:done[a['url']] for a in candidates if a['url'] in done}
-        return rows,{'status':'partial' if candidates else 'empty','feed_items':len(candidates),
+        return rows,{'status':'unavailable' if processed and errors==processed else 'partial' if candidates else 'empty','feed_items':len(candidates),
                      'articles_attempted':processed,'article_errors':errors,
                      'note':'Bounded official announcement scan. Exact recipients only; joint awards and corrections excluded.'}
     def sam(prev):
@@ -326,7 +329,7 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
             def ir(prev,symbol=symbol,url=url):
                 host=urlparse(url).hostname
                 raw,_=fetch(url,{host})
-                items=rss(raw,current(),{host,'news.lockheedmartin.com','boeing.mediaroom.com','www.boeing.com'} if symbol=='LMT' else {host,'boeing.mediaroom.com','www.boeing.com'})
+                items=rss(raw,current(),{host,'news.lockheedmartin.com','www.lockheedmartin.com'} if symbol=='LMT' else {host,'boeing.mediaroom.com','www.boeing.com'})
                 rows=ir_records(items,symbol,issuer_id(symbol,issuers,legacy),current())
                 return rows,{'status':'partial' if items else 'empty','feed_items':len(items),
                             'note':'Issuer-owned feed, metadata only; no claim that other news sources were checked.'}

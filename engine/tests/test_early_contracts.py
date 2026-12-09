@@ -42,7 +42,7 @@ def test_linking_never_combines_amounts_or_modifications():
     a={'id':'a','source':e.DOD,'symbol':'BA','contract_number':'W91CRB21D5003','publication_date':'2026-12-09','publication_at':None,'observed_at':NOW.isoformat(),'amount':50}
     b={**a,'id':'b','source':e.SAM,'publication_date':'2026-12-08','amount':60}
     tx={'id':'tx','source':'USAspending','symbol':'BA','amount':20,'provenance':{'contract_number':'W91CRB-21-D-5003','modification':'P00002'}}
-    groups=e.link_evidence([a,b],[tx,{**tx,'id':'other','symbol':'LMT'}])
+    groups=e.link_evidence([a,b],[tx,tx,{**tx,'id':'other','symbol':'LMT'}])
     assert len(groups)==1 and groups[0]['earliest_reported_date']=='2026-12-08'
     assert groups[0]['earliest_reported_timestamp'] is None and groups[0]['verification_transactions']==[{'event_id':'tx','modification':'P00002','action_date':None,'obligation':20,'observed_at':None}]
     assert 'amount' not in groups[0] and not groups[0]['first_public_disclosure_verified']

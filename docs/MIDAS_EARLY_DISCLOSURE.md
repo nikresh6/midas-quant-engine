@@ -32,3 +32,5 @@ changing the prior record. Unmatched and ambiguous items cannot qualify as novel
 API exposes separate early_disclosure and source status, not new buy signals.
 Phase 03 must use verified temporal evidence, no unknown novelty promotion,
 price reaction and prior reporting checks before any separate prospective policy.
+
+Real cron ticks poll the public registry before exchange-calendar admission; explicit dated scheduler replays never poll current public data. Source responses are byte/time bounded. Duplicate USAspending event IDs are displayed once per group.
