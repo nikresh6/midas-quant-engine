@@ -103,3 +103,12 @@ def test_dated_disclosure_not_backfilled_as_candidate(store):
     r=c.run_step(store,None,CAL,NOW,LEGACY,clock=lambda:NOW)
     assert r['status']=='completed' and r['research_candidates']==0
     assert store.get_state(c.KEY)['forward']['pending'][0]['source']=='Early contract unscored'
+
+
+def test_queue_reserves_fresh_slots_and_preserves_controls():
+    old=[(str(i),event(id=str(i),publication_at=None,publication_precision='date_only')) for i in range(10)]
+    fresh=[('fresh'+str(i),event(id='fresh'+str(i))) for i in range(8)]
+    chosen=c.select_groups(old+fresh,NOW)
+    assert len(chosen)==8 and sum(g.startswith('fresh') for g,_ in chosen)==6
+    assert c.select_groups(old+fresh,NOW,0)==[]
+    assert c.group({'contract_number':'W91CRB21D5003'}) is None

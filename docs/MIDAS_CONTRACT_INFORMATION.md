@@ -42,3 +42,5 @@ not additional disclosure providers. No retrospective prediction admission.
 References:
 https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/
 https://docs.alpaca.markets/us/reference/stockbars
+
+Admission prioritizes precise timely observations, reserving two of eight slots for older/date-only controls when available. A persistent exact award/modification identity registry retains prior observed disclosures across the 30-day source window, with a 10,000-group hard cap; saturation defers new groups rather than recycling old ones as novel. Pending returns continue to resolve.

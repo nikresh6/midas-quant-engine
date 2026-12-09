@@ -22,6 +22,7 @@ NEWS_URL='https://api.gdeltproject.org/api/v2/doc/doc'
 WEIGHTS={'novelty':30,'materiality':25,'reaction':20,'incremental_value':15,'reliability':10}
 MAX_PER_SESSION=8
 MAX_ENRICH=4
+MAX_SEEN_GROUPS=10000
 MAX_NEWS_RESULTS=50
 MAX_NEWS_LOOKBACK=7
 MAX_OBSERVATION_AGE_DAYS=30
@@ -48,9 +49,10 @@ def dt(value):
     except (AttributeError,TypeError,ValueError,OverflowError):return None
 
 def group(row):
+    if not isinstance(row,dict):return None
     number=early.contract_number(row.get('contract_number'))
     symbol=row.get('symbol')
-    if not number or not ingest.valid_ticker(symbol):return None
+    if not number or not isinstance(symbol,str) or not ingest.valid_ticker(symbol):return None
     mod=row.get('modification')
     if mod is not None and (not isinstance(mod,str) or not re.fullmatch(r'[A-Za-z0-9]{1,12}',mod)):return None
     return (symbol,number,mod.upper() if mod else None)
@@ -268,6 +270,8 @@ def score(row,now,prior,news,market,revenue):
     amount=row.get('amount');inc=row.get('incremental_obligation')
     ratio=amount/rev if positive(amount) and positive(rev) else None
     inc_ratio=inc/rev if positive(inc) and positive(rev) and positive(amount) and inc<=amount else None
+    ratio=ratio if finite(ratio) else None
+    inc_ratio=inc_ratio if finite(inc_ratio) else None
     values['materiality']=bounded(100*ratio/.025) if finite(ratio) else None
     values['incremental_value']=bounded(100*inc_ratio/.01) if finite(inc_ratio) else None
     move=(market.get('through_decision') or {}).get('excess_return')
@@ -301,6 +305,22 @@ def score(row,now,prior,news,market,revenue):
                                      'explicit_obligation_to_revenue':inc_ratio},
             'limitations':'Research ranking only. No verified first public release, no complete news census, no established alpha.'}
 
+def select_groups(queue,now,capacity=MAX_PER_SESSION):
+    """Prioritize recent time-stamped disclosures, independent of score or amount.
+
+    Reserve two slots for old/date-only controls when present; do not let the
+    historical backlog consume the only slots with timely observations.
+    """
+    fresh=[];other=[]
+    for pair in queue:
+        t=timing(pair[1],now)
+        (fresh if t['timestamp_valid'] and t['decision_latency_hours']<=MAX_DECISION_HOURS else other).append(pair)
+    count=min(len(fresh),max(0,capacity-min(2,len(other))))
+    selected=fresh[:count]+other[:capacity-count]
+    used={g for g,_ in selected}
+    selected.extend(p for p in fresh+other if p[0] not in used and len(selected)<capacity)
+    return selected
+
 def initial():
     return {'version':VERSION,'last_session':None,'seen':{},'latest_assessments':[],
             'forward':forward.initial(),'total_assessed':0,'total_research_candidates':0}
@@ -329,7 +349,9 @@ def run_step(store,broker,calendar,now,legacy,clock=lambda:datetime.now(timezone
             prev=pending.get(g)
             if prev is None or (row['observed_at'],row['id'])<(prev['observed_at'],prev['id']):pending[g]=row
         queue=sorted(pending.items(),key=lambda p:(p[1]['observed_at'],p[1]['id']))
-        selected=queue[:MAX_PER_SESSION]
+        remaining_capacity=max(0,MAX_SEEN_GROUPS-len(seen))
+        selected=select_groups(queue,now,min(MAX_PER_SESSION,remaining_capacity))
+        historical_observations=[v['observation'] for v in seen.values() if isinstance(v.get('observation'),dict)]
         # No price/news calls for imprecise or stale disclosures. Preserve their
         # denominator and freeze unknown assessments rather than dropping them.
         eligible=[g for g,r in selected if (t:=timing(r,now))['timestamp_valid'] and
@@ -340,7 +362,7 @@ def run_step(store,broker,calendar,now,legacy,clock=lambda:datetime.now(timezone
             except Exception:pass
         assessments=[];signals=[];news_paused=False
         for g,row in selected:
-            prior=prior_records(row,observations,transactions,now)
+            prior=prior_records(row,[*observations,*historical_observations],transactions,now)
             news={'status':'unknown','hits':[],'note':'No completed bounded search.'}
             market={'status':'unavailable','reason':'outside_enrichment_budget_or_timing_gate'}
             if g in eligible:
@@ -356,7 +378,8 @@ def run_step(store,broker,calendar,now,legacy,clock=lambda:datetime.now(timezone
             cohort={'research_candidate':'Early contract candidate','research_control':'Early contract control','unscored':'Early contract unscored'}[result['status']]
             signals.append({'signal_id':g,'symbol':row['symbol'],'source':cohort,
                             'observed_at':row['observed_at'],'research_only':True,'source_assessment':result})
-            seen[g]={'observed_at':row['observed_at'],'decision_session':session}
+            seen[g]={'observed_at':row['observed_at'],'decision_session':session,
+                     'observation':{k:row.get(k) for k in ('id','source','symbol','contract_number','modification','observed_at','publication_at','publication_date','url')}}
         evidence=state['forward']
         delta=forward.resolve(evidence,broker,day,now)
         actual=max(now,clock())
@@ -365,13 +388,14 @@ def run_step(store,broker,calendar,now,legacy,clock=lambda:datetime.now(timezone
         state.update(last_session=session,latest_assessments=assessments,
                      total_assessed=state['total_assessed']+len(assessments),
                      total_research_candidates=state['total_research_candidates']+sum(x['assessment']['research_candidate'] for x in assessments),
-                     queue_deferred=max(0,len(queue)-len(selected)),updated_at=actual.isoformat())
-        # Aged identities cannot reappear from the 30-day registry. The
-        # immutable session journals retain complete historical assessments.
-        state['seen']={g:v for g,v in seen.items() if ingest.age(actual,v['observed_at'])<=90*86400}
+                     queue_deferred=max(0,len(queue)-len(selected)),identity_capacity_exhausted=len(seen)>=MAX_SEEN_GROUPS,
+                     updated_at=actual.isoformat())
+        # Never forget an assessed award/modification to admit it as new.
+        # At the explicit identity ceiling, stop new admissions, retain prior
+        # observations and continue resolving outstanding research outcomes.
         snapshot={'version':VERSION,'session':session,'observed_at':actual.isoformat(),'feature_cutoff':now.isoformat(),
                   'policy':policy(),'assessments':assessments,'forward_evidence_delta':delta,
-                  'queue_deferred':state['queue_deferred'],'research_only':True}
+                  'queue_deferred':state['queue_deferred'],'identity_capacity_exhausted':state['identity_capacity_exhausted'],'research_only':True}
         previous=store.get_state(KEY)['last_session']
         # Never permit a concurrent transition to overwrite another session.
         if previous!=evidence_previous:raise ValueError('concurrent score session')
@@ -388,5 +412,6 @@ def presentation(store):
     return {'status':'recorded','policy':policy(),'last_session':state.get('last_session'),
             'updated_at':state.get('updated_at'),'total_assessed':state['total_assessed'],
             'total_research_candidates':state['total_research_candidates'],'queue_deferred':state.get('queue_deferred',0),
+            'identity_capacity_exhausted':state.get('identity_capacity_exhausted',False),
             'latest_assessments':state['latest_assessments'],'forward_evidence':forward.summary(state['forward']),
             'research_only':True,'trade_eligible':False}
