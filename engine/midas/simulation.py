@@ -151,15 +151,20 @@ def advance_benchmark(fund,family,session,marks,now,previous):
     """Require a complete basket at inception; no partial substitute benchmark."""
     symbols=benchmark_symbols(family)
     marks=valid_marks(marks)
-    if not fund['positions'] and fund['pending'] and not set(symbols)<=marks.keys():
-        # Advance will explicitly expire every intent. Retry only prospectively.
-        marks={}
+    if not fund['positions'] and fund['pending']:
+        # Never start a partly invested benchmark, including an unaffordable
+        # fractional position. Retry the entire basket only prospectively.
+        full=set(symbols)==set(fund['pending']) and set(symbols)<=marks.keys()
+        affordable=full and all(fund['pending'][s]['budget']/(marks[s]['open']*(1+COST))>=.000001 for s in symbols)
+        budget=sum(p['budget'] for p in fund['pending'].values())
+        if not affordable or budget>fund['cash']+1e-8:marks={}
     advance(fund,session,marks,now,previous)
     if not fund['positions'] and not fund['pending']:
         for s in symbols:
             plan_buy(fund,s,session,{'title':'Fixed passive benchmark','source':'Research benchmark'},
                      1/len(symbols),len(symbols))
     if fund['positions'] and not fund.get('invested_session'):
+        if set(fund['positions'])!=set(symbols):raise ValueError('incomplete passive basket')
         fund['invested_session']=session
 
 

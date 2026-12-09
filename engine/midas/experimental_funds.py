@@ -439,6 +439,8 @@ def alternative_decisions(state,store,broker,now,day,session):
                                   'score':assessment.get('score'),'coverage':assessment.get('coverage')})
         entry={'signal_id':event['id'],'symbol':symbol,'source':event['source'],
                'observed_at':event.get('observed_at'),'event_date':event.get('event_date'),
+               'title':event.get('title'),'url':event.get('url'),'amount':event.get('amount'),
+               'amount_kind':event.get('amount_kind'),'caveat':event.get('caveat'),
                'assessment':assessment or None,'research_only':bool(event.get('research_only')),
                'decisions':{'alternative-primary':why}}
         score,coverage=sim.fixed_event_score(assessment)
@@ -473,7 +475,7 @@ def etf_decisions(state,store,now,session):
             continue
         signal=latest['signal']
         model=latest['model_id']
-        audit.update(model_id=model,signal=signal)
+        audit.update(model_id=model,signal=signal,observed_at=latest.get('created_at'))
         reason={'title':f'MiDAS ETF model says {"buy" if signal==1 else "sell"} {symbol}','source':'MiDAS quantitative research',
                 'detail':str(model),'event_date':session,'observed_at':now.isoformat(),
                 'caveat':'Research model may not qualify for Alpaca execution; separate forward simulation.'}
@@ -494,13 +496,13 @@ def etf_decisions(state,store,now,session):
         if 'model_id' in audit:
             registry.append({'signal_id':f"matching:{audit['model_id']}:{audit['symbol']}:{session}",
                              'symbol':audit['symbol'],'source':'matching','model_id':audit['model_id'],
-                             'signal':audit['signal'],'decision':audit['result']})
+                             'signal':audit['signal'],'observed_at':audit.get('observed_at'),'decision':audit['result']})
     for symbol in ETFS:
         row=store.fixed_trend_decision(symbol,session,now)
         entry={'signal_id':f'trend:20:80:{symbol}:{session}','symbol':symbol,'source':'fixed_trend',
                'strategy_id':'etf-trend-20-80-v1','decision':'no_verified_forward_decision'}
         if row is not None:
-            entry.update(signal=row['signal'],observed_at=row['observed_at'],
+            entry.update(signal=row['signal'],observed_at=row['observed_at'],bar_time=row.get('bar_time'),
                          decision=sim.plan_binary(shadow,symbol,session,
                              {'title':f'Fixed trend 20/80: {symbol}','source':'Immutable strategy shadow',
                               'model_id':'trend:20:80','observed_at':row['observed_at']},row['signal']))
@@ -544,6 +546,7 @@ def run_family(store,broker,now,family):
     # of the entire rolling ledger. Full current ledgers update atomically with it.
     snapshot={'schema':sim.SCHEMA,'family':family,'session':session,'observed_at':now.isoformat(),
               'signals':state['signals'],'decisions':state['decision_audit'],'comparisons':state['comparisons'],
+              'policies':{key:sim.REGISTRY[key] for key in (*ledgers,benchmark['strategy_id'])},
               'ledgers':{key:{'cash':ledger['cash'],'equity':ledger['equity'],'positions':ledger['positions'],
                               'pending':ledger['pending'],'valuation_complete':ledger['valuation_complete'],
                               'execution_audit':ledger['execution_audit'],
@@ -563,6 +566,7 @@ def run(store,broker,now):
 def run_job(store=None,broker=None,now=None):
     from .storage import Storage
     from .alpaca import Alpaca
+    supplied_now=now
     now=now or datetime.now(timezone.utc)
     store=store or Storage()
     initialize(store)
@@ -572,17 +576,27 @@ def run_job(store=None,broker=None,now=None):
     outcomes={}
     for family in FAMILY_KEYS:
         try:
+            family_now=supplied_now or datetime.now(timezone.utc)
+            if family_now.astimezone(NY).date()!=local.date():
+                outcomes[family]={'status':'deferred','reason':'session_rolled_over'}
+                continue
             if family=='quant':
-                readiness=daily_fund_readiness(store,now)
+                readiness=daily_fund_readiness(store,family_now)
                 if readiness not in ('ready','daily_research_exhausted'):
                     outcomes[family]={'status':'deferred','reason':readiness}
                     continue
+            # Research may finish during the alternative scan; refresh the clock
+            # after checking its lease so a genuine new decision is not treated as future data.
+            family_now=supplied_now or datetime.now(timezone.utc)
+            if family_now.astimezone(NY).date()!=local.date():
+                outcomes[family]={'status':'deferred','reason':'session_rolled_over'}
+                continue
             key='funds:forward:v2:'+family+':'+local.date().isoformat()
             if not store.claim_job(key):
                 outcomes[family]={'status':'already_running_or_complete'}
                 continue
             try:
-                result=run_family(store,broker or Alpaca(),now,family)
+                result=run_family(store,broker or Alpaca(),family_now,family)
                 status=result['status']
                 store.complete_job(key,'completed' if status in ('completed','already_saved','not_session') else 'failed',result)
                 outcomes[family]=result

@@ -140,3 +140,29 @@ def test_failure_in_alternative_does_not_block_etf(store,monkeypatch):
     result=funds.run_job(store,Broker(),now('2026-12-04'))['families']
     assert result['alternative']['status']=='failed'
     assert result['quant']['status']=='completed'
+
+
+def test_fixed_score_does_not_waive_required_evidence():
+    a=assessment(90)
+    a['parts']=[p for p in a['parts'] if p['key'] not in ('source',)]
+    assert sim.fixed_event_score(a)==(None,80)
+    a=assessment(90)
+    a['parts']=[p for p in a['parts'] if p['key'] not in ('confirmation','reaction','source')]
+    assert sim.fixed_event_score(a)[0] is None
+    a=assessment(60)
+    a['parts'][0]['weight']=1
+    assert sim.fixed_event_score(a)==(60,100)
+
+
+def test_snapshot_carries_rejected_signal_policy_and_provenance(store,monkeypatch):
+    monkeypatch.setattr(funds,'prices',lambda *a:{})
+    monkeypatch.setattr(funds,'collect_sources',lambda *a:([event('rejected','RTX',30,url='https://example.invalid/source')],{}))
+    monkeypatch.setattr('midas.event_scoring.score_event',lambda e,*args:assessment(e['test_score']))
+    monkeypatch.setattr('midas.event_scoring.recent_moves',lambda *args:{})
+    monkeypatch.setattr('midas.event_learning.resolve',lambda *args:None)
+    monkeypatch.delenv('MIDAS_SEC_USER_AGENT',raising=False)
+    funds.run_family(store,Broker(),now('2026-12-04'),'alternative')
+    snap=store.get_state('simulation:session:v2:alternative:2026-12-04')
+    assert snap['signals'][0]['url']=='https://example.invalid/source'
+    assert all(v=='score_or_evidence_gate' for v in snap['signals'][0]['decisions'].values())
+    assert snap['policies']['alternative-55-v1']['threshold']==55
