@@ -14,3 +14,6 @@ See MIDAS_ARCHITECTURE.md. The active pipeline uses bounded EDGAR master-index a
 
 ## Phase 04 source-specific research
 The primary remains the v1 control until evidence-driven promotion. The new contract, insider and multi-source v2 challengers have separate simulated ledgers, explicit opportunity/confidence/risk and source-specific required features. See MIDAS_ARCHITECTURE.md for exact policy and limitations. No live orders.
+
+## Phase 05 prospective evidence
+See MIDAS_ARCHITECTURE.md for the event-horizon cohort, frozen source weight challengers, fixed review windows and research lifecycle. Promotion is a research label, never live order approval or a change to primary allocations. Historical and prospective evidence remain segregated.

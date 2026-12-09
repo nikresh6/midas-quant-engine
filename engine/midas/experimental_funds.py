@@ -209,6 +209,7 @@ def read_funds(store):
     result['decision_audit']=deepcopy(result.get('decision_audit') or {})
     result['signal_registry']={}
     result['comparisons']={}
+    result['research_governance']={}
     for family,state in families.items():
         if state is None:continue
         result[family]=state['primary']
@@ -218,8 +219,9 @@ def read_funds(store):
         result['shadow_portfolios'].update(state['shadows'])
         result['benchmarks'][sim.BENCHMARK[family]]=state['benchmark']
         result['comparisons'].update(state['comparisons'])
+        if 'research_governance' in state:result['research_governance'][family]=state['research_governance']
         if family=='alternative':
-            for k in ('events','sources','learning_state','learning','scoring_version','ingestion_queue','source_model_policy'):
+            for k in ('events','sources','learning_state','learning','scoring_version','ingestion_queue','source_model_policy','forward_evidence'):
                 if k in state:result[k]=state[k]
             # Preserve the existing frontend's alternative source freshness meaning.
             result['updated_at']=state.get('updated_at')
@@ -461,6 +463,22 @@ def run_family(store,broker,now,family):
     if family=='alternative':alternative_decisions(state,store,broker,now,day,session)
     else:etf_decisions(state,store,now,session)
     state['comparisons']={key:sim.compare(ledger,benchmark) for key,ledger in ledgers.items()}
+    from . import research_governance as governance
+    g=state.get('governance_state') or governance.initial()
+    evidence_delta={};review_delta=[]
+    if family=='alternative':
+        from . import forward_evidence as evidence
+        e=state.get('forward_evidence_state') or evidence.initial()
+        # Resolve only earlier observations, then freeze candidates before
+        # admitting this session's new decisions. Commit together with ledger.
+        evidence_delta=evidence.resolve(e,broker,day,now)
+        review_delta.extend(governance.review_weights(g,e['learning_rows'],session))
+        evidence_delta['admission']=evidence.admit(e,state['signals'],session,now)
+        state['forward_evidence_state']=e
+        state['forward_evidence']=evidence.summary(e)
+    review_delta.extend(governance.review_portfolios(g,family,ledgers,benchmark,store,session))
+    state['governance_state']=g
+    state['research_governance']=governance.summary(g)
     state.update(last_session=session,updated_at=now.isoformat())
     # The snapshot is a permanent per-session registry, not a duplicate copy
     # of the entire rolling ledger. Full current ledgers update atomically with it.
@@ -469,6 +487,7 @@ def run_family(store,broker,now,family):
               'policies':{key:sim.REGISTRY[key] for key in (*ledgers,benchmark['strategy_id'])},
               'ingestion_queue':state.get('ingestion_queue'),
               'source_model_policy':state.get('source_model_policy'),
+              'forward_evidence_delta':evidence_delta,'research_review_delta':review_delta,
               'ledgers':{key:{'cash':ledger['cash'],'equity':ledger['equity'],'positions':ledger['positions'],
                               'pending':ledger['pending'],'valuation_complete':ledger['valuation_complete'],
                               'execution_audit':ledger['execution_audit'],

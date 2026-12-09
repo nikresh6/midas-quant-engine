@@ -160,6 +160,20 @@ def overview(x_midas_token: str | None = Header(default=None)):
     return overview_payload(dashboard_payload(result))
 
 
+@app.get('/v1/research/forward-evidence/{family}/{session}')
+def forward_evidence_audit(family: str, session: str, x_midas_token: str | None = Header(default=None)):
+    require_token(x_midas_token)
+    from datetime import date
+    if family not in ('alternative','quant'):raise HTTPException(404,'Unknown family')
+    try:
+        if date.fromisoformat(session).isoformat()!=session:raise ValueError('invalid date')
+    except ValueError:raise HTTPException(400,'Invalid session')
+    row=Storage().get_state('simulation:session:v2:'+family+':'+session)
+    if row is None:raise HTTPException(404,'Session not recorded')
+    return {'family':family,'session':session,'forward_evidence':row.get('forward_evidence_delta',{}),
+            'research_reviews':row.get('research_review_delta',[]),'research_only':True}
+
+
 @app.get('/v1/research/alternative-history/{filing_date}')
 def alternative_history_audit(filing_date: str, x_midas_token: str | None = Header(default=None)):
     require_token(x_midas_token)
