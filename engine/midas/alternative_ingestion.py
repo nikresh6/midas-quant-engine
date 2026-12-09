@@ -23,6 +23,8 @@ log=logging.getLogger(__name__)
 VERSION='alternative-ingestion-v3'
 PREFIX='alt-ingest:v3:'
 MAP_KEY=PREFIX+'issuer-map'
+SEC_BACKOFF_KEY=PREFIX+'sec-access-backoff:v1'
+MAX_ARCHIVE_INDEX_BYTES=32_000_000
 SCAN_KEY=PREFIX+'latest'
 SEC_ROOT='https://www.sec.gov/Archives/'
 SEC_MAP='https://www.sec.gov/files/company_tickers_exchange.json'
@@ -96,26 +98,59 @@ def iso_day(v):
     if not isinstance(v,str):raise ValueError('date missing')
     return date.fromisoformat(v[:10])
 def status(exc):return getattr(getattr(exc,'response',None),'status_code',None)
-def error(exc):return {'error':type(exc).__name__,'http_status':status(exc)}
+def error(exc):return {'error':type(exc).__name__,'http_status':status(exc) or getattr(exc,'http_status',None)}
+def sec_backoff(store,now):
+    state=store.get_state(SEC_BACKOFF_KEY) or {}
+    try:
+        if datetime.fromisoformat(state['retry_at'])>now:return state
+    except (KeyError,TypeError,ValueError):pass
+    return None
+
+class SECBackoff(RuntimeError):
+    def __init__(self,state):
+        super().__init__('SEC access cooldown active')
+        self.http_status=state.get('http_status')
+
 def identity(x):return sha256(str(x).encode()).hexdigest()[:24]
 def sec_agent():return os.getenv('MIDAS_SEC_USER_AGENT','').strip()
 
 
 class SECClient:
     """Sequential requests below the SEC fair-access ceiling, bounded response sizes."""
-    def __init__(self,agent):
+    def __init__(self,agent,store=None,now=None):
+        self.store=store
+        self.now=now or datetime.now(timezone.utc)
+        self.access=sec_backoff(store,self.now) if store is not None else None
         if '@' not in agent:raise ValueError('SEC contact user agent required')
         self.session=requests.Session()
         self.session.headers.update({'User-Agent':agent,'Accept-Encoding':'gzip, deflate'})
         self.last=0.
-        self.blocked=False
+        self.blocked=bool(self.access)
     def get(self,url,cap):
-        if self.blocked:raise RuntimeError('SEC rate limit circuit open')
+        if self.blocked:raise SECBackoff(self.access or {})
         if urlparse(url).hostname not in ('www.sec.gov','data.sec.gov'):raise ValueError('invalid SEC host')
         time.sleep(max(0.,.25-(time.monotonic()-self.last)))
         self.last=time.monotonic()
         with self.session.get(url,timeout=(4,8),stream=True,allow_redirects=False) as r:
-            if r.status_code in (403,429):self.blocked=True
+            if r.status_code in (403,429):
+                # Never switch hosts, proxies, identities or credentials to evade
+                # SEC access restrictions. The circuit is shared across live scans,
+                # facts and archive jobs, including process restarts.
+                self.blocked=True
+                delay=21600 if r.status_code==403 else 3600
+                raw=r.headers.get('Retry-After','')
+                if raw.isdigit():delay=max(delay,int(raw))
+                else:
+                    try:
+                        from email.utils import parsedate_to_datetime
+                        delay=max(delay,int((parsedate_to_datetime(raw)-self.now).total_seconds()))
+                    except (ValueError,TypeError,OverflowError):pass
+                delay=min(7*86400,delay)
+                self.access={'http_status':r.status_code,'host':urlparse(url).hostname,
+                             'checked_at':self.now.isoformat(),
+                             'retry_at':(self.now+timedelta(seconds=delay)).isoformat()}
+                if self.store is not None:self.store.set_state(SEC_BACKOFF_KEY,self.access)
+                log.warning('midas_sec_access status=%s host=%s retry_at=%s',r.status_code,self.access['host'],self.access['retry_at'])
             r.raise_for_status()
             if r.status_code!=200:raise ValueError('unexpected SEC response')
             out=bytearray()
@@ -146,14 +181,14 @@ def parse_issuer_map(payload):
 def issuer_map(store,client,now):
     cached=store.get_state(MAP_KEY) or {}
     if cached.get('issuers') and age(now,cached.get('checked_at'))<7*86400:return cached['issuers'],{'status':'cached','checked_at':cached['checked_at']}
-    if client:
+    if client and not client.blocked:
         try:
             issuers=parse_issuer_map(json.loads(client.get(SEC_MAP,MAX_INDEX_BYTES)))
             store.set_state(MAP_KEY,{'issuers':issuers,'checked_at':now.isoformat()})
             return issuers,{'status':'ok','checked_at':now.isoformat()}
         except Exception as exc:
             info=error(exc)
-    else:info={'error':'SEC contact user agent not configured'}
+    else:info=({'error':'SEC access cooldown active',**(getattr(client,'access',None) or {})} if client else {'error':'SEC contact user agent not configured'})
     if cached.get('issuers') and age(now,cached.get('checked_at'))<30*86400:
         return cached['issuers'],{'status':'stale','checked_at':cached['checked_at'],**info}
     return {},{'status':'unavailable',**info}
@@ -191,6 +226,19 @@ def parse_index(raw,day,issuers):
     unmatched=len(all_accessions)-sum(r.get('issuer_cik') is not None for r in unique.values())
     return {'rows':sorted(unique.values(),key=lambda r:r['accession']),
             'index_form4':total4,'index_8k':total8,'unmatched_accessions':unmatched}
+
+
+def historical_index(client,day,issuers):
+    """Official quarter index fallback only for a missing historical daily index."""
+    quarter=(day.month-1)//3+1
+    url=SEC_ROOT+f'edgar/daily-index/{day.year}/QTR{quarter}/master.{day:%Y%m%d}.idx'
+    try:return parse_index(client.get(url,MAX_INDEX_BYTES),day,issuers)
+    except requests.HTTPError as exc:
+        if status(exc)!=404 or client.blocked:raise
+    # No fallback on 403/429. The full index contains the same official
+    # accession records and is filtered to the exact predetermined filing day.
+    full=SEC_ROOT+f'edgar/full-index/{day.year}/QTR{quarter}/master.idx'
+    return parse_index(client.get(full,MAX_ARCHIVE_INDEX_BYTES),day,issuers)
 
 
 def submission_xml(raw):
@@ -285,7 +333,12 @@ def sec_filings(store,client,issuers,now,seen):
     info={f:{'status':'setup_required' if client is None else 'unavailable','count':0,
              'checked_at':now.isoformat()} for f in ('SEC Form 4','SEC 8-K')}
     if client is None or not issuers:
-        for v in info.values():v['note']='SEC contact and current issuer map required; no fresh filings admitted.'
+        for v in info.values():
+            access=getattr(client,'access',None)
+            v['note']='SEC contact and current issuer map required; no fresh filings admitted.'
+            if access:
+                v.update(access)
+                v['note']='SEC access restricted; retry after '+access['retry_at']+'. No fresh filings admitted.'
         return [],info
     today=dayof(now);indexes=[];failures=[];fetches=0
     deadline=time.monotonic()+MAX_SEC_SECONDS
@@ -372,7 +425,7 @@ def sec_filings(store,client,issuers,now,seen):
                       'index_accessions':total,'mapped_accessions':matched,'queued_accessions':queued,'processed_accessions':done,'pending_accessions':max(0,queued-done),
                       'unmapped_accessions':max(0,total-matched),'owner_only_attempted':owner_attempts if form=='4' else 0,
                       'documents_attempted':attempted[form],'documents_failed':errors[form],
-                      'index_errors':failures,'note':('SEC daily indexes may publish after the close; bounded owner-only XML verification, nonlisted issuers, '
+                      'index_errors':failures,'access_backoff':getattr(client,'access',None),'note':('SEC daily indexes may publish after the close; bounded owner-only XML verification, nonlisted issuers, '
                        'unprocessed filings and missing indexes limit coverage. No same-day completeness claim. '
                        +('Direct common-share code P purchases >=$25k.' if form=='4' else '8-K header items, research only.'))}
     return list(retained.values()),info
@@ -581,7 +634,7 @@ def collect(store,now,seen,legacy):
         return events,sources
     client=None
     try:
-        if '@' in sec_agent():client=SECClient(sec_agent())
+        if '@' in sec_agent():client=SECClient(sec_agent(),store,now)
         issuers,map_info=issuer_map(store,client,now)
         all_events=[];sources={}
         def attempt(names,fn):
@@ -598,10 +651,15 @@ def collect(store,now,seen,legacy):
         for source,info in sources.items():
             info['retained_unprocessed']=sum(e['source']==source for e in events)
             info['issuer_map_status']=map_info['status']
+            if source.startswith('SEC'):
+                info['issuer_map_diagnostic']=map_info
+                info['access_backoff']=sec_backoff(store,now)
+                if info['access_backoff']:
+                    info['note']+=' SEC access paused until '+info['access_backoff']['retry_at']+'.'
             info['buffer_overflow']=overflow
         store.set_state(SCAN_KEY,{'version':VERSION,'events':events,'sources':sources,'checked_at':now.isoformat(),
                                   'issuer_map':map_info,'overflow':overflow})
-        store.complete_job(key,'completed',{'counts':{s:v['count'] for s,v in sources.items()},'overflow':overflow})
+        store.complete_job(key,'completed',{'counts':{s:v['count'] for s,v in sources.items()},'source_status':{s:v['status'] for s,v in sources.items()},'sec_access_backoff':sec_backoff(store,now),'overflow':overflow})
         return events,sources
     except Exception as exc:
         store.complete_job(key,'failed',error(exc))
@@ -643,7 +701,7 @@ def fundamentals(store,events,legacy,now):
     """Fetch only needed issuers, compact point-in-time facts, seven-day cache."""
     day=dayof(now);result={};client=None;attempted=0;errors=0
     deadline=time.monotonic()+60
-    if '@' in sec_agent():client=SECClient(sec_agent())
+    if '@' in sec_agent():client=SECClient(sec_agent(),store,now)
     try:
         by_symbol={}
         for e in sorted(events,key=lambda e:(-positive(e.get('amount')),e['id'])):

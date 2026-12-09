@@ -303,35 +303,17 @@ def run_research(period, now=None, record_forward=True):
         if training_counts:
             from .stress_review import drain
             from .research_runtime import enrich_rows, weekly_review
-            from .market_state import historical_twins, walk_forward
+            from .market_state import walk_forward
+            from .market_freshness import refresh, completed_session
             drain(store)
-            # New price-cohort namespace leaves the original immutable model
-            # untouched. Never silently refit within a frozen cohort.
-            cohort=store.get_state('research-history-provider:v3') or 'alpaca_sip'
-            model_key='market-state:model:v4:'+cohort
             try:
-                from .vintage_recovery import load_model
-                prior_model=load_model(store,model_key)
-                try:
-                    twins,model=historical_twins(data,prior_model)
-                except ValueError as exc:
-                    if prior_model is None or str(exc) != 'Market-state training vintage changed; review before refitting':
-                        raise
-                    vintage_recovery.verify(data)
-                    from .market_state import build
-                    _,_,_,model=build(data,prior_model['training_count'])
-                    twins,model=historical_twins(data,model)
-                    market_state_recovery = vintage_recovery.publish(model_key,prior_model,model,data)
-                if prior_model is None:
-                    store.state_once(model_key,model)
-                store.set_state('market-state:latest:v3',twins)
-                store.set_state('market-state:error:v3',None)
-            except (ValueError,KeyError,IndexError) as exc:
-                errors.append('Market fingerprint: '+str(exc)[:120])
-                store.set_state('market-state:error:v3',{'at':now.isoformat(),'type':type(exc).__name__})
+                from .research_calendar import market_calendar
+                expected=completed_session(market_calendar(broker,now),now)
+                market_state_recovery=refresh(store,broker,now,data,expected)
+            except Exception as exc:
+                errors.append('Market fingerprint: '+type(exc).__name__)
+                store.set_state('market-state:error:v3',{'at':now.isoformat(),'type':type(exc).__name__,'status':'stale'})
             try:
-                # Explicit control comparison is diagnostic and cannot
-                # approve orders or count as independent forward evidence.
                 comparison=walk_forward(data,max_decisions=60)
                 store.set_state('market-state:comparison:v3',comparison)
             except (ValueError,KeyError,IndexError) as exc:
@@ -433,6 +415,16 @@ def tick(now=None):
             outcomes.append({'job':'funds:forward',**run_job(store=store)})
         except Exception as exc:
             outcomes.append({'job':'funds:forward','status':'failed','error_type':type(exc).__name__})
+    # The market fingerprint is descriptive. Its refresh is independent of
+    # full-registry scoring, broker reconciliation, and fund decisions.
+    if plan['daily'] or plan['hourly'] or plan['midday']:
+        try:
+            from .market_freshness import repair_if_stale
+            repair=repair_if_stale(store,Alpaca(),calendar,now)
+            if repair['status'] not in ('current','newer_snapshot','awaiting_retry_or_exhausted'):
+                outcomes.append({'job':'market-fingerprint',**repair})
+        except Exception as exc:
+            outcomes.append({'job':'market-fingerprint','status':'failed','error_type':type(exc).__name__})
     # Bounded archive research, after primary fund work, separately leased.
     # No synthetic historical events enter prospective ledgers.
     if plan['daily']:
