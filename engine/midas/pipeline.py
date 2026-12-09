@@ -433,6 +433,18 @@ def tick(now=None):
             outcomes.append({'job':'funds:forward',**run_job(store=store)})
         except Exception as exc:
             outcomes.append({'job':'funds:forward','status':'failed','error_type':type(exc).__name__})
+    # Bounded archive research, after primary fund work, separately leased.
+    # No synthetic historical events enter prospective ledgers.
+    if plan['daily']:
+        try:
+            from .alternative_history import run_step
+            from .alternative_ingestion import sec_agent
+            if '@' in sec_agent():
+                actual=datetime.now(timezone.utc)
+                if actual.astimezone(ET).date()==now.astimezone(ET).date():
+                    outcomes.append({'job':'funds:archive',**run_step(store,Alpaca(),actual)})
+        except Exception as exc:
+            outcomes.append({'job':'funds:archive','status':'failed','error_type':type(exc).__name__})
     # Zero broker orders unless BOTH explicit environment flags are enabled.
     # Once enabled, broker-idempotent intent keys prevent duplicate daily orders.
     if plan["paper"]:

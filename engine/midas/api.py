@@ -134,6 +134,8 @@ def overview(x_midas_token: str | None = Header(default=None)):
                 f['unscored_findings_count']=sum(e.get('assessment',{}).get('score') is None for e in f.get('events',[]))
                 from .alternative_alpha import policy_summary
                 f['source_model_policy']=policy_summary()
+                from .alternative_history import SUMMARY_KEY
+                f['historical_event_study']=storage.get_state(SUMMARY_KEY) or {'status':'not_collected','research_only':True,'validated_alpha':False}
                 assessments=[e['source_assessment'] for e in f.get('events',[]) if e.get('source_assessment')]
                 f['source_model_summary']={'assessed':len(assessments),'qualified':sum(a['qualified'] for a in assessments),
                     'research_only':sum(a['status']=='research_only' for a in assessments),'unscored':sum(a['opportunity_score'] is None for a in assessments)}
@@ -156,6 +158,19 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['errors'].append('Research storage unavailable: '+type(err).__name__)
     from .diagnostics import overview_payload
     return overview_payload(dashboard_payload(result))
+
+
+@app.get('/v1/research/alternative-history/{filing_date}')
+def alternative_history_audit(filing_date: str, x_midas_token: str | None = Header(default=None)):
+    require_token(x_midas_token)
+    from datetime import date
+    from .alternative_history import ROW_PREFIX
+    try:
+        if date.fromisoformat(filing_date).isoformat()!=filing_date:raise ValueError('invalid date')
+    except ValueError:raise HTTPException(400,'Invalid filing date')
+    row=Storage().get_state(ROW_PREFIX+filing_date)
+    if row is None:raise HTTPException(404,'Sample date not collected')
+    return row
 
 
 @app.get('/v1/research/etf-ensemble/{symbol}')
