@@ -425,6 +425,15 @@ def tick(now=None):
                 outcomes.append({'job':'market-fingerprint',**repair})
         except Exception as exc:
             outcomes.append({'job':'market-fingerprint','status':'failed','error_type':type(exc).__name__})
+    # Separate public-disclosure research, independent of portfolio execution.
+    try:
+        from .early_contracts import scan
+        from .experimental_funds import COMPANIES
+        public_scan=scan(store,datetime.now(timezone.utc),COMPANIES)
+        if public_scan['status'] not in ('outside_window','already_running_or_complete'):
+            outcomes.append({'job':'early-disclosure',**public_scan})
+    except Exception as exc:
+        outcomes.append({'job':'early-disclosure','status':'failed','error_type':type(exc).__name__})
     # Bounded archive research, after primary fund work, separately leased.
     # No synthetic historical events enter prospective ledgers.
     if plan['daily']:

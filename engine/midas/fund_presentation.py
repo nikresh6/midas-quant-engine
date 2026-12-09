@@ -77,5 +77,10 @@ def project(store):
         signals=registry.get('signals') or []
         registry['retained_signal_count']=len(signals)
         registry['signals']=signals[:MAX_SIGNALS]
+    from .early_contracts import presentation as early_disclosure
+    f['early_disclosure']=early_disclosure(store,f['events']+(scan.get('events') or []))
+    # Old frontend already lists source health; new evidence remains separate
+    # from assessed events and cannot modify a frozen portfolio decision.
+    f['sources']={**f['sources'],**f['early_disclosure']['sources']}
     f['presentation_version']=VERSION
     return f

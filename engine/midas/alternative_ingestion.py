@@ -461,7 +461,7 @@ def parse_contract(row,names,issuers,legacy,now):
             'url':'https://www.usaspending.gov/award/'+quote(str(uid),safe=''),
             'agency':str(row.get('Awarding Agency') or 'US government')[:150],
             'detail':str(row.get('Transaction Description') or 'Federal contract record')[:500],
-            'provenance':{'provider':'USAspending','award_id':str(uid),'modification':str(mod),
+            'provenance':{'provider':'USAspending','award_id':str(uid),'contract_number':str(row.get('Award ID') or '')[:80],'modification':str(mod),
                           'recipient_name':str(recipient),'mapping':'exact normalized legal name or reviewed legacy alias'},
             'caveat':'Positive obligation, not total award or necessarily new revenue. Action date is not publication date.'}
 
