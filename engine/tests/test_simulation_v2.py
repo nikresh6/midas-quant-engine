@@ -90,7 +90,7 @@ def test_fixed_trend_decision_requires_same_day_provenance(store):
 def test_two_families_and_shadow_fills_end_to_end(store,monkeypatch):
     broker=Broker()
     monkeypatch.setattr(funds,'prices',lambda broker,symbols,day,now:{s:{'open':100.,'close':105.} for s in symbols})
-    monkeypatch.setattr(funds,'collect_sources',lambda now,seen:([event('a','RTX'),event('b','BA',80),
+    monkeypatch.setattr(funds,'collect_sources',lambda now,seen,*args:([event('a','RTX'),event('b','BA',80),
                            event('c','LMT',90,research_only=True),event('d','IBM',30)],{}))
     monkeypatch.setattr('midas.event_scoring.score_event',lambda e,*args:assessment(e['test_score']))
     monkeypatch.setattr('midas.event_scoring.recent_moves',lambda *args:{})

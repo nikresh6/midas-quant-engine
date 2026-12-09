@@ -85,6 +85,12 @@ def revenue_from_facts(payload,day):
 
 def recent_moves(broker,symbols,day,now):
     if not symbols:return {}
+    if len(symbols)>40:
+        out={};ordered=sorted(symbols)
+        for i in range(0,len(ordered),40):
+            try:out.update(recent_moves(broker,set(ordered[i:i+40]),day,now))
+            except Exception:continue
+        return out
     result=broker.get('/v2/stocks/bars',data=True,params={'symbols':','.join(sorted(symbols)),
         'timeframe':'1Day','start':str(day-timedelta(days=16))+'T00:00:00Z','end':now.isoformat(),
         'adjustment':'all','feed':'iex','limit':1000,'sort':'asc'})

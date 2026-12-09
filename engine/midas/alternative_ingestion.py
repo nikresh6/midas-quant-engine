@@ -1,0 +1,639 @@
+"""Bounded, incremental alternative-data ingestion. Research only, no order APIs.
+
+Official EDGAR daily master indexes, SEC company facts and USAspending.
+Congressional provider records remain unverified and never trade-eligible.
+No historical event is assigned a fictitious publication or observation time.
+"""
+from datetime import date, datetime, timedelta, timezone
+from math import isfinite
+from hashlib import sha256
+from zoneinfo import ZoneInfo
+from urllib.parse import quote, urlparse
+from copy import deepcopy
+import json
+import os
+import re
+import time
+import logging
+import xml.etree.ElementTree as ET
+import requests
+
+NY=ZoneInfo('America/New_York')
+log=logging.getLogger(__name__)
+VERSION='alternative-ingestion-v3'
+PREFIX='alt-ingest:v3:'
+MAP_KEY=PREFIX+'issuer-map'
+SCAN_KEY=PREFIX+'latest'
+SEC_ROOT='https://www.sec.gov/Archives/'
+SEC_MAP='https://www.sec.gov/files/company_tickers_exchange.json'
+USA_URL='https://api.usaspending.gov/api/v2/search/spending_by_transaction/'
+CONGRESS_URL='https://quantengines.com/api/v1/trades/recent/list'
+FMP_ROOT='https://financialmodelingprep.com/stable/'
+MAX_SEC_DOCS=24
+MAX_8K_DOCS=6
+MAX_INDEX_FETCHES=2
+MAX_FACTS=12
+MAX_EVENTS=1500
+MAX_INDEX_BYTES=4_000_000
+MAX_FILING_BYTES=4_000_000
+MAX_FACT_BYTES=16_000_000
+CONTRACT_BATCH=10
+CONTRACT_BATCHES_PER_RUN=2
+CONTRACT_PAGES=2
+MIN_CONTRACT=1_000_000
+MIN_PURCHASE=25_000
+# Search targets, NOT a verified list of government contractors or a liquidity
+# screen. Resolve current legal names from SEC; never guess a subsidiary.
+CONTRACT_TARGETS=tuple(dict.fromkeys("""
+LMT NOC GD RTX BA LHX LDOS HII PLTR ACN IBM MSFT ORCL HON CAT DE GE TXT BAH CACI SAIC KBR J OSK MCK CVS PFE MRK FDX UPS
+AMZN GOOGL META AAPL CSCO DELL HPQ HPE INTC AMD NVDA MU QCOM AVGO TXN ADI ON NXPI MCHP AMAT LRCX KLAC ASML
+ANET PANW CRWD FTNT ZS NET SNOW NOW CRM ADBE INTU ADSK CDW IT JNPR WDC STX NTAP PSTG VRT SMCI
+BWXT HWM HEI TDG CW MOG-A AIR AVAV KTOS MRCY DRS AXON RKLB IRDM VSAT SATS ASTS
+EMR ETN ROK PH ITW MMM DOV IEX XYL WAB GEV CMI PCAR FLS RRX FTV AIT GWW FAST URI
+PWR FLR ACM TTEK WSP FIX EME MYRG MTZ PRIM STRL VMC MLM NUE STLD CLF
+UNH ELV CI HUM CNC MOH CAH COR BDX ABT TMO DHR MDT BAX BMY LLY JNJ GILD AMGN
+DAL UAL AAL LUV CSX UNP NSC CNI CP ODFL XPO CHRW EXPD GXO R
+XOM CVX COP OXY SLB HAL BKR EOG VLO MPC PSX LNG KMI WMB
+""".split()))
+ALIASES={'BOEING COMPANY':'BA','RAYTHEON COMPANY':'RTX','LOCKHEED MARTIN CORP':'LMT',
+         'LEIDOS INNOVATIONS CORPORATION':'LDOS','GENERAL DYNAMICS INFORMATION TECHNOLOGY INC':'GD',
+         'HUNTINGTON INGALLS INC':'HII','BOOZ ALLEN HAMILTON INC':'BAH','PALANTIR USG INC':'PLTR',
+         'LEIDOS INC':'LDOS'}
+MATERIAL_ITEMS={'1.01','1.02','1.03','2.01','2.02','2.03','2.04','2.05','2.06','3.01','3.02','4.01','4.02','5.01','5.02','5.07','8.01'}
+ITEM_TITLES={
+ 'entry into a material definitive agreement':'1.01','termination of a material definitive agreement':'1.02',
+ 'bankruptcy or receivership':'1.03','completion of acquisition or disposition of assets':'2.01',
+ 'results of operations and financial condition':'2.02','creation of a direct financial obligation':'2.03',
+ 'triggering events that accelerate or increase a direct financial obligation':'2.04',
+ 'costs associated with exit or disposal activities':'2.05','material impairments':'2.06',
+ 'notice of delisting or failure to satisfy a continued listing rule or standard':'3.01',
+ 'unregistered sales of equity securities':'3.02','changes in registrant’s certifying accountant':'4.01',
+ 'non-reliance on previously issued financial statements':'4.02','changes in control of registrant':'5.01',
+ 'departure of directors or certain officers':'5.02','submission of matters to a vote of security holders':'5.07',
+ 'other events':'8.01'}
+
+
+def dayof(now):return now.astimezone(NY).date()
+def normalized(s):return re.sub(r'[^A-Z0-9]','',str(s).upper())
+def ticker(s):return str(s or '').strip().upper().replace('.','-')
+def valid_ticker(s):return bool(re.fullmatch(r'[A-Z]{1,5}(?:-[A-Z])?',s))
+def positive(x):
+    try:
+        if isinstance(x,bool):return 0.
+        v=float(x)
+        return v if isfinite(v) and v>0 else 0.
+    except (TypeError,ValueError):return 0.
+def age(now,stamp):
+    try:
+        then=datetime.fromisoformat(stamp)
+        seconds=(now-then).total_seconds()
+        return seconds if seconds>=0 else float('inf')
+    except (TypeError,ValueError):return float('inf')
+def iso_day(v):
+    if not isinstance(v,str):raise ValueError('date missing')
+    return date.fromisoformat(v[:10])
+def status(exc):return getattr(getattr(exc,'response',None),'status_code',None)
+def error(exc):return {'error':type(exc).__name__,'http_status':status(exc)}
+def identity(x):return sha256(str(x).encode()).hexdigest()[:24]
+def sec_agent():return os.getenv('MIDAS_SEC_USER_AGENT','').strip()
+
+
+class SECClient:
+    """Sequential requests below the SEC fair-access ceiling, bounded response sizes."""
+    def __init__(self,agent):
+        if '@' not in agent:raise ValueError('SEC contact user agent required')
+        self.session=requests.Session()
+        self.session.headers.update({'User-Agent':agent,'Accept-Encoding':'gzip, deflate'})
+        self.last=0.
+        self.blocked=False
+    def get(self,url,cap):
+        if self.blocked:raise RuntimeError('SEC rate limit circuit open')
+        if urlparse(url).hostname not in ('www.sec.gov','data.sec.gov'):raise ValueError('invalid SEC host')
+        time.sleep(max(0.,.25-(time.monotonic()-self.last)))
+        self.last=time.monotonic()
+        with self.session.get(url,timeout=(4,8),stream=True,allow_redirects=False) as r:
+            if r.status_code in (403,429):self.blocked=True
+            r.raise_for_status()
+            if r.status_code!=200:raise ValueError('unexpected SEC response')
+            out=bytearray()
+            for chunk in r.iter_content(65536):
+                out.extend(chunk)
+                if len(out)>cap:raise ValueError('SEC response exceeds bounded size')
+            return bytes(out)
+    def close(self):self.session.close()
+
+
+def parse_issuer_map(payload):
+    fields=payload['fields'];data=payload['data']
+    if not isinstance(fields,list) or not isinstance(data,list) or len(data)>20000:raise ValueError('invalid SEC issuer map')
+    columns=[fields.index(k) for k in ('cik','name','ticker','exchange')]
+    out={}
+    for row in data:
+        try:
+            cik,name,symbol,exchange=[row[i] for i in columns]
+            symbol=ticker(symbol);cik=int(cik)
+            if cik<=0 or not valid_ticker(symbol) or str(exchange).lower() not in ('nyse','nasdaq','nyse american','nyse arca'):continue
+            if not isinstance(name,str) or not name.strip():continue
+            out[symbol]={'cik':cik,'name':name,'exchange':exchange}
+        except (ValueError,TypeError,IndexError):continue
+    if not out:raise ValueError('empty SEC issuer map')
+    return out
+
+
+def issuer_map(store,client,now):
+    cached=store.get_state(MAP_KEY) or {}
+    if cached.get('issuers') and age(now,cached.get('checked_at'))<7*86400:return cached['issuers'],{'status':'cached','checked_at':cached['checked_at']}
+    if client:
+        try:
+            issuers=parse_issuer_map(json.loads(client.get(SEC_MAP,MAX_INDEX_BYTES)))
+            store.set_state(MAP_KEY,{'issuers':issuers,'checked_at':now.isoformat()})
+            return issuers,{'status':'ok','checked_at':now.isoformat()}
+        except Exception as exc:
+            info=error(exc)
+    else:info={'error':'SEC contact user agent not configured'}
+    if cached.get('issuers') and age(now,cached.get('checked_at'))<30*86400:
+        return cached['issuers'],{'status':'stale','checked_at':cached['checked_at'],**info}
+    return {},{'status':'unavailable',**info}
+
+
+def parse_index(raw,day,issuers):
+    """Only matching issuer-CIK rows. Owner-only index entries are not guessed."""
+    text=raw.decode('latin-1')
+    if 'CIK|Company Name|Form Type|Date Filed|Filename' not in text:raise ValueError('invalid EDGAR master index')
+    by_cik={}
+    for s,r in issuers.items():by_cik.setdefault(r['cik'],[]).append(s)
+    unique={};total4=0;total8=0;unmatched=0
+    all_accessions=set()
+    for line in text.splitlines():
+        fields=line.split('|')
+        if len(fields)!=5 or fields[2] not in ('4','8-K'):continue
+        cik,name,form,filing,path=fields
+        if filing!=str(day) or not re.fullmatch(r'edgar/data/[0-9]+/[0-9]{10}-[0-9]{2}-[0-9]{6}\.txt',path):continue
+        accession=path.split('/')[-1][:-4]
+        if accession not in all_accessions:
+            all_accessions.add(accession)
+            if form=='4':total4+=1
+            else:total8+=1
+        if not cik.isdigit() or int(cik) not in by_cik:continue
+        # A CIK with multiple share classes needs XML ticker confirmation for Form 4.
+        symbols=sorted(by_cik[int(cik)])
+        unique[accession]={'accession':accession,'path':path,'form':form,'filing_date':filing,
+                           'issuer_cik':int(cik),'symbols':symbols}
+    unmatched=len(all_accessions)-len(unique)
+    return {'rows':sorted(unique.values(),key=lambda r:r['accession']),
+            'index_form4':total4,'index_8k':total8,'unmatched_accessions':unmatched}
+
+
+def submission_xml(raw):
+    # Full EDGAR submission text contains SGML DOCUMENT/TEXT/XML wrappers.
+    # Extract one ownership document, not the HTML rendering or exhibits.
+    matches=re.findall(rb'<ownershipDocument(?:\s[^>]*)?>.*?</ownershipDocument\s*>',raw,re.I|re.S)
+    if len(matches)!=1:raise ValueError('ownership XML missing or ambiguous')
+    return ET.fromstring(matches[0])
+
+
+def parse_purchase(raw,row,issuers,now):
+    root=submission_xml(raw)
+    # Namespace handling only on the parsed ownership XML.
+    for node in root.iter():
+        if '}' in node.tag:node.tag=node.tag.rsplit('}',1)[-1]
+    if root.findtext('documentType','').strip()!='4':return None
+    symbol=ticker(root.findtext('./issuer/issuerTradingSymbol'))
+    cik=root.findtext('./issuer/issuerCik','')
+    if (not cik.isdigit() or symbol not in issuers or int(cik)!=issuers[symbol]['cik']
+        or int(cik)!=row['issuer_cik'] or symbol not in row['symbols']):return None
+    txs=[];today=dayof(now);filing=iso_day(row['filing_date'])
+    for tx in root.findall('./nonDerivativeTable/nonDerivativeTransaction'):
+        if (tx.findtext('./transactionCoding/transactionCode')!='P' or
+            tx.findtext('./transactionAmounts/transactionAcquiredDisposedCode/value')!='A' or
+            tx.findtext('./ownershipNature/directOrIndirectOwnership/value')!='D' or
+            tx.findtext('./transactionCoding/equitySwapInvolved','0').lower() in ('1','true')):continue
+        security=tx.findtext('./securityTitle/value','').lower()
+        if not re.search(r'\b(common|ordinary)\b',security):continue
+        try:traded=iso_day(tx.findtext('./transactionDate/value'))
+        except ValueError:continue
+        if not traded<=filing<=today:continue
+        qty=positive(tx.findtext('./transactionAmounts/transactionShares/value'))
+        px=positive(tx.findtext('./transactionAmounts/transactionPricePerShare/value'))
+        amount=qty*px
+        if not isfinite(amount) or not amount:continue
+        txs.append({'transaction_date':str(traded),'shares':qty,'price':px,'amount':amount,
+                    'security_title':security[:120]})
+    amount=sum(t['amount'] for t in txs)
+    if not isfinite(amount) or amount<MIN_PURCHASE:return None
+    owners=[]
+    for owner in root.findall('./reportingOwner'):
+        relation=owner.find('./reportingOwnerRelationship')
+        def flag(k):return relation is not None and relation.findtext(k,'0').lower() in ('1','true')
+        owners.append({'owner_cik':owner.findtext('./reportingOwnerId/rptOwnerCik','')[:20],
+                       'director':flag('isDirector'),'officer':flag('isOfficer'),
+                       'ten_percent_owner':flag('isTenPercentOwner'),
+                       'officer_title':(relation.findtext('officerTitle','') if relation is not None else '')[:100]})
+    return {'id':'form4:'+row['accession'],'symbol':symbol,'issuer_cik':int(cik),'source':'SEC Form 4',
+            'title':f'Insider reported purchasing ${amount:,.0f} of {symbol} shares',
+            'detail':'Direct non-derivative code P acquisition of common or ordinary shares; public or private purchase.',
+            'amount':amount,'amount_kind':'reported_purchase_value','event_date':str(filing),
+            'publication_date':str(filing),'publication_precision':'filing_date_only',
+            'transaction_dates':sorted({t['transaction_date'] for t in txs}),'transactions':txs[:50],
+            'reporting_owners':owners[:20],'observed_at':now.isoformat(),'url':SEC_ROOT+row['path'],
+            'caveat':'Code P includes open-market and private purchases. Joint reporting does not multiply transaction dollars. Filing date is not trade date.',
+            'provenance':{'provider':'SEC EDGAR','accession':row['accession'],'issuer_mapping':'XML CIK and ticker matched to SEC exchange map'}}
+
+
+def parse_8k(raw,row,now):
+    # Extract only header item metadata; no speculative event sentiment.
+    head=raw[:200000].split(b'<DOCUMENT>',1)[0].decode('latin-1')
+    items=set()
+    for line in head.splitlines():
+        if 'ITEM INFORMATION:' in line.upper():
+            title=line.split(':',1)[-1].strip().lower().replace("'",'’')
+            for key,code in ITEM_TITLES.items():
+                if title.startswith(key):items.add(code)
+        if re.match(r'\s*<ITEMS?>',line,re.I):
+            items.update(re.findall(r'\b[1-9]\.\d{2}\b',line))
+    items=sorted(items&MATERIAL_ITEMS)
+    if not items:return None
+    # Do not choose a share class when the index CIK is ambiguous.
+    if len(row['symbols'])!=1:return None
+    symbol=row['symbols'][0]
+    return {'id':'8k:'+row['accession'],'symbol':symbol,'issuer_cik':row['issuer_cik'],'source':'SEC 8-K',
+            'title':f'{symbol} filed Form 8-K, item '+', '.join(items),
+            'detail':'Official filing item metadata; financial impact and direction are not evaluated.',
+            'amount':0.,'amount_kind':'not_quantified','event_date':row['filing_date'],
+            'publication_date':row['filing_date'],'publication_precision':'filing_date_only',
+            'observed_at':now.isoformat(),'url':SEC_ROOT+row['path'],'items':items,'research_only':True,
+            'provenance':{'provider':'SEC EDGAR','accession':row['accession'],'issuer_mapping':'SEC index CIK'},
+            'caveat':'Material-report category, not a positive catalyst or verified incremental revenue.'}
+
+
+def recent_weekdays(today):
+    return [today-timedelta(days=i) for i in range(8) if (today-timedelta(days=i)).weekday()<5]
+
+
+def sec_filings(store,client,issuers,now,seen):
+    info={f:{'status':'setup_required' if client is None else 'unavailable','count':0,
+             'checked_at':now.isoformat()} for f in ('SEC Form 4','SEC 8-K')}
+    if client is None or not issuers:
+        for v in info.values():v['note']='SEC contact and current issuer map required; no fresh filings admitted.'
+        return [],info
+    today=dayof(now);indexes=[];failures=[];fetches=0
+    # Newest index first, then older missing dates. Each successful completed
+    # index is cached; refresh current-day index after four hours.
+    for d in recent_weekdays(today):
+        k=PREFIX+'index:'+str(d)
+        cache=store.get_state(k) or {}
+        fresh=bool(cache.get('parsed')) and (d<today or age(now,cache.get('checked_at'))<14400)
+        if not fresh and fetches<MAX_INDEX_FETCHES and not client.blocked and age(now,cache.get('attempted_at'))>=3600:
+            fetches+=1
+            url=SEC_ROOT+f'edgar/daily-index/{d.year}/QTR{(d.month-1)//3+1}/master.{d:%Y%m%d}.idx'
+            try:
+                parsed=parse_index(client.get(url,MAX_INDEX_BYTES),d,issuers)
+                previous=cache.get('processed',{})
+                cache={'parsed':parsed,'processed':previous,'checked_at':now.isoformat(),'attempted_at':now.isoformat()}
+                store.set_state(k,cache)
+            except Exception as exc:
+                cache['attempted_at']=now.isoformat()
+                cache['last_error']=error(exc)
+                store.set_state(k,cache)
+                failures.append({'date':str(d),**error(exc)})
+        if cache.get('parsed'):indexes.append((d,k,cache))
+    events=[];counts={'4':0,'8-K':0};errors={'4':0,'8-K':0};attempted={'4':0,'8-K':0}
+    # Oldest available first prevents a high-volume latest index starving older
+    # filings. Within an index, unattempted filings precede retries.
+    for d,k,cache in sorted(indexes):
+        processed=cache.setdefault('processed',{})
+        rows=cache['parsed']['rows']
+        ordered=sorted(rows,key=lambda row:(processed.get(row['accession'],{}).get('attempts',0),row['accession']))
+        changed=False
+        for row in ordered:
+            accession=row['accession'];form=row['form'];old=processed.get(accession,{})
+            if old.get('done') or (form=='4' and 'form4:'+accession in seen):continue
+            limit=MAX_SEC_DOCS if form=='4' else MAX_8K_DOCS
+            if attempted[form]>=limit or client.blocked:continue
+            if age(now,old.get('attempted_at'))<3600:continue
+            attempted[form]+=1;changed=True
+            try:
+                raw=client.get(SEC_ROOT+row['path'],MAX_FILING_BYTES)
+                event=parse_purchase(raw,row,issuers,now) if form=='4' else parse_8k(raw,row,now)
+                if event:events.append(event);counts[form]+=1
+                # Save the event together with cursor state so a crash after a
+                # parse cannot silently lose it before the scan cache commit.
+                processed[accession]={'done':True,'event':event,'attempts':old.get('attempts',0)+1,'attempted_at':now.isoformat()}
+            except Exception as exc:
+                errors[form]+=1
+                processed[accession]={'done':False,'attempts':old.get('attempts',0)+1,'attempted_at':now.isoformat(),**error(exc)}
+        if changed:store.set_state(k,cache)
+    # Re-read the retained successful events; observation times stay original.
+    retained={}
+    for d,k,cache in indexes:
+        for accession,p in cache.get('processed',{}).items():
+            event=p.get('event')
+            if event and event['id'] not in seen:retained[event['id']]=event
+    for form,source in (('4','SEC Form 4'),('8-K','SEC 8-K')):
+        matched=sum(sum(r['form']==form for r in c['parsed']['rows']) for _,_,c in indexes)
+        done=sum(sum(r['form']==form and (c.get('processed',{}).get(r['accession'],{}).get('done') or
+                 (form=='4' and 'form4:'+r['accession'] in seen)) for r in c['parsed']['rows']) for _,_,c in indexes)
+        total=sum(c['parsed']['index_form4' if form=='4' else 'index_8k'] for _,_,c in indexes)
+        info[source]={'status':'partial' if indexes else 'unavailable','count':sum(e['source']==source for e in retained.values()),
+                      'checked_at':now.isoformat(),'issuer_universe':len(issuers),'index_days':[str(d) for d,_,_ in indexes],
+                      'index_accessions':total,'mapped_accessions':matched,'processed_accessions':done,'pending_accessions':max(0,matched-done),
+                      'unmapped_accessions':max(0,total-matched),'documents_attempted':attempted[form],'documents_failed':errors[form],
+                      'index_errors':failures,'note':('SEC daily indexes may publish after the close; owner-only index entries, nonlisted issuers, '
+                       'unprocessed filings and missing indexes limit coverage. No same-day completeness claim. '
+                       +('Direct common-share code P purchases >=$25k.' if form=='4' else '8-K header items, research only.'))}
+    return list(retained.values()),info
+
+
+def contract_names(issuers,legacy):
+    candidates={}
+    for s in CONTRACT_TARGETS:
+        if s in issuers:candidates[s]=issuers[s]['name']
+        elif s in legacy:candidates[s]=legacy[s][0]
+    pairs=[(name,s) for s,name in candidates.items()]+[(name,s) for name,s in ALIASES.items() if s in candidates]
+    # Same normalized recipient mapped to multiple tickers is ambiguous.
+    grouped={}
+    for name,s in pairs:grouped.setdefault(normalized(name),[]).append((name,s))
+    names={k:v[0][1] for k,v in grouped.items() if len({s for _,s in v})==1}
+    queries=sorted({v[0][0] for k,v in grouped.items() if k in names})
+    return candidates,names,queries
+
+
+def parse_contract(row,names,issuers,legacy,now):
+    recipient=row.get('Recipient Name');symbol=names.get(normalized(recipient))
+    uid=row.get('generated_internal_id');mod=row.get('Mod');amount=positive(row.get('Transaction Amount'))
+    try:action=iso_day(row.get('Action Date'))
+    except ValueError:return None
+    if not symbol or not uid or mod is None or not dayof(now)-timedelta(days=30)<=action<=dayof(now) or amount<MIN_CONTRACT:return None
+    cik=(issuers.get(symbol) or {}).get('cik') or (legacy.get(symbol) or ('',None))[1]
+    # Preserve legacy identity to avoid replaying already processed obligations.
+    event_id='transaction:'+str(uid)+':'+str(mod)+':'+str(action)
+    return {'id':event_id,'symbol':symbol,'issuer_cik':cik,'source':'USAspending',
+            'title':f'{symbol} reported ${amount:,.0f} in federal contract funding',
+            'amount':amount,'amount_kind':'positive_transaction_obligation','event_date':str(action),
+            'publication_date':None,'publication_precision':'unknown','observed_at':now.isoformat(),
+            'url':'https://www.usaspending.gov/award/'+quote(str(uid),safe=''),
+            'agency':str(row.get('Awarding Agency') or 'US government')[:150],
+            'detail':str(row.get('Transaction Description') or 'Federal contract record')[:500],
+            'provenance':{'provider':'USAspending','award_id':str(uid),'modification':str(mod),
+                          'recipient_name':str(recipient),'mapping':'exact normalized legal name or reviewed legacy alias'},
+            'caveat':'Positive obligation, not total award or necessarily new revenue. Action date is not publication date.'}
+
+
+def contracts(store,issuers,legacy,now):
+    companies,names,queries=contract_names(issuers,legacy)
+    batches=[queries[i:i+CONTRACT_BATCH] for i in range(0,len(queries),CONTRACT_BATCH)]
+    keys=[PREFIX+'contracts:'+identity('|'.join(b)) for b in batches]
+    cached=[store.get_state(k) or {} for k in keys]
+    work=sorted(range(len(batches)),key=lambda i:(cached[i].get('attempted_at',''),i))
+    errors=[];calls=0
+    for i in work[:CONTRACT_BATCHES_PER_RUN]:
+        old=cached[i]
+        if age(now,old.get('attempted_at'))<6*3600:continue
+        rows=[];more=False
+        try:
+            for page in range(1,CONTRACT_PAGES+1):
+                payload={'filters':{'award_type_codes':['A','B','C','D'],
+                    'time_period':[{'start_date':str(dayof(now)-timedelta(days=30)),'end_date':str(dayof(now))}],
+                    'recipient_search_text':batches[i],'award_amounts':[{'lower_bound':MIN_CONTRACT}]},
+                    'fields':['Award ID','Mod','Recipient Name','Action Date','Transaction Amount','Awarding Agency','Transaction Description','generated_internal_id'],
+                    'limit':100,'page':page,'sort':'Transaction Amount','order':'desc'}
+                calls+=1;r=requests.post(USA_URL,json=payload,timeout=(4,10));r.raise_for_status()
+                data=r.json()
+                if not isinstance(data.get('results'),list):raise ValueError('unexpected contract payload')
+                rows.extend(data['results']);more=bool(data.get('page_metadata',{}).get('hasNext'))
+                if not more:break
+            events=[e for row in rows if (e:=parse_contract(row,names,issuers,legacy,now))]
+            prev={e['id']:e for e in old.get('events',[])}
+            events=[{**e,'observed_at':prev.get(e['id'],e)['observed_at']} for e in events]
+            cached[i]={'events':events,'checked_at':now.isoformat(),'attempted_at':now.isoformat(),
+                       'truncated':more,'returned_rows':len(rows),'matched_rows':len(events)}
+            store.set_state(keys[i],cached[i])
+        except Exception as exc:
+            errors.append(error(exc));cached[i]={**old,'attempted_at':now.isoformat(),'last_error':error(exc)}
+            store.set_state(keys[i],cached[i])
+            if status(exc) in (403,429):break
+    # Preserve successful batches during another batch failure. Stale cache
+    # never masquerades as current source coverage.
+    events={}
+    for item in cached:
+        if age(now,item.get('checked_at'))>3*86400:continue
+        for e in item.get('events',[]):
+            if iso_day(e['event_date'])<dayof(now)-timedelta(days=30):continue
+            old=events.get(e['id'])
+            if old is None or e['observed_at']<old['observed_at']:events[e['id']]=e
+    covered=sum(age(now,c.get('checked_at'))<=24*3600 for c in cached)
+    return list(events.values()),{'status':'partial' if covered else 'unavailable','count':len(events),
+            'checked_at':now.isoformat(),'target_companies':len(CONTRACT_TARGETS),'mapped_companies':len(companies),
+            'batches_total':len(batches),'batches_fresh_24h':covered,'batches_cached':sum(bool(c.get('checked_at')) for c in cached),
+            'truncated_batches':sum(bool(c.get('truncated')) for c in cached),'calls':calls,'errors':errors,
+            'note':'Rotating exact-name contractor search targets. Bounded pagination and delayed source records mean partial coverage; no fuzzy subsidiary attribution.'}
+
+
+def original_link(value):
+    try:
+        u=urlparse(value or '')
+        if u.scheme=='https' and u.hostname in ('disclosures-clerk.house.gov','efdsearch.senate.gov'):
+            return value
+    except (ValueError,TypeError):pass
+    return None
+
+
+def congress_event(row,now,provider):
+    try:
+        if provider=='QuantEngines':
+            disclosure=iso_day(row['disclosure_date']);trade=iso_day(row['transaction_date'])
+            symbol=ticker(row.get('ticker'));kind=row.get('transaction_type','');asset=row.get('asset_type','')
+            amount_range=str(row.get('amount_range',''));member=str(row.get('politician') or 'Member of Congress')
+            provider_id=row.get('id');link=original_link(row.get('link') or row.get('source_url'))
+        else:
+            disclosure=iso_day(row['disclosureDate']);trade=iso_day(row['transactionDate'])
+            symbol=ticker(row.get('symbol'));kind=row.get('type','');asset=row.get('assetType','')
+            amount_range=str(row.get('amount',''));member=(str(row.get('firstName',''))+' '+str(row.get('lastName',''))).strip()
+            link=original_link(row.get('link'));provider_id=identity('|'.join(str(row.get(k,'')) for k in ('link','symbol','transactionDate','disclosureDate','owner','amount','type')))
+        if not trade<=disclosure<=dayof(now):return None,None
+        if (dayof(now)-disclosure).days>14 or str(kind).strip().lower() not in ('purchase','buy') or str(asset).strip().lower() not in ('stock','equity','common stock') or not valid_ticker(symbol) or not provider_id:return disclosure,None
+        amounts=re.findall(r'\$\s*([\d,]+)',amount_range)
+        if not amounts:return disclosure,None
+        lower=int(amounts[0].replace(',',''))
+        if lower<1000:return disclosure,None
+        # Cross-provider identity only when original filing link + transaction
+        # attributes are available; otherwise keep provider-specific lineage.
+        uid='congress:'+str(provider_id)[:150] if provider=='QuantEngines' else 'congress:fmp:'+str(provider_id)
+        return disclosure,{'id':uid,'symbol':symbol,'source':'Congressional disclosures',
+                'title':f'{member[:120]} reported purchasing {symbol}','amount':lower,'amount_kind':'reported_range_lower_bound',
+                'detail':f'Reported range: {amount_range[:80]}; transaction date {trade}. Provider record not checked against original.',
+                'event_date':str(disclosure),'publication_date':str(disclosure),'publication_precision':'provider_disclosure_date',
+                'transaction_dates':[str(trade)],'disclosure_lag_days':(disclosure-trade).days,
+                'observed_at':now.isoformat(),'url':link or ('https://quantengines.com/api-docs' if provider=='QuantEngines' else 'https://site.financialmodelingprep.com/developer/docs'),
+                'provenance':{'provider':provider,'provider_record_id':str(provider_id),'original_filing_link':link,
+                              'verification':'unverified_provider_record'},
+                'caveat':'Research only; reported trade can predate disclosure by weeks; no original-filing verification or commercial-use clearance.',
+                'research_only':True}
+    except (KeyError,ValueError,TypeError,AttributeError):return None,None
+
+
+def congressional(now):
+    rows=[];errors=[];providers=[];truncated=False
+    # Page past the first batch; record a stale provider honestly rather than
+    # interpreting zero valid purchases as proof of no disclosures.
+    try:
+        for page in range(3):
+            r=requests.get(CONGRESS_URL,params={'limit':100,'skip':page*100},timeout=(4,8));r.raise_for_status()
+            payload=r.json();batch=payload.get('trades')
+            if not isinstance(batch,list):raise ValueError('unexpected congressional payload')
+            rows.extend(('QuantEngines',x) for x in batch if isinstance(x,dict))
+            truncated=len(batch)>=100
+            if not truncated:break
+        providers.append('QuantEngines')
+    except Exception as exc:errors.append({'provider':'QuantEngines',**error(exc)})
+    parsed=[congress_event(row,now,p) for p,row in rows]
+    latest=max((d for d,_ in parsed if d is not None),default=None)
+    stale=latest is None or (dayof(now)-latest).days>14
+    # Optional, documented independent feed. Never require buying a plan;
+    # use only if an operator supplies a permitted FMP key.
+    token=os.getenv('MIDAS_FMP_API_KEY','').strip()
+    if stale and token:
+        for endpoint in ('house-latest','senate-latest'):
+            try:
+                r=requests.get(FMP_ROOT+endpoint,params={'page':0,'limit':100,'apikey':token},timeout=(4,8));r.raise_for_status()
+                batch=r.json()
+                if not isinstance(batch,list):raise ValueError('unexpected FMP payload')
+                parsed.extend(congress_event(x,now,'FMP') for x in batch if isinstance(x,dict))
+                providers.append('FMP '+endpoint)
+            except Exception as exc:errors.append({'provider':'FMP '+endpoint,**error(exc)})
+        latest=max((d for d,_ in parsed if d is not None),default=None)
+    events={e['id']:e for _,e in parsed if e}
+    stale=latest is not None and (dayof(now)-latest).days>14
+    state='stale' if stale else 'partial' if latest is not None else 'empty' if providers and not rows else 'unavailable' if not providers else 'invalid'
+    return list(events.values()),{'status':state,'count':len(events),'checked_at':now.isoformat(),
+           'latest_disclosure':str(latest) if latest else None,'providers':providers,'errors':errors,
+           'records_checked':len(parsed),'pagination_truncated':truncated,'fallback_configured':bool(token),
+           'note':'Provider-derived, research only. Empty, invalid, stale and failed responses are distinct; no inference of absent congressional activity. Optional FMP key enables alternate feed.'}
+
+
+def merge_events(old,new,now,seen):
+    records={}
+    for e in (*old,*new):
+        try:
+            stamp=datetime.fromisoformat(e['observed_at'])
+            if stamp>now or (now-stamp).days>30 or e['id'] in seen:continue
+            if not valid_ticker(e['symbol']):continue
+            prior=records.get(e['id'])
+            if prior is None:records[e['id']]=deepcopy(e)
+            else:
+                # Preserve first-seen evidence and make changed values explicit
+                # rather than mutating a previously observed event.
+                if any(prior.get(k)!=e.get(k) for k in ('amount','symbol','event_date')):
+                    prior['revision_detected']=True;prior['research_only']=True
+        except (KeyError,ValueError,TypeError):continue
+    # Oldest observations first; report overflow explicitly rather than hiding it.
+    values=sorted(records.values(),key=lambda e:(e['observed_at'],e['id']))
+    return values[:MAX_EVENTS],max(0,len(values)-MAX_EVENTS)
+
+
+def collect(store,now,seen,legacy):
+    # Discovery and close share one bounded hourly ingestion lease and cache.
+    # Close can use already observed events if a concurrent scan is running.
+    key='funds:ingest:v3:'+now.astimezone(NY).strftime('%Y%m%d:%H')
+    prior=store.get_state(SCAN_KEY) or {}
+    if not store.claim_job(key):
+        events,overflow=merge_events(prior.get('events',[]),[],now,seen)
+        sources=deepcopy(prior.get('sources',{}))
+        for s in sources.values():
+            s['cache_reused']=True
+            if age(now,s.get('checked_at'))>86400:s['status']='stale_cache'
+        return events,sources
+    client=None
+    try:
+        if '@' in sec_agent():client=SECClient(sec_agent())
+        issuers,map_info=issuer_map(store,client,now)
+        all_events=[];sources={}
+        def attempt(names,fn):
+            try:
+                events,info=fn();all_events.extend(events)
+                if len(names)==1:sources[names[0]]=info
+                else:sources.update(info)
+            except Exception as exc:
+                for name in names:sources[name]={'status':'unavailable','checked_at':now.isoformat(),'count':0,**error(exc)}
+        attempt(('SEC Form 4','SEC 8-K'),lambda:sec_filings(store,client,issuers,now,seen))
+        attempt(('USAspending',),lambda:contracts(store,issuers,legacy,now))
+        attempt(('Congressional disclosures',),lambda:congressional(now))
+        events,overflow=merge_events(prior.get('events',[]),all_events,now,seen)
+        for source,info in sources.items():
+            info['retained_unprocessed']=sum(e['source']==source for e in events)
+            info['issuer_map_status']=map_info['status']
+            info['buffer_overflow']=overflow
+        store.set_state(SCAN_KEY,{'version':VERSION,'events':events,'sources':sources,'checked_at':now.isoformat(),
+                                  'issuer_map':map_info,'overflow':overflow})
+        store.complete_job(key,'completed',{'counts':{s:v['count'] for s,v in sources.items()},'overflow':overflow})
+        return events,sources
+    except Exception as exc:
+        store.complete_job(key,'failed',error(exc))
+        events,_=merge_events(prior.get('events',[]),[],now,seen)
+        return events,{s:{**v,'status':'stale_cache','cache_reused':True} for s,v in prior.get('sources',{}).items()}
+    finally:
+        if client:client.close()
+
+
+def point_in_time_facts(payload,day):
+    from .event_scoring import revenue_from_facts
+    facts=payload.get('facts',{}).get('us-gaap',{})
+    def latest(tags,annual=False):
+        found=[]
+        for tag in tags:
+            for item in facts.get(tag,{}).get('units',{}).get('USD',[]):
+                try:
+                    end=iso_day(item['end']);filed=iso_day(item['filed']);v=float(item['val'])
+                    if item.get('form') not in ('10-K','10-K/A','10-Q','10-Q/A') or not end<=filed<=day or (day-end).days>550 or not isfinite(v):continue
+                    if annual:
+                        if item.get('form') not in ('10-K','10-K/A') or not 330<=(end-iso_day(item['start'])).days<=380:continue
+                    elif item.get('start'):continue
+                    found.append((end,filed,tag,v,item.get('accn')))
+                except (KeyError,TypeError,ValueError):continue
+        if not found:return None
+        end,filed,tag,value,accn=max(found,key=lambda x:(x[0],x[1]))
+        return {'value':value,'period_end':str(end),'filed':str(filed),'tag':tag,'accession':accn}
+    revenue=latest(('RevenueFromContractWithCustomerExcludingAssessedTax','Revenues','SalesRevenueNet'),True)
+    if revenue and revenue['value']<=0:revenue=None
+    # Retain existing conservative revenue selector as compatibility check.
+    if revenue_from_facts(payload,day) is None:revenue=None
+    return {'revenue':revenue,'net_income':latest(('NetIncomeLoss','ProfitLoss'),True),
+            'operating_cash_flow':latest(('NetCashProvidedByUsedInOperatingActivities',),True),
+            'assets':latest(('Assets',)),'cash':latest(('CashAndCashEquivalentsAtCarryingValue',)),
+            'liabilities':latest(('Liabilities',))}
+
+
+def fundamentals(store,events,legacy,now):
+    """Fetch only needed issuers, compact point-in-time facts, seven-day cache."""
+    day=dayof(now);result={};client=None;attempted=0;errors=0
+    if '@' in sec_agent():client=SECClient(sec_agent())
+    try:
+        by_symbol={}
+        for e in sorted(events,key=lambda e:(-positive(e.get('amount')),e['id'])):
+            s=e['symbol'];cik=e.get('issuer_cik') or (legacy.get(s) or ('',None))[1]
+            if type(cik) is int and cik>0:by_symbol.setdefault(s,cik)
+        for symbol,cik in by_symbol.items():
+            key=PREFIX+'facts:'+str(cik)
+            cached=store.get_state(key) or {}
+            if client and not client.blocked and attempted<MAX_FACTS and age(now,cached.get('attempted_at'))>=7*86400:
+                attempted+=1
+                try:
+                    url=f'https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json'
+                    data=json.loads(client.get(url,MAX_FACT_BYTES))
+                    if int(data.get('cik',0))!=cik:raise ValueError('companyfacts CIK mismatch')
+                    cached={'facts':point_in_time_facts(data,day),'checked_at':now.isoformat(),
+                            'attempted_at':now.isoformat(),'url':url,'asof':str(day)}
+                    store.set_state(key,cached)
+                except Exception as exc:
+                    errors+=1;cached={**cached,'attempted_at':now.isoformat(),'last_error':error(exc)}
+                    store.set_state(key,cached)
+            if cached.get('facts') and age(now,cached.get('checked_at'))<=30*86400 and cached.get('asof','')<=str(day):
+                # Date-filter all facts again on read. No later filing leakage.
+                result[symbol]={'issuer_cik':cik,'checked_at':cached['checked_at'],'url':cached['url'],
+                    'status':'cached' if age(now,cached['checked_at'])<7*86400 else 'stale',
+                    'facts':{k:v if v and v['filed']<=str(day) and (day-iso_day(v['period_end'])).days<=550 else None for k,v in cached['facts'].items()}}
+        return result,{'status':'partial' if client else 'setup_required','requested_issuers':len(by_symbol),
+                       'available_issuers':len(result),'attempted':attempted,'errors':errors,'checked_at':now.isoformat(),
+                       'note':'Point-in-time compact SEC facts. No later filings; missing facts remain missing.'}
+    finally:
+        if client:client.close()
