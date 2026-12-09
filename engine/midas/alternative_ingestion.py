@@ -34,6 +34,9 @@ MAX_8K_DOCS=6
 MAX_INDEX_FETCHES=2
 MAX_FACTS=12
 MAX_EVENTS=1500
+MAX_CLOSE_EVENTS=200
+MAX_SEC_OWNER_ONLY=6
+MAX_SEC_SECONDS=90
 MAX_INDEX_BYTES=4_000_000
 MAX_FILING_BYTES=4_000_000
 MAX_FACT_BYTES=16_000_000
@@ -157,7 +160,7 @@ def issuer_map(store,client,now):
 
 
 def parse_index(raw,day,issuers):
-    """Only matching issuer-CIK rows. Owner-only index entries are not guessed."""
+    """Deduplicate accessions; owner-only rows enter a bounded XML verification queue."""
     text=raw.decode('latin-1')
     if 'CIK|Company Name|Form Type|Date Filed|Filename' not in text:raise ValueError('invalid EDGAR master index')
     by_cik={}
@@ -174,12 +177,18 @@ def parse_index(raw,day,issuers):
             all_accessions.add(accession)
             if form=='4':total4+=1
             else:total8+=1
-        if not cik.isdigit() or int(cik) not in by_cik:continue
+        if not cik.isdigit():continue
+        path_cik=int(path.split('/')[2])
+        match=int(cik) if int(cik) in by_cik else path_cik if path_cik in by_cik else None
+        if match is None and form!='4':continue
+        prior=unique.get(accession)
+        if prior and (prior.get('issuer_cik') is not None or match is None):continue
         # A CIK with multiple share classes needs XML ticker confirmation for Form 4.
-        symbols=sorted(by_cik[int(cik)])
+        # An owner-only row is not an issuer match; XML must identify both.
+        symbols=sorted(by_cik.get(match,[]))
         unique[accession]={'accession':accession,'path':path,'form':form,'filing_date':filing,
-                           'issuer_cik':int(cik),'symbols':symbols}
-    unmatched=len(all_accessions)-len(unique)
+                           'issuer_cik':match,'symbols':symbols}
+    unmatched=len(all_accessions)-sum(r.get('issuer_cik') is not None for r in unique.values())
     return {'rows':sorted(unique.values(),key=lambda r:r['accession']),
             'index_form4':total4,'index_8k':total8,'unmatched_accessions':unmatched}
 
@@ -200,8 +209,10 @@ def parse_purchase(raw,row,issuers,now):
     if root.findtext('documentType','').strip()!='4':return None
     symbol=ticker(root.findtext('./issuer/issuerTradingSymbol'))
     cik=root.findtext('./issuer/issuerCik','')
-    if (not cik.isdigit() or symbol not in issuers or int(cik)!=issuers[symbol]['cik']
-        or int(cik)!=row['issuer_cik'] or symbol not in row['symbols']):return None
+    if not cik.isdigit() or symbol not in issuers or int(cik)!=issuers[symbol]['cik']:return None
+    # An index CIK may be a reporting owner rather than the issuer. The
+    # authoritative ownership XML issuer CIK and ticker must agree with the map.
+    # Do not require an index match for owner-only discoveries.
     txs=[];today=dayof(now);filing=iso_day(row['filing_date'])
     for tx in root.findall('./nonDerivativeTable/nonDerivativeTransaction'):
         if (tx.findtext('./transactionCoding/transactionCode')!='P' or
@@ -277,13 +288,18 @@ def sec_filings(store,client,issuers,now,seen):
         for v in info.values():v['note']='SEC contact and current issuer map required; no fresh filings admitted.'
         return [],info
     today=dayof(now);indexes=[];failures=[];fetches=0
+    deadline=time.monotonic()+MAX_SEC_SECONDS
     # Newest index first, then older missing dates. Each successful completed
     # index is cached; refresh current-day index after four hours.
     for d in recent_weekdays(today):
         k=PREFIX+'index:'+str(d)
         cache=store.get_state(k) or {}
-        fresh=bool(cache.get('parsed')) and (d<today or age(now,cache.get('checked_at'))<14400)
-        if not fresh and fetches<MAX_INDEX_FETCHES and not client.blocked and age(now,cache.get('attempted_at'))>=3600:
+        checked=cache.get('checked_at','')
+        # Refresh an index at least once after its filing date, since same-day
+        # dissemination may be incomplete. Holidays/404s retry less frequently.
+        fresh=bool(cache.get('parsed')) and ((d<today and checked[:10]>str(d)) or age(now,checked)<14400)
+        cooldown=21600 if d<today and cache.get('last_error',{}).get('http_status')==404 else 3600
+        if not fresh and fetches<MAX_INDEX_FETCHES and not client.blocked and time.monotonic()<deadline and age(now,cache.get('attempted_at'))>=cooldown:
             fetches+=1
             url=SEC_ROOT+f'edgar/daily-index/{d.year}/QTR{(d.month-1)//3+1}/master.{d:%Y%m%d}.idx'
             try:
@@ -298,6 +314,16 @@ def sec_filings(store,client,issuers,now,seen):
                 failures.append({'date':str(d),**error(exc)})
         if cache.get('parsed'):indexes.append((d,k,cache))
     events=[];counts={'4':0,'8-K':0};errors={'4':0,'8-K':0};attempted={'4':0,'8-K':0}
+    owner_attempts=0;mapped_attempts=0
+    def pending(c,r):
+        return not c.get('processed',{}).get(r['accession'],{}).get('done') and not (
+            r['form']=='4' and 'form4:'+r['accession'] in seen)
+    owner_backlog=any(r['form']=='4' and r.get('issuer_cik') is None and pending(c,r)
+                      for _,_,c in indexes for r in c['parsed']['rows'])
+    mapped_backlog=any(r['form']=='4' and r.get('issuer_cik') is not None and pending(c,r)
+                       for _,_,c in indexes for r in c['parsed']['rows'])
+    owner_limit=MAX_SEC_OWNER_ONLY if mapped_backlog else MAX_SEC_DOCS
+    mapped_limit=MAX_SEC_DOCS-MAX_SEC_OWNER_ONLY if owner_backlog else MAX_SEC_DOCS
     # Oldest available first prevents a high-volume latest index starving older
     # filings. Within an index, unattempted filings precede retries.
     for d,k,cache in sorted(indexes):
@@ -309,8 +335,15 @@ def sec_filings(store,client,issuers,now,seen):
             accession=row['accession'];form=row['form'];old=processed.get(accession,{})
             if old.get('done') or (form=='4' and 'form4:'+accession in seen):continue
             limit=MAX_SEC_DOCS if form=='4' else MAX_8K_DOCS
-            if attempted[form]>=limit or client.blocked:continue
+            if attempted[form]>=limit or client.blocked or time.monotonic()>=deadline:continue
             if age(now,old.get('attempted_at'))<3600:continue
+            if form=='4':
+                if row.get('issuer_cik') is None:
+                    if owner_attempts>=owner_limit:continue
+                    owner_attempts+=1
+                else:
+                    if mapped_attempts>=mapped_limit:continue
+                    mapped_attempts+=1
             attempted[form]+=1;changed=True
             try:
                 raw=client.get(SEC_ROOT+row['path'],MAX_FILING_BYTES)
@@ -330,15 +363,16 @@ def sec_filings(store,client,issuers,now,seen):
             event=p.get('event')
             if event and event['id'] not in seen:retained[event['id']]=event
     for form,source in (('4','SEC Form 4'),('8-K','SEC 8-K')):
-        matched=sum(sum(r['form']==form for r in c['parsed']['rows']) for _,_,c in indexes)
-        done=sum(sum(r['form']==form and (c.get('processed',{}).get(r['accession'],{}).get('done') or
-                 (form=='4' and 'form4:'+r['accession'] in seen)) for r in c['parsed']['rows']) for _,_,c in indexes)
+        matched=sum(sum(r['form']==form and r.get('issuer_cik') is not None for r in c['parsed']['rows']) for _,_,c in indexes)
+        queued=sum(sum(r['form']==form for r in c['parsed']['rows']) for _,_,c in indexes)
+        done=sum(sum(r['form']==form and not pending(c,r) for r in c['parsed']['rows']) for _,_,c in indexes)
         total=sum(c['parsed']['index_form4' if form=='4' else 'index_8k'] for _,_,c in indexes)
         info[source]={'status':'partial' if indexes else 'unavailable','count':sum(e['source']==source for e in retained.values()),
                       'checked_at':now.isoformat(),'issuer_universe':len(issuers),'index_days':[str(d) for d,_,_ in indexes],
-                      'index_accessions':total,'mapped_accessions':matched,'processed_accessions':done,'pending_accessions':max(0,matched-done),
-                      'unmapped_accessions':max(0,total-matched),'documents_attempted':attempted[form],'documents_failed':errors[form],
-                      'index_errors':failures,'note':('SEC daily indexes may publish after the close; owner-only index entries, nonlisted issuers, '
+                      'index_accessions':total,'mapped_accessions':matched,'queued_accessions':queued,'processed_accessions':done,'pending_accessions':max(0,queued-done),
+                      'unmapped_accessions':max(0,total-matched),'owner_only_attempted':owner_attempts if form=='4' else 0,
+                      'documents_attempted':attempted[form],'documents_failed':errors[form],
+                      'index_errors':failures,'note':('SEC daily indexes may publish after the close; bounded owner-only XML verification, nonlisted issuers, '
                        'unprocessed filings and missing indexes limit coverage. No same-day completeness claim. '
                        +('Direct common-share code P purchases >=$25k.' if form=='4' else '8-K header items, research only.'))}
     return list(retained.values()),info
@@ -504,7 +538,7 @@ def congressional(now):
         latest=max((d for d,_ in parsed if d is not None),default=None)
     events={e['id']:e for _,e in parsed if e}
     stale=latest is not None and (dayof(now)-latest).days>14
-    state='stale' if stale else 'partial' if latest is not None else 'empty' if providers and not rows else 'unavailable' if not providers else 'invalid'
+    state='stale' if stale else 'partial' if latest is not None else 'empty' if providers and not parsed else 'unavailable' if not providers else 'invalid'
     return list(events.values()),{'status':state,'count':len(events),'checked_at':now.isoformat(),
            'latest_disclosure':str(latest) if latest else None,'providers':providers,'errors':errors,
            'records_checked':len(parsed),'pagination_truncated':truncated,'fallback_configured':bool(token),
@@ -539,9 +573,11 @@ def collect(store,now,seen,legacy):
     if not store.claim_job(key):
         events,overflow=merge_events(prior.get('events',[]),[],now,seen)
         sources=deepcopy(prior.get('sources',{}))
+        if not sources:
+            sources={name:{'status':'scan_pending','count':0,'checked_at':None} for name in ('SEC Form 4','SEC 8-K','USAspending','Congressional disclosures')}
         for s in sources.values():
             s['cache_reused']=True
-            if age(now,s.get('checked_at'))>86400:s['status']='stale_cache'
+            if s.get('checked_at') and age(now,s.get('checked_at'))>86400:s['status']='stale_cache'
         return events,sources
     client=None
     try:
@@ -606,6 +642,7 @@ def point_in_time_facts(payload,day):
 def fundamentals(store,events,legacy,now):
     """Fetch only needed issuers, compact point-in-time facts, seven-day cache."""
     day=dayof(now);result={};client=None;attempted=0;errors=0
+    deadline=time.monotonic()+60
     if '@' in sec_agent():client=SECClient(sec_agent())
     try:
         by_symbol={}
@@ -615,7 +652,7 @@ def fundamentals(store,events,legacy,now):
         for symbol,cik in by_symbol.items():
             key=PREFIX+'facts:'+str(cik)
             cached=store.get_state(key) or {}
-            if client and not client.blocked and attempted<MAX_FACTS and age(now,cached.get('attempted_at'))>=7*86400:
+            if client and not client.blocked and time.monotonic()<deadline and attempted<MAX_FACTS and age(now,cached.get('attempted_at'))>=(86400 if cached.get('last_error') else 7*86400):
                 attempted+=1
                 try:
                     url=f'https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json'

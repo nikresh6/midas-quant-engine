@@ -115,7 +115,7 @@ def overview(x_midas_token: str | None = Header(default=None)):
             if scan and result['experimental_funds'] is not None:
                 f=result['experimental_funds']
                 if scan.get('checked_at','')>f.get('updated_at',''):
-                    f['sources']=scan['sources'];f['discovery_checked_at']=scan['checked_at']
+                    f['sources']={**f.get('sources',{}),**scan['sources']};f['discovery_checked_at']=scan['checked_at']
                     known={e['id'] for e in f.get('events',[])}
                     # Keep the existing deployed dashboard compatible while frontend credits are exhausted.
                     # This is a presentation copy, not a trade or learning ledger mutation.

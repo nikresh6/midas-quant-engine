@@ -219,7 +219,7 @@ def read_funds(store):
         result['benchmarks'][sim.BENCHMARK[family]]=state['benchmark']
         result['comparisons'].update(state['comparisons'])
         if family=='alternative':
-            for k in ('events','sources','learning_state','learning','scoring_version'):
+            for k in ('events','sources','learning_state','learning','scoring_version','ingestion_queue'):
                 if k in state:result[k]=state[k]
             # Preserve the existing frontend's alternative source freshness meaning.
             result['updated_at']=state.get('updated_at')
@@ -246,7 +246,10 @@ def alternative_decisions(state,store,broker,now,day,session):
         log.exception('midas_funds learning data unavailable')
     seen=set(alt['seen'])
     new=[]
-    unseen=[e for e in events if e['id'] not in seen]
+    from .alternative_ingestion import MAX_CLOSE_EVENTS
+    queue=sorted((e for e in events if e['id'] not in seen),key=lambda e:(e.get('observed_at',''),e['id']))
+    unseen=queue[:MAX_CLOSE_EVENTS]
+    state['ingestion_queue']={'unprocessed_at_start':len(queue),'decision_budget':MAX_CLOSE_EVENTS,'deferred':max(0,len(queue)-len(unseen))}
     # Previously observed source events are never assigned a new first-seen time.
     # Keep delayed/cached discoveries in research but do not trade stale observations.
     for e in unseen:
@@ -255,9 +258,9 @@ def alternative_decisions(state,store,broker,now,day,session):
             if first>now or (now-first).total_seconds()>72*3600:e['research_only']=True
         except (ValueError,TypeError,KeyError):e['research_only']=True
     symbols_to_score={e['symbol'] for e in unseen if not e.get('research_only')}
-    moves={}
+    moves={};market_context={}
     try:
-        moves=recent_moves(broker,symbols_to_score,day,now)
+        moves=recent_moves(broker,symbols_to_score,day,now,market_context)
     except Exception:
         log.warning('midas_funds score price data unavailable')
     from .alternative_ingestion import fundamentals
@@ -265,6 +268,10 @@ def alternative_decisions(state,store,broker,now,day,session):
     sources['SEC company facts']=facts_info
     revenues={}
     for event in unseen:
+        context=market_context.get(event['symbol'])
+        if context:event['market_context']=context
+        if event['symbol'] not in COMPANIES and not event.get('research_only'):
+            event['expanded_universe_eligible']=bool(context and context.get('liquidity_proxy_passed'))
         info=company_facts.get(event['symbol'])
         if info:
             event['fundamentals']=info
@@ -293,6 +300,7 @@ def alternative_decisions(state,store,broker,now,day,session):
         symbol=event['symbol']
         assessment=event.get('assessment') or {}
         if event.get('research_only'): why='research_only'
+        elif event.get('expanded_universe_eligible') is False: why='expanded_universe_liquidity_unverified'
         elif assessment.get('decision')!='buy': why='score_or_evidence_gate'
         elif not alt.get('valuation_complete'): why='incomplete_valuation'
         elif symbol in alt['positions']: why='already_held'
@@ -310,12 +318,14 @@ def alternative_decisions(state,store,broker,now,day,session):
                'provenance':event.get('provenance'),'publication_date':event.get('publication_date'),
                'transaction_dates':event.get('transaction_dates'),'fundamentals':event.get('fundamentals'),
                'reporting_owners':event.get('reporting_owners'),'items':event.get('items'),
+               'market_context':event.get('market_context'),'expanded_universe_eligible':event.get('expanded_universe_eligible'),
                'assessment':assessment or None,'research_only':bool(event.get('research_only')),
                'decisions':{'alternative-primary':why}}
         score,coverage=sim.fixed_event_score(assessment)
         entry.update(fixed_score=score,fixed_coverage=coverage)
         for key,shadow in state['shadows'].items():
             if event.get('research_only'):decision='research_only'
+            elif event.get('expanded_universe_eligible') is False:decision='expanded_universe_liquidity_unverified'
             elif score is None or score<sim.REGISTRY[key]['threshold']:decision='score_or_evidence_gate'
             else:decision=sim.plan_buy(shadow,symbol,session,event,.05,10)
             entry['decisions'][key]=decision
@@ -433,6 +443,7 @@ def run_family(store,broker,now,family):
     snapshot={'schema':sim.SCHEMA,'family':family,'session':session,'observed_at':now.isoformat(),
               'signals':state['signals'],'decisions':state['decision_audit'],'comparisons':state['comparisons'],
               'policies':{key:sim.REGISTRY[key] for key in (*ledgers,benchmark['strategy_id'])},
+              'ingestion_queue':state.get('ingestion_queue'),
               'ledgers':{key:{'cash':ledger['cash'],'equity':ledger['equity'],'positions':ledger['positions'],
                               'pending':ledger['pending'],'valuation_complete':ledger['valuation_complete'],
                               'execution_audit':ledger['execution_audit'],

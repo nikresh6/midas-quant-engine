@@ -39,7 +39,7 @@ def test_issuer_map_and_index_deduplicate_owner_rows():
     assert a.parse_issuer_map(payload)==ISSUERS
     data=a.parse_index(index(),date(2026,12,8),ISSUERS)
     assert data['index_form4']==2 and data['index_8k']==1
-    assert len(data['rows'])==2 and data['unmatched_accessions']==1
+    assert len(data['rows'])==3 and data['unmatched_accessions']==1
 
 def test_form4_provenance_and_exclusions():
     row=a.parse_index(index(),date(2026,12,8),ISSUERS)['rows'][0]
@@ -55,7 +55,7 @@ def test_form4_provenance_and_exclusions():
         assert a.parse_purchase(raw,row,ISSUERS,NOW) is None
 
 def test_8k_is_research_only():
-    row=a.parse_index(index(),date(2026,12,8),ISSUERS)['rows'][1]
+    row=next(r for r in a.parse_index(index(),date(2026,12,8),ISSUERS)['rows'] if r['form']=='8-K')
     e=a.parse_8k(b'ITEM INFORMATION: Entry into a Material Definitive Agreement\n<DOCUMENT>',row,NOW)
     assert e['research_only'] and e['items']==['1.01'] and e['amount']==0
     assert a.parse_8k(b'<DOCUMENT>unverified item 1.01',row,NOW) is None
@@ -69,15 +69,16 @@ def test_incremental_sec_cursors_and_retained_events(store,monkeypatch):
             self.urls.append(url)
             if url.endswith('.idx'):return index()
             if url.endswith('000001.txt'):return filing()
+            if url.endswith('000002.txt'):return filing().replace(b'0000000123',b'0000000999')
             return b'ITEM INFORMATION: Entry into a Material Definitive Agreement\n<DOCUMENT>'
     c=Client()
     e,s=a.sec_filings(store,c,ISSUERS,NOW,set())
-    assert len(e)==2 and len(c.urls)==3
+    assert len(e)==2 and len(c.urls)==4
     assert s['SEC Form 4']['pending_accessions']==0 and s['SEC Form 4']['unmapped_accessions']==1
     e2,_=a.sec_filings(store,c,ISSUERS,NOW+timedelta(hours=1),set())
-    assert e2==e and len(c.urls)==3
+    assert e2==e and len(c.urls)==4
     e3,_=a.sec_filings(store,c,ISSUERS,NOW+timedelta(hours=2),{x['id'] for x in e})
-    assert not e3 and len(c.urls)==3
+    assert not e3 and len(c.urls)==4
 
 def test_contract_exact_mapping_and_incremental_cache(store,monkeypatch):
     monkeypatch.setattr(a,'CONTRACT_TARGETS',('XYZ',))
@@ -137,3 +138,21 @@ def test_hourly_shared_lease_reuses_sources(store,monkeypatch):
     rows,_=a.collect(store,NOW,set(),{})
     rows2,sources=a.collect(store,NOW+timedelta(minutes=10),set(),{})
     assert rows==rows2 and len(calls)==1 and sources['USAspending']['cache_reused']
+
+
+def test_owner_only_index_verifies_xml_issuer():
+    row=next(r for r in a.parse_index(index(),date(2026,12,8),ISSUERS)['rows'] if r['issuer_cik'] is None)
+    e=a.parse_purchase(filing(),row,ISSUERS,NOW)
+    assert e['symbol']=='XYZ' and e['issuer_cik']==123
+
+def test_liquidity_context_requires_twenty_valid_observations():
+    from midas.event_scoring import recent_moves
+    class Broker:
+        def get(self,*args,**kwargs):
+            rows=[{'t':str(date(2026,12,8)-timedelta(days=i))+'T05:00:00Z','c':20.,'v':20000}
+                  for i in reversed(range(20))]
+            return {'bars':{'XYZ':rows,'ABC':rows[-6:]}}
+    ctx={}
+    recent_moves(Broker(),{'XYZ','ABC'},date(2026,12,8),NOW,ctx)
+    assert ctx['XYZ']['liquidity_proxy_passed'] and ctx['XYZ']['median_daily_dollar_volume_20']==400000
+    assert not ctx['ABC']['liquidity_proxy_passed'] and ctx['ABC']['median_daily_dollar_volume_20'] is None
