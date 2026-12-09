@@ -161,7 +161,21 @@ def summarize(plan,days):
                     groups.setdefault(r['hypothetical_decision_session'],[]).append(r['outcomes'][key])
             excess=[sum(o['excess_return'] for o in g)/len(g) for g in groups.values()]
             avg=lambda key:sum(sum(o[key] for o in g)/len(g) for g in groups.values())/len(groups) if groups else None
+            def compare_group(rows):
+                grouped={}
+                for r in rows:
+                    grouped.setdefault(r['hypothetical_decision_session'],[]).append(r['outcomes'][key]['excess_return'])
+                means=[sum(v)/len(v) for v in grouped.values()]
+                return {'events':len(rows),'distinct_decision_dates':len(means),
+                        'mean_excess_return':sum(means)/len(means) if means else None}
+            bands={}
+            for name,lo,hi in (('0-54',0,55),('55-74',55,75),('75-100',75,101)):
+                bands[name]=compare_group([r for r in valid_rows if r['assessment']['opportunity_score'] is not None
+                    and lo<=r['assessment']['opportunity_score']<hi])
             cohort['horizons'][key]={'resolved_events':len(valid_rows),'unresolved_events':len(events)-len(valid_rows),
+                'all_resolved':compare_group(valid_rows),
+                'nonqualified_resolved':compare_group([r for r in valid_rows if not r['assessment']['qualified']]),
+                'opportunity_bands':bands,
                 'qualified_resolved':sum(map(len,groups.values())),'distinct_decision_dates':len(groups),
                 'mean_net_return':avg('net_return'),'mean_benchmark_return':avg('benchmark_return'),
                 'mean_excess_return':avg('excess_return'),

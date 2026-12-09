@@ -73,3 +73,13 @@ def test_stale_or_revised_never_eligible():
     assert 'observation_missing_or_stale' in a.assessment(e,DAY,NOW)['blockers']
     e=base();e['revision_detected']=True
     assert 'revision_detected' in a.assessment(e,DAY,NOW)['blockers']
+
+
+def test_v2_rank_is_independent_of_legacy_score_and_context_truncation():
+    strong=base();strong['id']='strong';strong['assessment']={'score':1}
+    weak=base();weak['id']='weak';weak['assessment']={'score':100}
+    strong['source_assessment']={'opportunity_score':90,'confidence_score':90,'risk_score':20}
+    weak['source_assessment']={'opportunity_score':60,'confidence_score':95,'risk_score':10}
+    assert [x['id'] for x in a.rank_events([weak,strong])]==['strong','weak']
+    older={**strong,'id':'older','observed_at':'2026-11-20T22:00:00+00:00'}
+    assert len(a.context_history([strong,strong,older],NOW))==1

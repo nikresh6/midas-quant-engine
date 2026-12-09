@@ -227,6 +227,34 @@ def assessment(event,day,now,recent=(),price_change=None,historical=False):
             'scored_on':str(day)}
 
 
+def context_history(events,now,limit=1000):
+    """Retain compact official context for 14 days, independent of UI truncation."""
+    by_id={}
+    for event in events:
+        if not official(event) or event.get('research_only') or event.get('revision_detected'):continue
+        try:
+            observed=datetime.fromisoformat(event['observed_at'])
+            if not 0<=(now-observed).total_seconds()<=14*86400:continue
+            if not event.get('id'):continue
+        except (ValueError,TypeError,KeyError):continue
+        by_id.setdefault(event['id'],{k:event.get(k) for k in
+            ('id','symbol','issuer_cik','source','amount','amount_kind','event_date','publication_date',
+             'observed_at','provenance','transaction_dates','reporting_owners','research_only','revision_detected')
+            if event.get(k) is not None})
+    ordered=sorted(by_id.values(),key=lambda e:(e['observed_at'],e['id']),reverse=True)
+    return ordered[:limit]
+
+
+def rank_events(events):
+    """Rank using only the new frozen model, independent of v1 allocation."""
+    def key(e):
+        a=e.get('source_assessment') or {}
+        risk=a.get('risk_score')
+        return (-(a.get('opportunity_score') or 0),-(a.get('confidence_score') or 0),
+                risk if finite(risk) else 101,e['id'])
+    return sorted(events,key=key)
+
+
 def shadow_eligible(strategy_id,event,score):
     if not score or not score.get('qualified'):return False
     if strategy_id=='alternative-multi-v2':

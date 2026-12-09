@@ -64,3 +64,16 @@ def test_archive_does_not_accept_contract_action_as_publication():
     sessions,filing,e,bars,facts=fixture()
     e['source']='USAspending'
     assert h.study([e],bars,sessions,filing,NOW,'development',facts)==[]
+
+
+def test_summary_compares_rejected_and_qualified_without_inventing_returns():
+    sessions,filing,e,bars,facts=fixture()
+    row=h.study([e],bars,sessions,filing,NOW,'development',facts)[0]
+    rejected=deepcopy(row);rejected['event_id']='rejected'
+    rejected['assessment']['qualified']=False
+    rejected['assessment']['opportunity_score']=40
+    s=h.summarize({'dates':[filing]},[{'filing_date':filing,'status':'complete','results':[row,rejected]}])
+    r=s['cohorts']['all']['horizons']['5']
+    assert r['all_resolved']['events']==2
+    assert r['nonqualified_resolved']['events']>=1
+    assert r['opportunity_bands']['0-54']['events']==1

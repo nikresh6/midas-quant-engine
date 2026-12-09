@@ -299,8 +299,10 @@ def alternative_decisions(state,store,broker,now,day,session):
         event['assessment']=score_event(event,day,revenues.get(event['symbol']),independent,
                                         moves.get(event['symbol']),confirmation_checked,learned['weights'],learned['version'])
     from . import alternative_alpha as alpha
+    source_context=alpha.context_history([*events,*state.get('source_context',[]),*state.get('events',[])],now)
     for event in unseen:
-        event['source_assessment']=alpha.assessment(event,day,now,all_recent,moves.get(event['symbol']))
+        event['source_assessment']=alpha.assessment(event,day,now,source_context,moves.get(event['symbol']))
+    state['source_context']=source_context
     state['source_model_policy']=alpha.policy_summary()
     alternative_audit=[]
     registry=[]
@@ -335,15 +337,23 @@ def alternative_decisions(state,store,broker,now,day,session):
         score,coverage=sim.fixed_event_score(assessment)
         entry.update(fixed_score=score,fixed_coverage=coverage)
         for key,shadow in state['shadows'].items():
+            if key in alpha.SHADOWS:continue
             if event.get('research_only'):decision='research_only'
             elif event.get('expanded_universe_eligible') is False:decision='expanded_universe_liquidity_unverified'
-            elif key in alpha.SHADOWS:
-                if not alpha.shadow_eligible(key,event,event.get('source_assessment')):decision='source_specific_gate'
-                else:decision=sim.plan_buy(shadow,symbol,session,{**event,'strategy_policy':alpha.VERSION},.05,10)
             elif score is None or score<sim.REGISTRY[key]['threshold']:decision='score_or_evidence_gate'
             else:decision=sim.plan_buy(shadow,symbol,session,event,.05,10)
             entry['decisions'][key]=decision
         registry.append(entry)
+    # v2 challengers compete for their own capacity using their own scores.
+    entries={r['signal_id']:r for r in registry}
+    for event in alpha.rank_events(new):
+        for key in alpha.SHADOWS:
+            shadow=state['shadows'][key]
+            if event.get('research_only'):decision='research_only'
+            elif event.get('expanded_universe_eligible') is False:decision='expanded_universe_liquidity_unverified'
+            elif not alpha.shadow_eligible(key,event,event.get('source_assessment')):decision='source_specific_gate'
+            else:decision=sim.plan_buy(shadow,event['symbol'],session,{**event,'strategy_policy':alpha.VERSION},.05,10)
+            entries[event['id']]['decisions'][key]=decision
     learning.track(learned,unseen,session)
     state['learning_state']=learned
     state['learning']=learning.summary(learned)
