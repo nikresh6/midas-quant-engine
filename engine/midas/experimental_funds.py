@@ -3,6 +3,8 @@ Persist actual observations and simulated fills in TiDB; no retrospective signal
 """
 from datetime import datetime, timedelta, timezone
 from math import isfinite
+from copy import deepcopy
+from . import simulation as sim
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 import os
@@ -69,9 +71,7 @@ def money(x):
     except (ValueError,TypeError):
         return 0.
 
-def empty():
-    return {'cash':CAPITAL,'capital':CAPITAL,'equity':CAPITAL,'positions':{},
-            'pending':{},'trades':[],'history':[],'seen':[],'last_session':None}
+empty=sim.empty
 
 def contracts(now):
     today=now.astimezone(NY).date()
@@ -240,7 +240,7 @@ def discovery(store,now):
     key='funds:discovery:'+now.astimezone(NY).strftime('%Y%m%d:%H')
     if not store.claim_job(key):return {'status':'already_running_or_complete'}
     try:
-        state=initialize(store)
+        state=read_funds(store) or initialize(store)
         events,sources=collect_sources(now,set(state['alternative']['seen']))
         store.set_state(SCAN_KEY,{'events':events[:200],'sources':sources,'checked_at':now.isoformat()})
         store.complete_job(key,'completed',{'count':len(events),'sources':sources})
@@ -310,70 +310,70 @@ def daily_fund_readiness(store, now):
     return 'daily_research_pending'
 
 
-def advance(fund,session,marks,now,previous_session=None):
-    """Fill only previously persisted intentions on the immediately following session.
-    Missing prices leave positions unchanged; no invented marks, no same-day signals.
-    """
-    if fund['last_session']==session:return
-    execution_audit=[]
-    for symbol,intent in sorted(list(fund['pending'].items()),key=lambda kv:kv[1]['side']!='sell'):
-        if intent['session']>=session:continue
-        del fund['pending'][symbol]
-        if intent['session']!=previous_session or symbol not in marks:
-            execution_audit.append({'symbol':symbol,'side':intent['side'],'intent_session':intent['session'],
-                                    'result':'expired_missed_session' if intent['session']!=previous_session else 'expired_missing_price'})
-            continue
-        side=intent['side'];base=marks[symbol]['open'];pos=fund['positions'].get(symbol)
-        px=base*(1+COST if side=='buy' else 1-COST)
-        if side=='buy' and not pos:
-            budget=min(fund['cash'],intent['budget'])
-            qty=int(budget/px*1000000)/1000000
-            if qty<=0:
-                execution_audit.append({'symbol':symbol,'side':side,'result':'insufficient_cash'})
-                continue
-            fund['cash']-=qty*px
-            fund['positions'][symbol]={'qty':qty,'entry':px,'entry_session':session,'reason':intent['reason']}
-        elif side=='sell' and pos:
-            qty=pos['qty'];fund['cash']+=qty*px
-            del fund['positions'][symbol]
-        else:
-            execution_audit.append({'symbol':symbol,'side':side,'result':'position_no_longer_eligible'})
-            continue
-        execution_audit.append({'symbol':symbol,'side':side,'result':'simulated_fill'})
-        fund['trades'].append({'symbol':symbol,'side':side,'qty':qty,'price':px,'session':session,
-            'recorded_at':now.isoformat(),'reason':intent['reason'],'notional':qty*px,
-            'execution':'Simulated IEX session open plus 10 bps adverse cost'})
-    complete=True
-    for symbol,pos in fund['positions'].items():
-        if symbol not in marks:
-            complete=False;pos['mark_stale']=True;continue
-        pos.update(mark=marks[symbol]['close'],mark_session=session,mark_stale=False)
-    equity=fund['cash']+sum(p['qty']*p.get('mark',p['entry']) for p in fund['positions'].values())
-    fund.update(equity=equity,last_session=session,valuation_complete=complete,execution_audit=execution_audit)
-    fund['history'].append({'session':session,'equity':equity,'complete':complete})
-    fund['history']=fund['history'][-400:]
-    fund['trades']=fund['trades'][-500:]
+advance=sim.advance
+FAMILY_KEYS={family:'simulation:family:v2:'+family for family in ('alternative','quant')}
 
-def run(store,broker,now):
-    day=now.astimezone(NY).date();session=str(day)
-    cal=broker.get('/v2/calendar',params={'start':str(day-timedelta(days=10)),'end':session})
-    days=sorted({x['date'] for x in cal})
-    if not days or days[-1]!=session:return {'status':'not_session'}
-    if len(days)<2:raise ValueError('Previous session unknown')
-    close=next(x['close'] for x in cal if x['date']==session)
-    local=now.astimezone(NY)
-    hour,minute=map(int,close.split(':')[:2])
-    if local.hour*60+local.minute<hour*60+minute+30:return {'status':'before_close_buffer'}
-    state=initialize(store)
-    if state['alternative']['last_session']==session:return {'status':'already_saved'}
-    alt,quant=state['alternative'],state['quant']
-    symbols=set(alt['positions'])|set(alt['pending'])|set(quant['positions'])|set(quant['pending'])
-    marks=prices(broker,symbols,session,now)
-    advance(alt,session,marks,now,days[-2]);advance(quant,session,marks,now,days[-2])
+
+def initialize_family(store,family):
+    key=FAMILY_KEYS[family]
+    existing=store.get_state(key)
+    if existing is not None:return existing
+    legacy=initialize(store)
+    primary=deepcopy(legacy[family])
+    primary['strategy_id']=sim.PRIMARY[family]
+    shadows={key:{**empty(),'strategy_id':key} for key in sim.SHADOWS[family]}
+    benchmark={**empty(),'strategy_id':sim.BENCHMARK[family]}
+    state={'family':family,'schema':sim.SCHEMA,'last_session':primary['last_session'],
+           'primary':primary,'shadows':shadows,'benchmark':benchmark,
+           'created_at':legacy.get('created_at'),'updated_at':legacy.get('updated_at'),
+           'decision_audit':(legacy.get('decision_audit') or {}).get('alternative' if family=='alternative' else 'etf',[]),
+           'signals':[],'comparisons':{}}
+    if family=='alternative':
+        state.update({k:deepcopy(legacy[k]) for k in ('events','sources','learning_state','learning','scoring_version') if k in legacy})
+    store.state_once(key,state)
+    return store.get_state(key)
+
+
+def read_funds(store):
+    """Compatibility projection. Read-only and safe inside API read_snapshot."""
+    legacy=store.get_state(KEY)
+    families={name:store.get_state(key) for name,key in FAMILY_KEYS.items()}
+    if legacy is None and not any(families.values()):return None
+    result=deepcopy(legacy or {})
+    result['research_registry']=deepcopy(sim.REGISTRY)
+    result['shadow_portfolios']={}
+    result['benchmarks']={}
+    result['family_updates']={}
+    result['decision_audit']=deepcopy(result.get('decision_audit') or {})
+    result['signal_registry']={}
+    result['comparisons']={}
+    for family,state in families.items():
+        if state is None:continue
+        result[family]=state['primary']
+        result['family_updates'][family]={'session':state['last_session'],'updated_at':state.get('updated_at')}
+        result['decision_audit']['alternative' if family=='alternative' else 'etf']=state['decision_audit']
+        result['signal_registry'][family]={'session':state['last_session'],'signals':state['signals']}
+        result['shadow_portfolios'].update(state['shadows'])
+        result['benchmarks'][sim.BENCHMARK[family]]=state['benchmark']
+        result['comparisons'].update(state['comparisons'])
+        if family=='alternative':
+            for k in ('events','sources','learning_state','learning','scoring_version'):
+                if k in state:result[k]=state[k]
+            # Preserve the existing frontend's alternative source freshness meaning.
+            result['updated_at']=state.get('updated_at')
+    return result
+
+
+def alternative_decisions(state,store,broker,now,day,session):
+    alt=state['primary']
     events,sources=collect_sources(now,set(alt['seen']))
     for symbol,pos in alt['positions'].items():
         if (day-type(day).fromisoformat(pos['entry_session'])).days>=28:
             alt['pending'][symbol]={'side':'sell','session':session,'reason':{'title':'Sold after the 28-day holding period','source':'Fund policy'}}
+    for shadow in state['shadows'].values():
+        for symbol,pos in shadow['positions'].items():
+            if (day-type(day).fromisoformat(pos['entry_session'])).days>=28:
+                shadow['pending'][symbol]={'side':'sell','session':session,'reason':{'title':'Fixed 28-day holding period','source':'Research policy'}}
     from .event_scoring import score_event,revenue_from_facts,recent_moves,VERSION
     from . import event_learning as learning
     learned=state.get('learning_state') or learning.initial()
@@ -420,6 +420,7 @@ def run(store,broker,now):
         event['assessment']=score_event(event,day,revenues.get(event['symbol']),independent,
                                         moves.get(event['symbol']),confirmation_checked,learned['weights'],learned['version'])
     alternative_audit=[]
+    registry=[]
     for event in sorted(unseen,key=lambda x:(-(x.get('assessment',{}).get('score') or 0),-x['amount'],x['id'])):
         if event['id'] in seen:continue
         seen.add(event['id']);new.append(event)
@@ -436,17 +437,40 @@ def run(store,broker,now):
             alt['pending'][symbol]={'side':'buy','session':session,'budget':min(CAPITAL,alt['equity'])*.05,'reason':event}
         alternative_audit.append({'event_id':event['id'],'symbol':symbol,'result':why,
                                   'score':assessment.get('score'),'coverage':assessment.get('coverage')})
+        entry={'signal_id':event['id'],'symbol':symbol,'source':event['source'],
+               'observed_at':event.get('observed_at'),'event_date':event.get('event_date'),
+               'assessment':assessment or None,'research_only':bool(event.get('research_only')),
+               'decisions':{'alternative-primary':why}}
+        score,coverage=sim.fixed_event_score(assessment)
+        entry.update(fixed_score=score,fixed_coverage=coverage)
+        for key,shadow in state['shadows'].items():
+            if event.get('research_only'):decision='research_only'
+            elif score is None or score<sim.REGISTRY[key]['threshold']:decision='score_or_evidence_gate'
+            else:decision=sim.plan_buy(shadow,symbol,session,event,.05,10)
+            entry['decisions'][key]=decision
+        registry.append(entry)
     learning.track(learned,unseen,session)
     state['learning_state']=learned
     state['learning']=learning.summary(learned)
     alt['seen']=sorted(seen)
     state['events']=(new+state['events'])[:200]
+    state['scoring_version']=VERSION
+    state['sources']=sources
+    state['decision_audit']=alternative_audit
+    state['signals']=registry
+
+
+def etf_decisions(state,store,now,session):
+    quant=state['primary']
     etf_audit=[]
+    registry=[]
     for symbol in ETFS:
         latest,why=etf_decision(store,symbol,session,now)
         audit={'symbol':symbol,'result':why}
         etf_audit.append(audit)
-        if latest is None:continue
+        if latest is None:
+            registry.append({'signal_id':f'matching:{symbol}:{session}','symbol':symbol,'source':'matching','decision':why})
+            continue
         signal=latest['signal']
         model=latest['model_id']
         audit.update(model_id=model,signal=signal)
@@ -465,13 +489,75 @@ def run(store,broker,now):
             audit['result']='already_held'
         else:
             audit['result']='cash_signal'
-    state['decision_audit']={'session':session,'alternative':alternative_audit,'etf':etf_audit}
-    state.update(sources=sources,updated_at=now.isoformat(),mode='FORWARD_SIMULATION',scoring_version=VERSION)
-    # One atomic snapshot holds the state transition; never overwrite existing research keys.
-    store.set_state(KEY,state)
-    store.state_once('experimental-funds:session:'+session,{k:v for k,v in state.items() if k!='learning_state'})
-    return {'status':'completed','signals':len(new),'alternative_positions':len(alt['positions']),
-            'quant_positions':len(quant['positions']),'sources':sources}
+    shadow=state['shadows']['etf-trend-20-80-v1']
+    for audit in etf_audit:
+        if 'model_id' in audit:
+            registry.append({'signal_id':f"matching:{audit['model_id']}:{audit['symbol']}:{session}",
+                             'symbol':audit['symbol'],'source':'matching','model_id':audit['model_id'],
+                             'signal':audit['signal'],'decision':audit['result']})
+    for symbol in ETFS:
+        row=store.fixed_trend_decision(symbol,session,now)
+        entry={'signal_id':f'trend:20:80:{symbol}:{session}','symbol':symbol,'source':'fixed_trend',
+               'strategy_id':'etf-trend-20-80-v1','decision':'no_verified_forward_decision'}
+        if row is not None:
+            entry.update(signal=row['signal'],observed_at=row['observed_at'],
+                         decision=sim.plan_binary(shadow,symbol,session,
+                             {'title':f'Fixed trend 20/80: {symbol}','source':'Immutable strategy shadow',
+                              'model_id':'trend:20:80','observed_at':row['observed_at']},row['signal']))
+        registry.append(entry)
+    state['decision_audit']=etf_audit
+    state['signals']=registry
+
+
+def run_family(store,broker,now,family):
+    day=now.astimezone(NY).date();session=str(day)
+    cal=broker.get('/v2/calendar',params={'start':str(day-timedelta(days=10)),'end':session})
+    days=sorted({x['date'] for x in cal})
+    if not days or days[-1]!=session:return {'status':'not_session'}
+    if len(days)<2:raise ValueError('Previous session unknown')
+    previous=days[-2]
+    close=next(x['close'] for x in cal if x['date']==session)
+    local=now.astimezone(NY)
+    hour,minute=map(int,close.split(':')[:2])
+    if local.hour*60+local.minute<hour*60+minute+30:return {'status':'before_close_buffer'}
+    state=deepcopy(initialize_family(store,family))
+    expected=state['last_session']
+    if expected and expected>=session:return {'status':'already_saved'}
+    ledgers={state['primary']['strategy_id']:state['primary'],**state['shadows']}
+    benchmark=state['benchmark']
+    symbols=set(sim.benchmark_symbols(family))
+    for ledger in (*ledgers.values(),benchmark):
+        symbols.update(ledger['positions']);symbols.update(ledger['pending'])
+    marks=prices(broker,symbols,session,now)
+    for ledger in ledgers.values():
+        last=ledger['last_session']
+        advance(ledger,session,marks,now,previous)
+        if last and last!=previous:ledger['history'][-1]['gap_before']=True
+    last=benchmark['last_session']
+    sim.advance_benchmark(benchmark,family,session,marks,now,previous)
+    if last and last!=previous:benchmark['history'][-1]['gap_before']=True
+    if family=='alternative':alternative_decisions(state,store,broker,now,day,session)
+    else:etf_decisions(state,store,now,session)
+    state['comparisons']={key:sim.compare(ledger,benchmark) for key,ledger in ledgers.items()}
+    state.update(last_session=session,updated_at=now.isoformat())
+    # The snapshot is a permanent per-session registry, not a duplicate copy
+    # of the entire rolling ledger. Full current ledgers update atomically with it.
+    snapshot={'schema':sim.SCHEMA,'family':family,'session':session,'observed_at':now.isoformat(),
+              'signals':state['signals'],'decisions':state['decision_audit'],'comparisons':state['comparisons'],
+              'ledgers':{key:{'cash':ledger['cash'],'equity':ledger['equity'],'positions':ledger['positions'],
+                              'pending':ledger['pending'],'valuation_complete':ledger['valuation_complete'],
+                              'execution_audit':ledger['execution_audit'],
+                              'fills':[t for t in ledger['trades'] if t['session']==session]}
+                         for key,ledger in {**ledgers,benchmark['strategy_id']:benchmark}.items()}}
+    if not store.commit_fund_session(family,expected,state,snapshot):
+        return {'status':'already_saved'}
+    return {'status':'completed','family':family,'session':session,'signals':len(state['signals']),
+            'positions':len(state['primary']['positions']),'pending':len(state['primary']['pending'])}
+
+
+def run(store,broker,now):
+    """Compatibility entry point: independently persisted family transitions."""
+    return {family:run_family(store,broker,now,family) for family in FAMILY_KEYS}
 
 
 def run_job(store=None,broker=None,now=None):
@@ -483,19 +569,31 @@ def run_job(store=None,broker=None,now=None):
     local=now.astimezone(NY)
     if local.weekday()>=5 or (local.hour,local.minute)<(16,45):
         return discovery(store,now)
-    readiness=daily_fund_readiness(store,now)
-    if readiness not in ('ready','daily_research_exhausted'):
-        # Keep discovery available, but don't consume the once-per-session lease.
-        return {**discovery(store,now),'forward_status':'deferred','reason':readiness}
-    key='funds:forward:'+local.date().isoformat()
-    if not store.claim_job(key):return discovery(store,now)
-    try:
-        result=run(store,broker or Alpaca(),now)
-        status=result['status']
-        store.complete_job(key,'completed' if status in ('completed','already_saved','not_session') else 'failed',result)
-        log.info('midas_funds status=%s signals=%s',status,result.get('signals',0))
-        return result
-    except Exception as exc:
-        store.complete_job(key,'failed',{'error_type':type(exc).__name__})
-        log.exception('midas_funds failed')
-        return {'status':'failed','error_type':type(exc).__name__}
+    outcomes={}
+    for family in FAMILY_KEYS:
+        try:
+            if family=='quant':
+                readiness=daily_fund_readiness(store,now)
+                if readiness not in ('ready','daily_research_exhausted'):
+                    outcomes[family]={'status':'deferred','reason':readiness}
+                    continue
+            key='funds:forward:v2:'+family+':'+local.date().isoformat()
+            if not store.claim_job(key):
+                outcomes[family]={'status':'already_running_or_complete'}
+                continue
+            try:
+                result=run_family(store,broker or Alpaca(),now,family)
+                status=result['status']
+                store.complete_job(key,'completed' if status in ('completed','already_saved','not_session') else 'failed',result)
+                outcomes[family]=result
+            except Exception as exc:
+                store.complete_job(key,'failed',{'error_type':type(exc).__name__})
+                log.exception('midas_funds family=%s failed',family)
+                outcomes[family]={'status':'failed','error_type':type(exc).__name__}
+        except Exception as exc:
+            log.exception('midas_funds family=%s admission failed',family)
+            outcomes[family]={'status':'failed','error_type':type(exc).__name__}
+    # Retain bounded discovery when no close transition happened.
+    if all(x['status'] in ('deferred','already_running_or_complete') for x in outcomes.values()):
+        outcomes['discovery']=discovery(store,now)
+    return {'status':'family_jobs','families':outcomes}

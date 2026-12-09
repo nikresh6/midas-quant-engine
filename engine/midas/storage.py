@@ -574,6 +574,53 @@ class Storage(ResearchStore):
                             'ON CONFLICT(state_key) DO UPDATE SET value_json=excluded.value_json',
                             (key,payload))
 
+    def commit_fund_session(self, family, expected_session, state, snapshot):
+        """CAS under the family row lock; current state + immutable journal are atomic."""
+        if family not in ('alternative','quant') or state.get('family')!=family or snapshot.get('family')!=family:
+            raise ValueError('unknown simulation family')
+        session=state['last_session']
+        if snapshot.get('session')!=session or (expected_session and session<=expected_session):
+            raise ValueError('invalid simulation session transition')
+        key='simulation:family:v2:'+family
+        journal='simulation:session:v2:'+family+':'+session
+        mark='%s' if self.host else '?'
+        current=json.dumps(state,allow_nan=False,separators=(',',':'))
+        recorded=json.dumps(snapshot,allow_nan=False,separators=(',',':'))
+        with self.connect() as db:
+            cur=db.cursor()
+            if not self.host:cur.execute('BEGIN IMMEDIATE')
+            cur.execute('SELECT value_json FROM engine_state WHERE state_key='+mark+
+                        (' FOR UPDATE' if self.host else ''),(key,))
+            row=cur.fetchone()
+            if not row or _decoded(row[0]).get('last_session')!=expected_session:return False
+            cur.execute('INSERT INTO engine_state(state_key,value_json) VALUES('+mark+','+mark+')',(journal,recorded))
+            cur.execute('UPDATE engine_state SET value_json='+mark+' WHERE state_key='+mark,(current,key))
+        return True
+
+    def fixed_trend_decision(self,symbol,session,now):
+        """Read the single persisted prospective trend 20/80 observation."""
+        from zoneinfo import ZoneInfo
+        from math import isfinite
+        if symbol not in ('SPY','QQQ','IWM','TLT','GLD'):return None
+        mark='%s' if self.host else '?'
+        with self.connect() as db:
+            cur=db.cursor()
+            cur.execute('SELECT bar_time,signal,created_at FROM strategy_shadows WHERE strategy_key='+mark+
+                        " AND evidence_policy='delayed-v3' AND bar_time >= "+mark+' AND bar_time < '+mark+
+                        ' ORDER BY bar_time LIMIT 2',(symbol+':trend:20:80',session,session+'~'))
+            rows=cur.fetchall()
+        if len(rows)!=1:return None
+        bar,signal,stamp=rows[0]
+        try:
+            created=stamp if isinstance(stamp,datetime) else datetime.fromisoformat(stamp)
+            if created.tzinfo is None:created=created.replace(tzinfo=timezone.utc)
+            local=created.astimezone(ZoneInfo('America/New_York'))
+            value=float(signal)
+            if (str(bar)[:10]!=session or str(local.date())!=session or (local.hour,local.minute)<(16,30)
+                    or created>now or not isfinite(value) or value not in (0.,1.)):return None
+        except (TypeError,ValueError):return None
+        return {'signal':value,'observed_at':created.isoformat(),'bar_time':bar}
+
     def compare_vintage_pointer(self, key, expected_digest, value):
         """Atomically activate a reviewed research artifact, never a paper flag."""
         if not key.startswith('vintage-active:'):

@@ -105,8 +105,8 @@ def overview(x_midas_token: str | None = Header(default=None)):
                 result['errors'].append('Portfolio control unavailable: '+type(exc).__name__)
                 result['portfolio_control'] = None
 
-            from .experimental_funds import KEY as FUND_KEY, SCAN_KEY
-            fund_state=storage.get_state(FUND_KEY)
+            from .experimental_funds import read_funds, SCAN_KEY
+            fund_state=read_funds(storage)
             result['experimental_funds']={k:v for k,v in fund_state.items() if k!='learning_state'} if fund_state else None
             scan=storage.get_state(SCAN_KEY)
             if scan and result['experimental_funds'] is not None:

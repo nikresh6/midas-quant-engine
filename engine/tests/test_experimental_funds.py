@@ -87,20 +87,24 @@ def test_etf_fund_requires_same_session_immutable_decision():
     assert etf_decision(s,'SPY',day,now)[1]=='no_verified_forward_decision'
 
 
-def test_fund_job_defers_until_daily_research_terminal(monkeypatch):
+def test_fund_job_defers_only_etf_while_alternative_runs(monkeypatch):
     from midas.experimental_funds import daily_fund_readiness,run_job
     class Store:
-        def __init__(self): self.values={}; self.job=None
+        def __init__(self): self.values={}; self.job=None; self.claims=[]
         def get_state(self,key):return self.values.get(key)
         def state_once(self,key,value):self.values.setdefault(key,value)
         def job_status(self,key):return self.job
-        def claim_job(self,key):raise AssertionError('must not consume forward lease')
+        def claim_job(self,key):self.claims.append(key);return True
+        def complete_job(self,*args):pass
     s=Store()
     now=datetime(2026,12,4,22,tzinfo=timezone.utc)
-    monkeypatch.setattr('midas.experimental_funds.discovery',lambda *a:{'status':'discovery_completed'})
-    assert run_job(s,now=now)['reason']=='daily_research_not_started'
+    monkeypatch.setattr('midas.experimental_funds.run_family',lambda store,broker,now,family:{'status':'completed','family':family})
+    result=run_job(s,broker=object(),now=now)['families']
+    assert result['alternative']['status']=='completed'
+    assert result['quant']['reason']=='daily_research_not_started'
+    assert len(s.claims)==1 and ':alternative:' in s.claims[0]
     s.job={'status':'running','attempts':1}
-    assert run_job(s,now=now)['reason']=='daily_research_pending'
+    assert daily_fund_readiness(s,now)=='daily_research_pending'
     s.job={'status':'failed','attempts':2}
     assert daily_fund_readiness(s,now)=='daily_research_pending'
     s.job={'status':'failed','attempts':3}
