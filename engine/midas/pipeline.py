@@ -128,6 +128,7 @@ def run_research(period, now=None, record_forward=True):
     data = hourly_history(broker,store,SYMBOLS,metadata=hourly_metadata) if period == 'hourly' else daily_history(broker,store,SYMBOLS,now)
     valid, errors = [], []
     matching_results = []
+    ensemble_results = []
     shadow_activity = []
     learning_report = None
     market_state_recovery = None
@@ -253,6 +254,31 @@ def run_research(period, now=None, record_forward=True):
         valid[0] = evaluate_cached(store,evaluate,symbol,data[symbol],finalist_idea,period,10_000)
         valid[0]['source']=previous.get('source',valid[0].get('source'))
         if previous.get('data_coverage'):valid[0]['data_coverage']=previous['data_coverage']
+    if period == "daily":
+        # Freeze new research-only ensemble cohorts on real after-close observations.
+        # No influence on legacy ranking, matching, paper approvals or optimization.
+        from .etf_ensemble import run_symbol, latest_key
+        cohort=store.get_state('research-history-provider:v3') or 'alpaca_sip'
+        try:
+            from .research_calendar import market_calendar
+            ensemble_calendar=market_calendar(broker,datetime.now(timezone.utc))
+        except Exception as exc:
+            ensemble_calendar=[]
+            errors.append('ETF ensemble outcome calendar: '+type(exc).__name__)
+        for symbol in SYMBOLS:
+            if symbol not in training_counts:continue
+            try:
+                observed_at=datetime.now(timezone.utc)
+                same_day=observed_at.astimezone(ET).date()==now.astimezone(ET).date()
+                asset_retired=[k.split(':',1)[1] for k in (store.get_state('retirement:keys:v3') or []) if k.startswith(symbol+':')]
+                ensemble=run_symbol(store,symbol,data[symbol],training_counts[symbol],idea['candidates'],
+                                    asset_retired,cohort,observed_at,record_forward and same_day,
+                                    calendar=ensemble_calendar,clock=lambda:datetime.now(timezone.utc))
+                ensemble_results.append({k:ensemble.get(k) for k in ('symbol','status','model_id','asof','forward_decision_saved')})
+            except Exception as exc:
+                errors.append(f"ETF ensemble {symbol}: {type(exc).__name__}: {str(exc)[:120]}")
+                store.set_state(latest_key(symbol),{'symbol':symbol,'status':'blocked','checked_at':datetime.now(timezone.utc).isoformat(),
+                                                    'reason':str(exc)[:180],'research_only':True,'paper_qualified':False})
     for i, result in enumerate(valid, 1):
         result["rank"] = i
         store.add_research(result)
@@ -263,7 +289,14 @@ def run_research(period, now=None, record_forward=True):
         # New challengers start collecting forward observations NEXT session.
         if record_forward:
             try:
-                learning_report = improve_daily(store, research_date, data, valid, training_counts=training_counts)
+                # Keep the registered universe fixed; existing forward observations continue.
+                from .adaptive import LATEST_KEY
+                count=len(registered_candidates(store))
+                learning_report={'date':research_date.isoformat(),'status':'REGISTRY_FROZEN',
+                                 'strategy_count_before':count,'strategy_count_after':count,
+                                 'proposals_screened':0,'accepted':None,'paper_eligible':False,
+                                 'reason':'Operator requested no new strategy variants; existing strategies continue evaluation.'}
+                store.set_state(LATEST_KEY,learning_report)
             except (ValueError, TypeError, KeyError, RuntimeError) as exc:
                 errors.append(f"Adaptive learning: {type(exc).__name__}: {str(exc)[:120]}")
         store.set_state("shadow_leaders", store.shadow_leaders(min_observations=60, limit=30))
@@ -322,6 +355,7 @@ def run_research(period, now=None, record_forward=True):
             "etf_history_refresh": etf_history_refresh if period == "daily" else None,
             "variants_evaluated":len(idea["candidates"])*len(valid),
             "market_matching":matching_results,
+            "etf_ensembles":ensemble_results,
             "forward_observations": shadow_activity, "data_health": data_health,
             "adaptive_learning": learning_report,
             "leader": valid[0]["strategy_key"],
@@ -399,6 +433,18 @@ def tick(now=None):
             outcomes.append({'job':'funds:forward',**run_job(store=store)})
         except Exception as exc:
             outcomes.append({'job':'funds:forward','status':'failed','error_type':type(exc).__name__})
+    # Bounded archive research, after primary fund work, separately leased.
+    # No synthetic historical events enter prospective ledgers.
+    if plan['daily']:
+        try:
+            from .alternative_history import run_step
+            from .alternative_ingestion import sec_agent
+            if '@' in sec_agent():
+                actual=datetime.now(timezone.utc)
+                if actual.astimezone(ET).date()==now.astimezone(ET).date():
+                    outcomes.append({'job':'funds:archive',**run_step(store,Alpaca(),actual)})
+        except Exception as exc:
+            outcomes.append({'job':'funds:archive','status':'failed','error_type':type(exc).__name__})
     # Zero broker orders unless BOTH explicit environment flags are enabled.
     # Once enabled, broker-idempotent intent keys prevent duplicate daily orders.
     if plan["paper"]:

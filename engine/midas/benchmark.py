@@ -24,6 +24,11 @@ def _comparison(strategy, reference):
         'benchmark_cagr':baseline['cagr'],
         'annualized_excess_return':observed['cagr']-baseline['cagr'],
         'information_ratio':information,
+        'strategy_sharpe':observed['sharpe'],
+        'benchmark_sharpe':baseline['sharpe'],
+        'sharpe_difference':observed['sharpe']-baseline['sharpe'],
+        'strategy_max_drawdown':observed['max_drawdown'],
+        'benchmark_max_drawdown':baseline['max_drawdown'],
         'outperformed':bool(observed['total_return']>baseline['total_return']),
         'sessions':len(strategy),
     }

@@ -16,7 +16,7 @@ from .storage import Storage
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title='Midas Engine API', version='3.0.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
+app = FastAPI(title='Midas Engine API', version='4.0.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
 # No wildcard CORS. Netlify proxies these requests server-to-server.
 
 def require_token(token: str | None):
@@ -27,7 +27,7 @@ def require_token(token: str | None):
 @app.get('/health')
 def health():
     # Only operational metadata is public, never account or strategy results.
-    result = {'service':'midas-engine','version':'3.0.0','status':'up',
+    result = {'service':'midas-engine','version':'4.0.0','status':'up',
               'checked_at':datetime.now(timezone.utc).isoformat(),
               'commit':os.getenv('RENDER_GIT_COMMIT')}
     try:
@@ -105,22 +105,21 @@ def overview(x_midas_token: str | None = Header(default=None)):
                 result['errors'].append('Portfolio control unavailable: '+type(exc).__name__)
                 result['portfolio_control'] = None
 
-            from .experimental_funds import KEY as FUND_KEY, SCAN_KEY
-            fund_state=storage.get_state(FUND_KEY)
-            result['experimental_funds']={k:v for k,v in fund_state.items() if k!='learning_state'} if fund_state else None
-            scan=storage.get_state(SCAN_KEY)
-            if scan and result['experimental_funds'] is not None:
-                f=result['experimental_funds']
-                if scan.get('checked_at','')>f.get('updated_at',''):
-                    f['sources']=scan['sources'];f['discovery_checked_at']=scan['checked_at']
-                    known={e['id'] for e in f.get('events',[])}
-                    # Keep the existing deployed dashboard compatible while frontend credits are exhausted.
-                    # This is a presentation copy, not a trade or learning ledger mutation.
-                    f['events']=([e for e in scan['events'] if e['id'] not in known]+f.get('events',[]))[:200]
-                    for source in f['sources'].values():
-                        if source.get('checked_at'):
-                            source['note']=source.get('note','')+' Last source check: '+source['checked_at'][:16]+' UTC.'
+            from .etf_ensemble import latest_key
+            result['etf_ensembles']={symbol:ensemble for symbol in SYMBOLS
+                                    if (ensemble:=storage.get_state(latest_key(symbol))) is not None}
+            # Fund projection failure must not hide the independent ETF research or
+            # make an unavailable balance look like a successfully initialized ledger.
             result['fund_jobs']=[j for j in result['jobs'] if j['key'].startswith('funds:')][:5]
+            try:
+                from .fund_presentation import project
+                result['experimental_funds']=project(storage)
+                result['fund_projection_status']='recorded' if result['experimental_funds'] is not None else 'not_initialized'
+            except Exception as exc:
+                logger.exception('Fund overview projection failed')
+                result['experimental_funds']=None
+                result['fund_projection_status']='unavailable'
+                result['errors'].append('Fund projection unavailable: '+type(exc).__name__)
             from .paper import enabled
             result['paper_opt_ins_enabled']=enabled()
             from .paper_policy import approval_valid
@@ -140,6 +139,51 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['errors'].append('Research storage unavailable: '+type(err).__name__)
     from .diagnostics import overview_payload
     return overview_payload(dashboard_payload(result))
+
+
+@app.get('/v1/research/forward-evidence/{family}/{session}')
+def forward_evidence_audit(family: str, session: str, x_midas_token: str | None = Header(default=None)):
+    require_token(x_midas_token)
+    from datetime import date
+    if family not in ('alternative','quant'):raise HTTPException(404,'Unknown family')
+    try:
+        if date.fromisoformat(session).isoformat()!=session:raise ValueError('invalid date')
+    except ValueError:raise HTTPException(400,'Invalid session')
+    row=Storage().get_state('simulation:session:v2:'+family+':'+session)
+    if row is None:raise HTTPException(404,'Session not recorded')
+    return {'family':family,'session':session,'forward_evidence':row.get('forward_evidence_delta',{}),
+            'research_reviews':row.get('research_review_delta',[]),'signals':row.get('signals',[]),
+            'ledgers':{key:{'fills':ledger.get('fills',[]),'execution_audit':ledger.get('execution_audit',[]),
+                            'valuation_complete':ledger.get('valuation_complete')} for key,ledger in row.get('ledgers',{}).items()},
+            'research_only':True}
+
+
+@app.get('/v1/research/alternative-history/{filing_date}')
+def alternative_history_audit(filing_date: str, x_midas_token: str | None = Header(default=None)):
+    require_token(x_midas_token)
+    from datetime import date
+    from .alternative_history import ROW_PREFIX
+    try:
+        if date.fromisoformat(filing_date).isoformat()!=filing_date:raise ValueError('invalid date')
+    except ValueError:raise HTTPException(400,'Invalid filing date')
+    row=Storage().get_state(ROW_PREFIX+filing_date)
+    if row is None:raise HTTPException(404,'Sample date not collected')
+    return row
+
+
+@app.get('/v1/research/etf-ensemble/{symbol}')
+def etf_ensemble_audit(symbol: str, x_midas_token: str | None = Header(default=None)):
+    """Bounded, authenticated drill-down; no large repeated audits in overview."""
+    require_token(x_midas_token)
+    if symbol not in SYMBOLS:raise HTTPException(404,'Unknown ETF')
+    from .etf_ensemble import latest_key, model_key
+    storage=Storage()
+    with storage.read_snapshot():
+        model=storage.get_state(model_key(symbol))
+        latest=storage.get_state(latest_key(symbol))
+    if model is None:raise HTTPException(404,'No frozen ensemble model')
+    return {'model':{k:v for k,v in model.items() if k not in ('normalized_training_prices','training_dates')},
+            'latest':latest,'research_only':True}
 
 
 @app.post('/v1/jobs/tick', status_code=202)
@@ -264,6 +308,9 @@ def _fund_job():
 
 @app.on_event('startup')
 def initialize_funds_on_start():
+    # Local fixture acceptance must never start external source scans or mutate fixture ledgers.
+    # This opt-out is restricted to explicit development validation, never production.
+    if os.getenv('MIDAS_ENV')=='development' and os.getenv('MIDAS_LOCAL_VALIDATION')=='true':return
     # A single bounded startup task initializes new funds even after the old cron window.
     # No user request, broker orders, or expensive backtest is required.
     from threading import Thread

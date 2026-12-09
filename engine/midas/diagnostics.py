@@ -78,10 +78,18 @@ def research_health(store, now=None):
         started = datetime.fromisoformat(job['started_at']).replace(tzinfo=timezone.utc)
         if job['status'] == 'running' and (now-started).total_seconds() > 1800:
             stalled.append(job['key'])
+    latest_success={}
+    for job in jobs:
+        if job['status']=='completed' and not (job.get('result') or {}).get('errors'):
+            parts=job['key'].split(':')
+            family=':'.join(parts[:2]) if len(parts)>1 else parts[0]
+            latest_success.setdefault(family,job['started_at'])
+    issues=[{'key':j['key'],'status':j['status'],'reason':str((j.get('result') or {}).get('error') or (j.get('result') or {}).get('error_type') or (j.get('result') or {}).get('errors') or 'Inspect scheduler logs')[:250]} for j in failures]
     state = ('degraded' if heartbeat.get('calendar_status')=='unavailable' else 'unverified' if age is None else 'stale' if active and age > 1200
              else 'degraded' if failures or stalled else 'healthy' if active else 'outside_window')
     return {'status': state, 'last_tick': stamp, 'heartbeat_age_seconds': age,
             'scheduled_window': active, 'latest_jobs': latest,
+            'latest_success_started_at':latest_success,'issues':issues,
             'failed_periods': [j['key'] for j in failures], 'stalled_periods': stalled,
             'partial_periods': [j['key'] for j in partial],
             'latest_verification': verification,

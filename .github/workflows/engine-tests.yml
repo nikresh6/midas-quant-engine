@@ -10,7 +10,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       MIDAS_ENV: development
       MIDAS_PAPER_ORDERS_ENABLED: 'false'
@@ -35,4 +35,25 @@ jobs:
         working-directory: web
       - run: npm run build
         working-directory: web
+      - name: Install isolated browser smoke dependencies
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: MiDAS v4 local API and desktop/mobile browser smoke
+        env:
+          MIDAS_SQLITE_PATH: ${{ runner.temp }}/v4-smoke-test.sqlite
+          MIDAS_API_TOKEN: v4-local-smoke
+          MIDAS_DASHBOARD_PASSWORD: v4-local-smoke
+          MIDAS_API_URL: http://127.0.0.1:8765
+          MIDAS_LOCAL_VALIDATION: 'true'
+        run: |
+          PYTHONPATH=engine python engine/scripts/seed_v4_smoke.py
+          PYTHONPATH=engine python -m uvicorn midas.api:app --host 127.0.0.1 --port 8765 > "$RUNNER_TEMP/v4-api.log" 2>&1 &
+          (cd web && npm run start -- --hostname 127.0.0.1 --port 3000) > "$RUNNER_TEMP/v4-web.log" 2>&1 &
+          trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:8765/health >/dev/null && curl --silent --fail http://127.0.0.1:3000/api/health >/dev/null; then break; fi
+            sleep 1
+          done
+          python web/scripts/v4_browser_smoke.py || { tail -100 "$RUNNER_TEMP/v4-api.log"; tail -100 "$RUNNER_TEMP/v4-web.log"; exit 1; }
 # No deployment step, credentials or hooks. Netlify previews are skipped separately.

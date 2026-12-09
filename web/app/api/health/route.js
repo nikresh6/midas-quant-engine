@@ -6,7 +6,7 @@ export const maxDuration = 60;
 export async function GET() {
   const url = process.env.MIDAS_API_URL;
   const token = process.env.MIDAS_API_TOKEN;
-  const base = {dashboard_version:'3.0.0', checked_at:new Date().toISOString()};
+  const base = {dashboard_version:'4.0.0', checked_at:new Date().toISOString()};
   const headers = {'Cache-Control':'no-store'};
   if (!validDashboardPassword(process.env.MIDAS_DASHBOARD_PASSWORD)) return NextResponse.json({...base,status:'security_required'},{status:503,headers});
   if (!url || !token) return NextResponse.json({...base,status:'setup_required'}, {status:503,headers});
@@ -24,6 +24,8 @@ export async function GET() {
     return NextResponse.json({...base,
       status:ready ? 'connected' : 'degraded',
       backend_version:alive.version || null,
+      backend_commit:alive.commit || null,
+      fund_projection_status:saved.fund_projection_status || 'unverified',
       daily_trigger_auth_configured:Boolean(process.env.CRON_SECRET),
       daily_trigger_schedule:'External caller required; a secret alone does not schedule jobs',
       storage_status:saved.research_ready ? 'connected' : 'unverified',

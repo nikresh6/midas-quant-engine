@@ -83,15 +83,38 @@ def revenue_from_facts(payload,day):
             except (KeyError,TypeError,ValueError):continue
     return max(candidates,key=lambda x:(x[0],x[1]))[2] if candidates else None
 
-def recent_moves(broker,symbols,day,now):
+def recent_moves(broker,symbols,day,now,context=None):
+    """Bounded adjusted IEX prices; liquidity is a conservative feed proxy."""
+    from statistics import median,stdev
+    from math import sqrt
     if not symbols:return {}
+    if len(symbols)>25:
+        out={};ordered=sorted(symbols)
+        for i in range(0,len(ordered),25):
+            try:out.update(recent_moves(broker,set(ordered[i:i+25]),day,now,context))
+            except Exception:continue
+        return out
     result=broker.get('/v2/stocks/bars',data=True,params={'symbols':','.join(sorted(symbols)),
-        'timeframe':'1Day','start':str(day-timedelta(days=16))+'T00:00:00Z','end':now.isoformat(),
+        'timeframe':'1Day','start':str(day-timedelta(days=35))+'T00:00:00Z','end':now.isoformat(),
         'adjustment':'all','feed':'iex','limit':1000,'sort':'asc'})
     if result.get('next_page_token'):return {}
     out={}
     for symbol,rows in result.get('bars',{}).items():
-        closes={b['t'][:10]:b['c'] for b in rows if b.get('t') and b['t'][:10]<=str(day) and positive(b.get('c'))}
-        seq=sorted(closes.items())
-        if len(seq)>=6 and seq[-1][0]==str(day):out[symbol]=seq[-1][1]/seq[-6][1]-1
+        if symbol not in symbols:continue
+        bars={b['t'][:10]:b for b in rows if b.get('t') and b['t'][:10]<=str(day) and positive(b.get('c'))}
+        seq=sorted(bars.items())
+        if len(seq)<6 or seq[-1][0]!=str(day):continue
+        out[symbol]=seq[-1][1]['c']/seq[-6][1]['c']-1
+        if context is not None:
+            window=[b for _,b in seq[-20:]]
+            turnover=[b['c']*b['v'] for b in window if positive(b.get('v')) and isfinite(b['c']*b['v'])]
+            dollar=median(turnover) if len(turnover)==20 else None
+            last=seq[-1][1]['c']
+            ret=[b['c']/a['c']-1 for a,b in zip(window,window[1:])]
+            vol=stdev(ret)*sqrt(252) if len(ret)==19 else None
+            context[symbol]={'asof':str(day),'feed':'IEX','close':last,'sessions':len(window),
+                             'annualized_volatility_20':vol,
+                             'median_daily_dollar_volume_20':dollar,
+                             'liquidity_proxy_passed':bool(dollar is not None and dollar>=250000 and last>=2),
+                             'note':'Partial-exchange dollar volume proxy, not consolidated market liquidity. New issuers require 20 valid daily observations, $2 close and $250k median IEX dollar turnover.'}
     return out
