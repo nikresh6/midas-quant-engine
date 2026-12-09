@@ -17,10 +17,12 @@ REGISTRY={
     'alternative-55-v1':{'family':'alternative','policy':'fixed baseline weights, score >=55; coverage >=75','threshold':55,'weights':ALT_WEIGHTS,'kind':'challenger'},
     'etf-primary':{'family':'quant','policy':'verified same-session matching decisions','kind':'existing'},
     'etf-trend-20-80-v1':{'family':'quant','policy':'fixed trend:20:80, contemporaneous delayed-v3 decisions','kind':'challenger'},
+    'etf-ensemble-majority-v1':{'family':'quant','policy':'frozen diverse cluster representatives; strict majority','kind':'challenger'},
+    'etf-ensemble-regime-v1':{'family':'quant','policy':'same frozen members; at least two-thirds in elevated volatility','kind':'challenger'},
     'alternative-benchmark-v1':{'family':'alternative','policy':'SPY raw price buy-and-hold, next-open cost','kind':'benchmark'},
     'etf-benchmark-v1':{'family':'quant','policy':'equal initial allocation to five ETFs, buy-and-hold, next-open cost','kind':'benchmark'},
 }
-SHADOWS={'alternative':('alternative-65-v1','alternative-55-v1'),'quant':('etf-trend-20-80-v1',)}
+SHADOWS={'alternative':('alternative-65-v1','alternative-55-v1'),'quant':('etf-trend-20-80-v1','etf-ensemble-majority-v1','etf-ensemble-regime-v1')}
 BENCHMARK={'alternative':'alternative-benchmark-v1','quant':'etf-benchmark-v1'}
 PRIMARY={'alternative':'alternative-primary','quant':'etf-primary'}
 
@@ -180,8 +182,11 @@ def compare(fund,benchmark):
     # benchmark was still cash, including the first next-open entry cost.
     before=sorted(d for d in b if d<first)
     if not before:return {**result,'status':'missing_start'}
-    start=before[-1]
-    if start not in a:return {**result,'status':'missing_start'}
+    if not a:return {**result,'status':'missing_start'}
+    # Later challengers compare from their own first observed common close,
+    # not from a date before the strategy existed. No synthetic backfill.
+    start=max(before[-1],min(a))
+    if start not in a or start not in b:return {**result,'status':'missing_start'}
     end=max(max(a),max(b))
     dates=sorted({d for d in a.keys()|b.keys() if start<=d<=end})
     if any(d not in a or d not in b or not a[d].get('complete') or not b[d].get('complete') for d in dates):
@@ -191,6 +196,7 @@ def compare(fund,benchmark):
         return {**result,'status':'session_gap','start':start,'end':end}
     if not all(positive(x) for x in (a[start]['equity'],b[start]['equity'],a[end]['equity'],b[end]['equity'])):
         return {**result,'status':'invalid_equity'}
+    if len(dates)<2:return {**result,'status':'awaiting_matched_return','start':start,'end':end}
     earned=a[end]['equity']/a[start]['equity']-1
     passive=b[end]['equity']/b[start]['equity']-1
     return {**result,'status':'aligned','start':start,'end':end,'sessions':len(dates)-1,

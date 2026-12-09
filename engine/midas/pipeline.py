@@ -128,6 +128,7 @@ def run_research(period, now=None, record_forward=True):
     data = hourly_history(broker,store,SYMBOLS,metadata=hourly_metadata) if period == 'hourly' else daily_history(broker,store,SYMBOLS,now)
     valid, errors = [], []
     matching_results = []
+    ensemble_results = []
     shadow_activity = []
     learning_report = None
     market_state_recovery = None
@@ -253,6 +254,24 @@ def run_research(period, now=None, record_forward=True):
         valid[0] = evaluate_cached(store,evaluate,symbol,data[symbol],finalist_idea,period,10_000)
         valid[0]['source']=previous.get('source',valid[0].get('source'))
         if previous.get('data_coverage'):valid[0]['data_coverage']=previous['data_coverage']
+    if period == "daily":
+        # Freeze new research-only ensemble cohorts on real after-close observations.
+        # No influence on legacy ranking, matching, paper approvals or optimization.
+        from .etf_ensemble import run_symbol, latest_key
+        cohort=store.get_state('research-history-provider:v3') or 'alpaca_sip'
+        for symbol in SYMBOLS:
+            if symbol not in training_counts:continue
+            try:
+                observed_at=datetime.now(timezone.utc)
+                same_day=observed_at.astimezone(ET).date()==now.astimezone(ET).date()
+                asset_retired=[k.split(':',1)[1] for k in (store.get_state('retirement:keys:v3') or []) if k.startswith(symbol+':')]
+                ensemble=run_symbol(store,symbol,data[symbol],training_counts[symbol],idea['candidates'],
+                                    asset_retired,cohort,observed_at,record_forward and same_day)
+                ensemble_results.append({k:ensemble.get(k) for k in ('symbol','status','model_id','asof','forward_decision_saved')})
+            except Exception as exc:
+                errors.append(f"ETF ensemble {symbol}: {type(exc).__name__}: {str(exc)[:120]}")
+                store.set_state(latest_key(symbol),{'symbol':symbol,'status':'blocked','checked_at':datetime.now(timezone.utc).isoformat(),
+                                                    'reason':str(exc)[:180],'research_only':True,'paper_qualified':False})
     for i, result in enumerate(valid, 1):
         result["rank"] = i
         store.add_research(result)
@@ -329,6 +348,7 @@ def run_research(period, now=None, record_forward=True):
             "etf_history_refresh": etf_history_refresh if period == "daily" else None,
             "variants_evaluated":len(idea["candidates"])*len(valid),
             "market_matching":matching_results,
+            "etf_ensembles":ensemble_results,
             "forward_observations": shadow_activity, "data_health": data_health,
             "adaptive_learning": learning_report,
             "leader": valid[0]["strategy_key"],

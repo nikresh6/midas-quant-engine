@@ -105,6 +105,15 @@ def overview(x_midas_token: str | None = Header(default=None)):
                 result['errors'].append('Portfolio control unavailable: '+type(exc).__name__)
                 result['portfolio_control'] = None
 
+            from .etf_ensemble import latest_key, model_key
+            result['etf_ensembles']={}
+            for symbol in SYMBOLS:
+                ensemble=storage.get_state(latest_key(symbol))
+                if ensemble is not None:
+                    model=storage.get_state(model_key(symbol)) or {}
+                    result['etf_ensembles'][symbol]={**ensemble,'model_audit':{
+                        k:model.get(k) for k in ('frozen_at','registry_count','candidates','unavailable_candidates',
+                                                'clusters','correlation_checks','walk_forward','multiple_testing','selection_scope')}}
             from .experimental_funds import read_funds, SCAN_KEY
             fund_state=read_funds(storage)
             result['experimental_funds']={k:v for k,v in fund_state.items() if k!='learning_state'} if fund_state else None

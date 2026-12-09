@@ -507,6 +507,20 @@ def etf_decisions(state,store,now,session):
                              {'title':f'Fixed trend 20/80: {symbol}','source':'Immutable strategy shadow',
                               'model_id':'trend:20:80','observed_at':row['observed_at']},row['signal']))
         registry.append(entry)
+    from .etf_ensemble import read_decision
+    for symbol in ETFS:
+        row=read_decision(store,symbol,session,now)
+        for policy in ('majority','regime'):
+            strategy_id=f'etf-ensemble-{policy}-v1'
+            entry={'signal_id':f'ensemble:{policy}:{symbol}:{session}','symbol':symbol,
+                   'source':'frozen_ensemble','strategy_id':strategy_id,'decision':'no_verified_forward_decision'}
+            if row:
+                reason={'title':f'Frozen ETF ensemble ({policy}): {symbol}','source':'ETF ensemble research',
+                        'model_id':row['model_id'],'observed_at':row['observed_at'],'regime':row.get('regime'),
+                        'votes':row.get('votes'),'policy':policy}
+                entry.update(model_id=row['model_id'],signal=row['signals'][policy],observed_at=row['observed_at'],
+                             decision=sim.plan_binary(state['shadows'][strategy_id],symbol,session,reason,row['signals'][policy]))
+            registry.append(entry)
     state['decision_audit']=etf_audit
     state['signals']=registry
 
@@ -525,6 +539,9 @@ def run_family(store,broker,now,family):
     state=deepcopy(initialize_family(store,family))
     expected=state['last_session']
     if expected and expected>=session:return {'status':'already_saved'}
+    # Additive challenger registration preserves pre-existing family ledgers.
+    for strategy_id in sim.SHADOWS[family]:
+        state['shadows'].setdefault(strategy_id,{**empty(),'strategy_id':strategy_id})
     ledgers={state['primary']['strategy_id']:state['primary'],**state['shadows']}
     benchmark=state['benchmark']
     symbols=set(sim.benchmark_symbols(family))
