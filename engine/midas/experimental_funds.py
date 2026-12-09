@@ -210,6 +210,7 @@ def read_funds(store):
     result['signal_registry']={}
     result['comparisons']={}
     result['research_governance']={}
+    result['portfolio_risk']={}
     for family,state in families.items():
         if state is None:continue
         result[family]=state['primary']
@@ -220,6 +221,7 @@ def read_funds(store):
         result['benchmarks'][sim.BENCHMARK[family]]=state['benchmark']
         result['comparisons'].update(state['comparisons'])
         if 'research_governance' in state:result['research_governance'][family]=state['research_governance']
+        result['portfolio_risk'].update(state.get('portfolio_risk',{}))
         if family=='alternative':
             for k in ('events','sources','learning_state','learning','scoring_version','ingestion_queue','source_model_policy','forward_evidence'):
                 if k in state:result[k]=state[k]
@@ -234,10 +236,13 @@ def alternative_decisions(state,store,broker,now,day,session):
     for symbol,pos in alt['positions'].items():
         if (day-type(day).fromisoformat(pos['entry_session'])).days>=28:
             alt['pending'][symbol]={'side':'sell','session':session,'reason':{'title':'Sold after the 28-day holding period','source':'Fund policy'}}
-    for shadow in state['shadows'].values():
+    from . import portfolio_risk as risk
+    for key,shadow in state['shadows'].items():
+        if key==risk.ALT:continue
         for symbol,pos in shadow['positions'].items():
             if (day-type(day).fromisoformat(pos['entry_session'])).days>=28:
                 shadow['pending'][symbol]={'side':'sell','session':session,'reason':{'title':'Fixed 28-day holding period','source':'Research policy'}}
+    state['risk_exits']=risk.exits(state['shadows'][risk.ALT],session)
     from .event_scoring import score_event,revenue_from_facts,recent_moves,VERSION
     from . import event_learning as learning
     learned=state.get('learning_state') or learning.initial()
@@ -339,7 +344,7 @@ def alternative_decisions(state,store,broker,now,day,session):
         score,coverage=sim.fixed_event_score(assessment)
         entry.update(fixed_score=score,fixed_coverage=coverage)
         for key,shadow in state['shadows'].items():
-            if key in alpha.SHADOWS:continue
+            if key in alpha.SHADOWS or key==risk.ALT:continue
             if event.get('research_only'):decision='research_only'
             elif event.get('expanded_universe_eligible') is False:decision='expanded_universe_liquidity_unverified'
             elif score is None or score<sim.REGISTRY[key]['threshold']:decision='score_or_evidence_gate'
@@ -356,6 +361,12 @@ def alternative_decisions(state,store,broker,now,day,session):
             elif not alpha.shadow_eligible(key,event,event.get('source_assessment')):decision='source_specific_gate'
             else:decision=sim.plan_buy(shadow,event['symbol'],session,{**event,'strategy_policy':alpha.VERSION},.05,10)
             entries[event['id']]['decisions'][key]=decision
+    for event in alpha.rank_events(new):
+        if event.get('research_only'):decision='research_only'
+        elif event.get('expanded_universe_eligible') is False:decision='expanded_universe_liquidity_unverified'
+        elif not (event.get('source_assessment') or {}).get('qualified'):decision='source_specific_gate'
+        else:decision=risk.plan(state['shadows'][risk.ALT],event['symbol'],session,{**event,'strategy_policy':alpha.VERSION},event.get('market_context'))
+        entries[event['id']]['decisions'][risk.ALT]=decision
     learning.track(learned,unseen,session)
     state['learning_state']=learned
     state['learning']=learning.summary(learned)
@@ -367,7 +378,7 @@ def alternative_decisions(state,store,broker,now,day,session):
     state['signals']=registry
 
 
-def etf_decisions(state,store,now,session):
+def etf_decisions(state,store,now,session,market_context=None):
     quant=state['primary']
     etf_audit=[]
     registry=[]
@@ -426,6 +437,23 @@ def etf_decisions(state,store,now,session):
                 entry.update(model_id=row['model_id'],signal=row['signals'][policy],observed_at=row['observed_at'],
                              decision=sim.plan_binary(state['shadows'][strategy_id],symbol,session,reason,row['signals'][policy]))
             registry.append(entry)
+    from . import portfolio_risk as risk
+    shadow=state['shadows'][risk.ETF]
+    state['risk_exits']=risk.exits(shadow,session)
+    for symbol in ETFS:
+        row=read_decision(store,symbol,session,now)
+        entry={'signal_id':f'portfolio-risk:{symbol}:{session}','symbol':symbol,'source':'frozen_ensemble',
+               'strategy_id':risk.ETF,'decision':'no_verified_forward_decision'}
+        if row:
+            signal=row['signals']['majority']
+            reason={'title':f'Risk-managed frozen majority: {symbol}','source':'ETF ensemble research',
+                    'model_id':row['model_id'],'observed_at':row['observed_at'],'risk_policy':risk.VERSION}
+            if signal==1.:decision=risk.plan(shadow,symbol,session,reason,(market_context or {}).get(symbol))
+            elif signal==0.:decision=sim.plan_binary(shadow,symbol,session,reason,0.)
+            else:decision='invalid_signal'
+            entry.update(model_id=row['model_id'],signal=signal,observed_at=row['observed_at'],decision=decision,
+                         market_context=(market_context or {}).get(symbol))
+        registry.append(entry)
     state['decision_audit']=etf_audit
     state['signals']=registry
 
@@ -461,8 +489,15 @@ def run_family(store,broker,now,family):
     sim.advance_benchmark(benchmark,family,session,marks,now,previous)
     if last and last!=previous:benchmark['history'][-1]['gap_before']=True
     if family=='alternative':alternative_decisions(state,store,broker,now,day,session)
-    else:etf_decisions(state,store,now,session)
+    else:
+        from .event_scoring import recent_moves
+        market_context={}
+        try:recent_moves(broker,set(ETFS),day,now,market_context)
+        except Exception:log.warning('ETF portfolio risk context unavailable')
+        etf_decisions(state,store,now,session,market_context)
     state['comparisons']={key:sim.compare(ledger,benchmark) for key,ledger in ledgers.items()}
+    from . import portfolio_risk as risk
+    state['portfolio_risk']={key:risk.diagnostics(ledger,benchmark,key) for key,ledger in {**ledgers,benchmark['strategy_id']:benchmark}.items()}
     from . import research_governance as governance
     g=state.get('governance_state') or governance.initial()
     evidence_delta={};review_delta=[]
@@ -485,10 +520,11 @@ def run_family(store,broker,now,family):
     # of the entire rolling ledger. Full current ledgers update atomically with it.
     snapshot={'schema':sim.SCHEMA,'family':family,'session':session,'observed_at':now.isoformat(),
               'signals':state['signals'],'decisions':state['decision_audit'],'comparisons':state['comparisons'],
-              'policies':{key:sim.REGISTRY[key] for key in (*ledgers,benchmark['strategy_id'])},
+              'policies':{key:{**sim.REGISTRY[key],**({'risk_policy':risk.policy(key)} if key in risk.RULES else {})} for key in (*ledgers,benchmark['strategy_id'])},
               'ingestion_queue':state.get('ingestion_queue'),
               'source_model_policy':state.get('source_model_policy'),
               'forward_evidence_delta':evidence_delta,'research_review_delta':review_delta,
+              'risk_exits':state.get('risk_exits',[]),'portfolio_risk':state['portfolio_risk'],
               'ledgers':{key:{'cash':ledger['cash'],'equity':ledger['equity'],'positions':ledger['positions'],
                               'pending':ledger['pending'],'valuation_complete':ledger['valuation_complete'],
                               'execution_audit':ledger['execution_audit'],

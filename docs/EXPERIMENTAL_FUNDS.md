@@ -17,3 +17,6 @@ The primary remains the v1 control until evidence-driven promotion. The new cont
 
 ## Phase 05 prospective evidence
 See MIDAS_ARCHITECTURE.md for the event-horizon cohort, frozen source weight challengers, fixed review windows and research lifecycle. Promotion is a research label, never live order approval or a change to primary allocations. Historical and prospective evidence remain segregated.
+
+## Phase 06 portfolio research
+Two risk-managed challengers test volatility sizing, exposure caps, cash reserve and exit rules independently of existing primary funds and controls. Risk reports distinguish mark-to-market drift, missing marks and raw-price quarantines. Attribution reconciles observed simulated equity changes and modeled costs; no automatic corporate action adjustment or live orders.

@@ -55,7 +55,9 @@ def frozen_policy(strategy_id,store=None):
     policy={'registry':sim.REGISTRY[strategy_id],'strategy_id':strategy_id,
             'window':WINDOW,'max_drawdown':MAX_DRAWDOWN,'min_buys':MIN_BUYS,
             'min_active_days':MIN_ACTIVE_DAYS,'cost':sim.COST,'version':VERSION}
-    if strategy_id in alpha.SHADOWS:policy['source_model']=alpha.policy_summary()
+    from . import portfolio_risk as risk
+    if strategy_id in alpha.SHADOWS or strategy_id==risk.ALT:policy['source_model']=alpha.policy_summary()
+    if strategy_id in risk.RULES:policy['portfolio_risk']=risk.policy(strategy_id)
     if strategy_id.startswith('etf-ensemble-'):
         from .etf_ensemble import model_key
         models={s:(store.get_state(model_key(s)) or {}) for s in sim.ETFS} if store else {}

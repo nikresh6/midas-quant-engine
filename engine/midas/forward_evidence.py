@@ -26,7 +26,7 @@ def positive(v):return finite(v) and v>0
 def initial():
     return {'version':VERSION,'pending':[],'learning_rows':[],
             'counts':{'admitted':0,'capacity_excluded':0,'invalid_excluded':0,'expired_events':0},
-            'sources':{},'cohorts':{},'last_session':None,'last_resolution':None}
+            'sources':{},'cohorts':{},'matched_horizons':{},'last_session':None,'last_resolution':None}
 
 
 def bucket(state,source):
@@ -75,7 +75,7 @@ def admit(state,signals,session,now):
             continue
         row={'event_id':event_id,'symbol':symbol,'source':source,'decision_session':session,
              'recorded_at':now.isoformat(),'observed_at':signal['observed_at'],'assessment':score,
-             'remaining':list(HORIZONS),'last_attempt':None,'research_only':bool(signal.get('research_only')),
+             'remaining':list(HORIZONS),'resolved_horizons':{},'last_attempt':None,'research_only':bool(signal.get('research_only')),
              'weight_predictions':signal.get('weight_predictions'),
              'prospective':True,'historical_only':False}
         state['pending'].append(row);known.add(event_id)
@@ -174,6 +174,7 @@ def resolve(state,broker,day,now):
             r=outcome(row,h,days,marks,now)
             if r is None:left.append(h);continue
             resolved.append(r)
+            row.setdefault('resolved_horizons',{})[str(h)]={k:r[k] for k in ('net_return','benchmark_return','excess_return')}
             tally=b['horizons'][str(h)];tally['resolved']+=1;tally['sum_excess']+=r['excess_return']
             if r['assessment'].get('qualified'):
                 tally['qualified_resolved']+=1;tally['qualified_sum_excess']+=r['excess_return']
@@ -182,6 +183,15 @@ def resolve(state,broker,day,now):
                 if cohort is not None:cohort['resolved']+=1
         row['remaining']=left
         if left:remaining.append(row)
+        elif set(row.get('resolved_horizons',{}))=={str(h) for h in HORIZONS}:
+            # A common event cohort, not separately available samples at each
+            # horizon. Descriptive only; no automatic exit tuning.
+            matched=state.setdefault('matched_horizons',{}).setdefault(row['source'],{})
+            for name in ('all','qualified') if row['assessment'].get('qualified') else ('all',):
+                group=matched.setdefault(name,{'events':0,'horizons':{str(h):{'net_return':0.,'benchmark_return':0.,'excess_return':0.} for h in HORIZONS}})
+                group['events']+=1
+                for h,returns in row['resolved_horizons'].items():
+                    for k,v in returns.items():group['horizons'][h][k]+=v
     state['pending']=remaining
     state['learning_rows']=state['learning_rows'][-MAX_LEARNING_ROWS:]
     state['last_resolution']={'session':str(day),'symbols_attempted':len(selected),'symbols_deferred':max(0,len(due)-len(selected)),
@@ -200,7 +210,9 @@ def summary(state):
                 'qualified_resolved':r['qualified_resolved'],
                 'qualified_mean_excess_return':r['qualified_sum_excess']/r['qualified_resolved'] if r['qualified_resolved'] else None}
         sources[source]={k:b[k] for k in ('admitted','capacity_excluded','invalid_excluded')} | {'horizons':horizons}
+    matched={s:{name:{'events':g['events'],'horizons':{h:{k:v/g['events'] for k,v in x.items()} for h,x in g['horizons'].items()}} for name,g in groups.items()} for s,groups in state.get('matched_horizons',{}).items()}
     return {'version':VERSION,'counts':state['counts'],'pending_events':len(state['pending']),
+            'matched_holding_periods':matched,'holding_period_method':'Same fully resolved events across all 1/5/10/20/60-session horizons; descriptive event-weighted means, overlapping exposures, no optimal-horizon claim.',
             'learning_rows_retained':len(state['learning_rows']),'decision_cohorts':sum(len(v) for v in state.get('cohorts',{}).values()),'sources':sources,'last_resolution':state['last_resolution'],
             'method':'Actual recorded event decisions only; next session open to horizon close, adjusted IEX, 10 bp each side for both stock and SPY. Overlapping events are descriptive, not independent tests.',
             'research_only':True,'validated_alpha':False}

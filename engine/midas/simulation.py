@@ -5,6 +5,8 @@ modeled as adverse slippage; dividends and corporate actions are not modeled.
 """
 from math import isfinite, floor, isclose
 from hashlib import sha256
+from copy import deepcopy
+from . import portfolio_risk as risk
 
 CAPITAL=10000.0
 COST=.001
@@ -18,14 +20,16 @@ REGISTRY={
     'alternative-contract-v2':{'family':'alternative','policy':'frozen contract-specific opportunity/confidence/risk gates v2','kind':'challenger'},
     'alternative-insider-v2':{'family':'alternative','policy':'frozen insider-specific opportunity/confidence/risk gates v2','kind':'challenger'},
     'alternative-multi-v2':{'family':'alternative','policy':'qualified source-specific signal plus distinct official positive catalyst v2','kind':'challenger'},
+    'alternative-risk-v1':{'family':'alternative','policy':'qualified source-specific events, volatility sizing and exposure/expiry controls','kind':'challenger'},
     'etf-primary':{'family':'quant','policy':'verified same-session matching decisions','kind':'existing'},
     'etf-trend-20-80-v1':{'family':'quant','policy':'fixed trend:20:80, contemporaneous delayed-v3 decisions','kind':'challenger'},
     'etf-ensemble-majority-v1':{'family':'quant','policy':'frozen diverse cluster representatives; strict majority','kind':'challenger'},
     'etf-ensemble-regime-v1':{'family':'quant','policy':'same frozen members; at least two-thirds in elevated volatility','kind':'challenger'},
+    'etf-ensemble-risk-v1':{'family':'quant','policy':'frozen majority ensemble with volatility sizing and exposure controls','kind':'challenger'},
     'alternative-benchmark-v1':{'family':'alternative','policy':'SPY raw price buy-and-hold, next-open cost','kind':'benchmark'},
     'etf-benchmark-v1':{'family':'quant','policy':'equal initial allocation to five ETFs, buy-and-hold, next-open cost','kind':'benchmark'},
 }
-SHADOWS={'alternative':('alternative-65-v1','alternative-55-v1','alternative-contract-v2','alternative-insider-v2','alternative-multi-v2'),'quant':('etf-trend-20-80-v1','etf-ensemble-majority-v1','etf-ensemble-regime-v1')}
+SHADOWS={'alternative':('alternative-65-v1','alternative-55-v1','alternative-contract-v2','alternative-insider-v2','alternative-multi-v2','alternative-risk-v1'),'quant':('etf-trend-20-80-v1','etf-ensemble-majority-v1','etf-ensemble-regime-v1','etf-ensemble-risk-v1')}
 BENCHMARK={'alternative':'alternative-benchmark-v1','quant':'etf-benchmark-v1'}
 PRIMARY={'alternative':'alternative-primary','quant':'etf-primary'}
 
@@ -63,6 +67,11 @@ def advance(fund,session,marks,now,previous_session=None):
     if last and last>session:raise ValueError('simulation cannot move backward')
     validate(fund)
     marks=valid_marks(marks)
+    before={'equity':fund['equity'],'positions':deepcopy(fund['positions']),'valuation_complete':fund.get('valuation_complete',True)}
+    quarantines=risk.suspected_discontinuities(fund,marks)
+    for s,flag in quarantines.items():
+        fund['positions'][s]['price_quarantine']={**flag,'first_flagged_session':flag.get('first_flagged_session',session)}
+        marks.pop(s,None)
     audit=[]
     cash_before=fund['cash']
     net_flow=0.
@@ -72,12 +81,15 @@ def advance(fund,session,marks,now,previous_session=None):
         row={'symbol':symbol,'side':intent['side'],'intent_session':intent['session']}
         audit.append(row)
         if intent['session']!=previous_session or symbol not in marks:
-            row['result']='expired_missed_session' if intent['session']!=previous_session else 'expired_missing_price'
+            row['result']='expired_missed_session' if intent['session']!=previous_session else 'price_quarantined' if symbol in quarantines else 'expired_missing_price'
             continue
         side=intent['side'];base=marks[symbol]['open'];pos=fund['positions'].get(symbol)
         px=base*(1+COST if side=='buy' else 1-COST)
         if side=='buy' and not pos:
-            budget=min(fund['cash'],intent['budget'])
+            approved,blocker=risk.fill_budget(fund,symbol,intent,marks)
+            if blocker:
+                row['result']='risk_at_open:'+blocker;continue
+            budget=min(fund['cash'],approved)
             if not positive(budget):
                 row['result']='insufficient_cash';continue
             qty=floor(budget/px*1000000)/1000000
@@ -114,6 +126,8 @@ def advance(fund,session,marks,now,previous_session=None):
     fund['history'].append({'session':session,'equity':equity,'complete':complete})
     fund['history']=fund['history'][-400:];fund['trades']=fund['trades'][-500:]
     validate(fund)
+    daily_fills=[t for t in fund['trades'] if t['session']==session]
+    risk.record_attribution(fund,risk.attribution(before,fund,marks,session,daily_fills),gap=bool(last and last!=previous_session))
 
 
 def plan_buy(fund,symbol,session,reason,fraction,limit):
