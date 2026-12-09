@@ -33,7 +33,7 @@ with sync_playwright() as p:
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),f'{width} {family} {tab}: overflow'
                 if tab=='Signals' and family=='Alternative data':
                     page.get_by_label('Search signals').fill('RTX')
-                    page.get_by_role('button',name='RTX Synthetic fixture only').click()
+                    page.locator('.v4-event-link').filter(has_text='Synthetic fixture only').click()
                     page.get_by_role('region',name='Signal evidence').wait_for()
                     page.get_by_role('button',name='Close',exact=True).click()
                 if tab=='Research':
