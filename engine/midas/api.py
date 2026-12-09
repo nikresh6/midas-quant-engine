@@ -308,6 +308,9 @@ def _fund_job():
 
 @app.on_event('startup')
 def initialize_funds_on_start():
+    # Local fixture acceptance must never start external source scans or mutate fixture ledgers.
+    # This opt-out is restricted to explicit development validation, never production.
+    if os.getenv('MIDAS_ENV')=='development' and os.getenv('MIDAS_LOCAL_VALIDATION')=='true':return
     # A single bounded startup task initializes new funds even after the old cron window.
     # No user request, broker orders, or expensive backtest is required.
     from threading import Thread

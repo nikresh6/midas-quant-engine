@@ -15,3 +15,5 @@ Scope: existing PR #41, branch midas/v4-evidence-engine, existing Render and Net
 
 ## Stop / recovery
 No merge if backup, final checks or coordinated release approval are missing. No extra deploy after failure; retain existing production and diagnose. If backend acceptance fails, do not publish frontend. Application rollback only after review; never delete evidence or revert the production database destructively. Keep broker flags false. Corporate actions remain quarantined and require reviewed reconciliation; genuine alpha and current coverage cannot be established by synthetic tests.
+
+Local browser acceptance sets MIDAS_LOCAL_VALIDATION=true in development only; this suppresses the startup source scan. Production must not use this flag. Browser fixture and all API tests are isolated from genuine market observations.

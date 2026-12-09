@@ -14,6 +14,7 @@ def store(tmp_path,monkeypatch):
     monkeypatch.setenv('MIDAS_ENV','development')
     monkeypatch.setenv('MIDAS_SQLITE_PATH',str(tmp_path/'v4.sqlite'))
     monkeypatch.setenv('MIDAS_API_TOKEN','fixture-token')
+    monkeypatch.setenv('MIDAS_LOCAL_VALIDATION','true')
     monkeypatch.setenv('MIDAS_PAPER_ORDERS_ENABLED','false')
     monkeypatch.setenv('MIDAS_AUTO_PAPER_ENABLED','false')
     return Storage()
@@ -75,3 +76,10 @@ def test_fund_projection_failure_does_not_hide_independent_research(store,monkey
     assert data['research_ready'] is True
     assert data['fund_projection_status']=='unavailable' and data['experimental_funds'] is None
     assert data['paper_execution_enabled'] is False
+
+def test_local_browser_acceptance_never_starts_external_fund_bootstrap(store,monkeypatch):
+    from midas.api import initialize_funds_on_start
+    monkeypatch.setenv('MIDAS_LOCAL_VALIDATION','true')
+    def forbidden(*args,**kwargs):raise AssertionError('Local validation may not start background work')
+    monkeypatch.setattr('threading.Thread',forbidden)
+    initialize_funds_on_start()
