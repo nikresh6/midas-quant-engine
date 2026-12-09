@@ -291,7 +291,64 @@ def timely(now,session):
     return local.date().isoformat()==session and local.weekday()<5 and (local.hour,local.minute)>=(16,45)
 
 
-def run_symbol(store,symbol,bars,training_count,candidates,retired,provider,now,record_forward):
+def resolve_forward(store,model,bars,calendar,now):
+    """Resolve only actually saved decisions against verified next two sessions.
+
+    This conservative adjusted-close proxy is separate from raw-price fills.
+    Missing calendar or marks remain unresolved, never a zero return.
+    """
+    symbol=model['symbol'];mid=model['model_id']
+    prefix='ensemble:decision:v1:'+symbol+':'
+    outcome_prefix='ensemble:outcome:v1:'+symbol+':'
+    decisions=store.state_prefix(prefix,limit=1000)
+    outcomes=store.state_prefix(outcome_prefix,limit=1000)
+    known={r['session'] for r in outcomes if r.get('model_id')==mid}
+    lookup={b['t'][:10]:float(b['c']) for b in bars}
+    days=sorted({r['date'] for r in (calendar or [])})
+    new=0
+    for d in decisions:
+        day=d.get('session')
+        if d.get('model_id')!=mid or day in known or day not in days:continue
+        i=days.index(day)
+        if i+2>=len(days):continue
+        entry,exit=days[i+1:i+3]
+        if entry not in lookup or exit not in lookup:continue
+        try:
+            observed=datetime.fromisoformat(d['observed_at'])
+            signals=d['signals']
+            if (not timely(observed,day) or observed>now or set(signals)!=set(POLICIES)
+                or any(type(v) not in (int,float) or v not in (0.,1.) for v in signals.values())):continue
+        except (KeyError,ValueError,TypeError):continue
+        raw=lookup[exit]/lookup[entry]-1
+        if not np.isfinite(raw) or raw<=-1:continue
+        outcome={'model_id':mid,'symbol':symbol,'session':day,'entry_session':entry,'exit_session':exit,
+                 'resolved_at':now.isoformat(),'provider':model['provider'],'signals':signals,
+                 'benchmark_return':raw,'returns':{k:float(v*(raw-2*COST)) for k,v in signals.items()}}
+        if any(r<=-1 for r in outcome['returns'].values()):continue
+        if store.state_once(outcome_prefix+day,outcome):new+=1
+    if new:outcomes=store.state_prefix(outcome_prefix,limit=1000)
+    rows=sorted((r for r in outcomes if r.get('model_id')==mid),key=lambda r:r['session'])
+    n=len(rows)
+    summary={'sessions':n,'pending_or_unresolved':max(0,len([d for d in decisions if d.get('model_id')==mid])-n),
+             'calendar_status':'verified_recent_sessions' if days else 'unavailable',
+             'window_limit':1000,'first_decision':rows[0]['session'] if rows else None,
+             'last_decision':rows[-1]['session'] if rows else None,
+             'method':'One-bar delayed adjusted-close proxy; 20 bps per active observation; not portfolio fills.',
+             'independent_program_level_holdout':False,'prospective_only':True,'paper_qualified':False,'policies':{}}
+    passive=np.array([r['benchmark_return'] for r in rows])
+    for policy in POLICIES:
+        earned=np.array([r['returns'][policy] for r in rows])
+        total=float(np.prod(1+earned)-1) if n else None
+        benchmark=float(np.prod(1+passive)-1) if n else None
+        summary['policies'][policy]={'return':total,'benchmark_return':benchmark,
+            'excess_return':total-benchmark if n else None,
+            'active_sessions':sum(r['signals'][policy]==1 for r in rows),
+            'metrics':metrics(earned) if n>=30 else None,
+            'benchmark_metrics':metrics(passive) if n>=30 else None}
+    return summary
+
+
+def run_symbol(store,symbol,bars,training_count,candidates,retired,provider,now,record_forward,calendar=None,clock=None):
     """Freeze once; on later dates compute only selected constituent signals."""
     session=bars[-1]['t'][:10]
     admissible=record_forward and timely(now,session)
@@ -309,10 +366,14 @@ def run_symbol(store,symbol,bars,training_count,candidates,retired,provider,now,
     else:
         result=report(model,bars,provider)
         result.update(data_fingerprint=fingerprint,provider=provider)
-    result['checked_at']=now.isoformat()
+    # Fit and report computation may be slow; never timestamp a newly saved
+    # decision before it actually exists. Tests supply a deterministic clock.
+    observed_at=clock() if clock else now
+    admissible=admissible and timely(observed_at,session)
+    result['checked_at']=observed_at.isoformat()
     if admissible and set(result['signals'])==set(POLICIES):
         decision={'version':VERSION,'model_id':model['model_id'],'symbol':symbol,'session':session,
-                  'observed_at':now.isoformat(),'signals':result['signals'],'votes':result['votes'],
+                  'observed_at':observed_at.isoformat(),'signals':result['signals'],'votes':result['votes'],
                   'regime':result['regime'],'data_fingerprint':fingerprint,'research_only':True}
         store.state_once(decision_key(symbol,session),decision)
         saved=store.get_state(decision_key(symbol,session))
@@ -321,6 +382,7 @@ def run_symbol(store,symbol,bars,training_count,candidates,retired,provider,now,
         result['forward_decision_saved']=True
     else:
         result['forward_decision_saved']=bool(store.get_state(decision_key(symbol,session)))
+    result['forward']=resolve_forward(store,model,bars,calendar,observed_at)
     store.set_state(latest_key(symbol),result)
     return result
 

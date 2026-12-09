@@ -144,3 +144,35 @@ def test_ensemble_intents_are_separate_and_forward_only(store,monkeypatch):
     assert not a['positions'] and not state['primary']['pending']
     sim.advance(a,'2026-12-07',{'SPY':{'open':100.,'close':101.}},now+timedelta(days=3),day)
     assert len(a['trades'])==1 and 'SPY' in a['positions']
+
+
+def test_outcomes_resolve_only_persisted_decisions_with_verified_sessions(store,monkeypatch):
+    bars=history();now=sample_time(bars);day=bars[-1]['t'][:10]
+    model=frozen_fixture(bars,now)
+    monkeypatch.setattr(e,'fit',lambda *a:model)
+    e.run_symbol(store,'SPY',bars,660,strategies(),[],'alpaca_sip',now,True)
+    next_days=[];d=now
+    while len(next_days)<2:
+        d+=timedelta(days=1)
+        if d.weekday()<5:next_days.append(d.date().isoformat())
+    new=bars+[{'t':next_days[0]+'T05:00:00Z','c':100.},{'t':next_days[1]+'T05:00:00Z','c':110.}]
+    calendar=[{'date':x} for x in [day]+next_days]
+    future=datetime.fromisoformat(next_days[-1]+'T23:00:00+00:00')
+    r=e.run_symbol(store,'SPY',new,660,strategies(),[],'alpaca_sip',future,False,calendar=[])
+    assert r['forward']['sessions']==0
+    r=e.run_symbol(store,'SPY',new,660,strategies(),[],'alpaca_sip',future,False,calendar=calendar)
+    assert r['forward']['sessions']==1
+    assert r['forward']['policies']['majority']['benchmark_return']==pytest.approx(.1)
+    assert r['forward']['policies']['majority']['metrics'] is None
+    assert store.get_state(e.decision_key('SPY',next_days[-1])) is None
+    r2=e.run_symbol(store,'SPY',new,660,strategies(),[],'alpaca_sip',future,False,calendar=calendar)
+    assert r2['forward']==r['forward']
+
+
+def test_computation_crossing_midnight_cannot_create_a_decision(store,monkeypatch):
+    bars=history();now=sample_time(bars);day=bars[-1]['t'][:10]
+    monkeypatch.setattr(e,'fit',lambda *a:frozen_fixture(bars,now))
+    r=e.run_symbol(store,'SPY',bars,660,strategies(),[],'alpaca_sip',now,True,
+                   clock=lambda:now+timedelta(days=1))
+    assert r['forward_decision_saved'] is False
+    assert store.get_state(e.decision_key('SPY',day)) is None

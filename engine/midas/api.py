@@ -105,15 +105,9 @@ def overview(x_midas_token: str | None = Header(default=None)):
                 result['errors'].append('Portfolio control unavailable: '+type(exc).__name__)
                 result['portfolio_control'] = None
 
-            from .etf_ensemble import latest_key, model_key
-            result['etf_ensembles']={}
-            for symbol in SYMBOLS:
-                ensemble=storage.get_state(latest_key(symbol))
-                if ensemble is not None:
-                    model=storage.get_state(model_key(symbol)) or {}
-                    result['etf_ensembles'][symbol]={**ensemble,'model_audit':{
-                        k:model.get(k) for k in ('frozen_at','registry_count','candidates','unavailable_candidates',
-                                                'clusters','correlation_checks','walk_forward','multiple_testing','selection_scope')}}
+            from .etf_ensemble import latest_key
+            result['etf_ensembles']={symbol:ensemble for symbol in SYMBOLS
+                                    if (ensemble:=storage.get_state(latest_key(symbol))) is not None}
             from .experimental_funds import read_funds, SCAN_KEY
             fund_state=read_funds(storage)
             result['experimental_funds']={k:v for k,v in fund_state.items() if k!='learning_state'} if fund_state else None
@@ -157,6 +151,21 @@ def overview(x_midas_token: str | None = Header(default=None)):
         result['errors'].append('Research storage unavailable: '+type(err).__name__)
     from .diagnostics import overview_payload
     return overview_payload(dashboard_payload(result))
+
+
+@app.get('/v1/research/etf-ensemble/{symbol}')
+def etf_ensemble_audit(symbol: str, x_midas_token: str | None = Header(default=None)):
+    """Bounded, authenticated drill-down; no large repeated audits in overview."""
+    require_token(x_midas_token)
+    if symbol not in SYMBOLS:raise HTTPException(404,'Unknown ETF')
+    from .etf_ensemble import latest_key, model_key
+    storage=Storage()
+    with storage.read_snapshot():
+        model=storage.get_state(model_key(symbol))
+        latest=storage.get_state(latest_key(symbol))
+    if model is None:raise HTTPException(404,'No frozen ensemble model')
+    return {'model':{k:v for k,v in model.items() if k not in ('normalized_training_prices','training_dates')},
+            'latest':latest,'research_only':True}
 
 
 @app.post('/v1/jobs/tick', status_code=202)

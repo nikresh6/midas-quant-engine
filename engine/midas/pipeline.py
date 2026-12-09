@@ -259,6 +259,12 @@ def run_research(period, now=None, record_forward=True):
         # No influence on legacy ranking, matching, paper approvals or optimization.
         from .etf_ensemble import run_symbol, latest_key
         cohort=store.get_state('research-history-provider:v3') or 'alpaca_sip'
+        try:
+            from .research_calendar import market_calendar
+            ensemble_calendar=market_calendar(broker,datetime.now(timezone.utc))
+        except Exception as exc:
+            ensemble_calendar=[]
+            errors.append('ETF ensemble outcome calendar: '+type(exc).__name__)
         for symbol in SYMBOLS:
             if symbol not in training_counts:continue
             try:
@@ -266,7 +272,8 @@ def run_research(period, now=None, record_forward=True):
                 same_day=observed_at.astimezone(ET).date()==now.astimezone(ET).date()
                 asset_retired=[k.split(':',1)[1] for k in (store.get_state('retirement:keys:v3') or []) if k.startswith(symbol+':')]
                 ensemble=run_symbol(store,symbol,data[symbol],training_counts[symbol],idea['candidates'],
-                                    asset_retired,cohort,observed_at,record_forward and same_day)
+                                    asset_retired,cohort,observed_at,record_forward and same_day,
+                                    calendar=ensemble_calendar,clock=lambda:datetime.now(timezone.utc))
                 ensemble_results.append({k:ensemble.get(k) for k in ('symbol','status','model_id','asof','forward_decision_saved')})
             except Exception as exc:
                 errors.append(f"ETF ensemble {symbol}: {type(exc).__name__}: {str(exc)[:120]}")
