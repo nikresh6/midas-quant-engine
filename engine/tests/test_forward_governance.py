@@ -139,3 +139,21 @@ def test_frozen_predictions_stamped_and_no_posthoc_substitute():
     assert g.stamped_utilities([[row]],challenger)==([.04],[.04],1,1)
     row.pop('weight_predictions')
     assert g.stamped_utilities([[row]],challenger) is None
+
+
+def test_matched_horizon_comparison_needs_every_horizon():
+    state=e.initial()
+    e.admit(state,[signal()],DAY,NOW)
+    days=[DAY];d=date.fromisoformat(DAY)
+    while len(days)<61:
+        d+=timedelta(days=1)
+        if d.weekday()<5:days.append(str(d))
+    earlier=datetime.fromisoformat(days[20]+'T22:00:00+00:00')
+    e.resolve(state,Broker(days[:21]),earlier.date(),earlier)
+    assert e.summary(state)['matched_holding_periods']=={}
+    final=datetime.fromisoformat(days[-1]+'T22:00:00+00:00')
+    e.resolve(state,Broker(days),final.date(),final)
+    g=e.summary(state)['matched_holding_periods']['SEC Form 4']['all']
+    assert g['events']==1 and set(g['horizons'])=={'1','5','10','20','60'}
+    assert g['horizons']['60']['excess_return']>0
+    assert not state['pending']

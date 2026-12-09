@@ -164,6 +164,6 @@ def test_snapshot_carries_rejected_signal_policy_and_provenance(store,monkeypatc
     funds.run_family(store,Broker(),now('2026-12-04'),'alternative')
     snap=store.get_state('simulation:session:v2:alternative:2026-12-04')
     assert snap['signals'][0]['url']=='https://example.invalid/source'
-    assert all(v=='score_or_evidence_gate' for k,v in snap['signals'][0]['decisions'].items() if k.endswith('v1') or k=='alternative-primary')
-    assert all(v=='source_specific_gate' for k,v in snap['signals'][0]['decisions'].items() if k.endswith('v2'))
+    assert all(v=='score_or_evidence_gate' for k,v in snap['signals'][0]['decisions'].items() if k in ('alternative-65-v1','alternative-55-v1','alternative-primary'))
+    assert all(v=='source_specific_gate' for k,v in snap['signals'][0]['decisions'].items() if k.endswith('v2') or k=='alternative-risk-v1')
     assert snap['policies']['alternative-55-v1']['threshold']==55

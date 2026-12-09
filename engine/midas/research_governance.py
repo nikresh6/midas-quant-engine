@@ -57,6 +57,7 @@ def frozen_policy(strategy_id,store=None):
             'min_active_days':MIN_ACTIVE_DAYS,'cost':sim.COST,'version':VERSION}
     from . import portfolio_risk as risk
     if strategy_id in alpha.SHADOWS or strategy_id==risk.ALT:policy['source_model']=alpha.policy_summary()
+    policy['accounting_guard_version']=risk.VERSION
     if strategy_id in risk.RULES:policy['portfolio_risk']=risk.policy(strategy_id)
     if strategy_id.startswith('etf-ensemble-'):
         from .etf_ensemble import model_key

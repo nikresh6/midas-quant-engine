@@ -211,6 +211,8 @@ def read_funds(store):
     result['comparisons']={}
     result['research_governance']={}
     result['portfolio_risk']={}
+    from . import portfolio_risk as risk
+    result['risk_policies']={key:risk.policy(key) for key in risk.RULES}
     for family,state in families.items():
         if state is None:continue
         result[family]=state['primary']
@@ -498,6 +500,12 @@ def run_family(store,broker,now,family):
     state['comparisons']={key:sim.compare(ledger,benchmark) for key,ledger in ledgers.items()}
     from . import portfolio_risk as risk
     state['portfolio_risk']={key:risk.diagnostics(ledger,benchmark,key) for key,ledger in {**ledgers,benchmark['strategy_id']:benchmark}.items()}
+    # Explicit new risk intent sizes and blocked entries for audit/UI.
+    for key in risk.RULES:
+        if key not in ledgers:continue
+        state['portfolio_risk'][key]['planned_buys']=[{'symbol':s,'budget':p['budget'],'group':risk.group(key,s),
+            'target_budget':p['reason'].get('target_budget'),'binding_limit':p['reason'].get('binding_limit')}
+            for s,p in ledgers[key]['pending'].items() if p['side']=='buy']
     from . import research_governance as governance
     g=state.get('governance_state') or governance.initial()
     evidence_delta={};review_delta=[]

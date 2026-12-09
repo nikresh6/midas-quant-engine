@@ -95,3 +95,24 @@ def test_risk_diagnostics_no_invented_metrics():
     out=r.diagnostics(f,b,r.ALT)
     assert out['cash_weight']==1 and out['gross_exposure']==0
     assert out['matched_metrics'] is None and out['drawdown']==0
+
+
+def test_opening_drawdown_and_persistent_peak_guard():
+    f=ledger(r.ETF)
+    f['peak_complete_equity']=13000.
+    assert r.plan(f,'SPY',DAY,{},context(.1))=='drawdown_pause'
+    f['pending']['SPY']={'side':'buy','session':DAY,'budget':1000.,'reason':{}}
+    sim.advance(f,'2026-12-09',{'SPY':{'open':100.,'close':100.}},NOW,DAY)
+    assert not f['positions']
+    assert f['execution_audit'][0]['result']=='risk_at_open:drawdown_pause'
+    assert f['peak_complete_equity']==13000.
+
+def test_benchmark_exposure_group_and_first_fill_cost_in_metrics():
+    f=ledger('etf-benchmark-v1')
+    f['pending']['SPY']={'side':'buy','session':DAY,'budget':1000.,'reason':{}}
+    sim.advance(f,'2026-12-09',{'SPY':{'open':100.,'close':100.}},NOW,DAY)
+    f['invested_session']='2026-12-09'
+    out=r.diagnostics(f,f,'etf-benchmark-v1')
+    assert out['group_weights']['equity']>0
+    assert out['matched_metrics']['start']==DAY
+    assert out['matched_metrics']['return']<0

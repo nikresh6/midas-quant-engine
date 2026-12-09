@@ -123,6 +123,9 @@ def advance(fund,session,marks,now,previous_session=None):
         pos.update(mark=marks[symbol]['close'],mark_session=session,mark_stale=False)
     equity=fund['cash']+sum(p['qty']*p.get('mark',p['entry']) for p in fund['positions'].values())
     fund.update(equity=equity,last_session=session,valuation_complete=complete,execution_audit=audit)
+    # Keep the actual running peak even after the chart history rolls off.
+    old_peaks=[r['equity'] for r in fund['history'] if r.get('complete') and positive(r.get('equity'))]
+    fund['peak_complete_equity']=max([fund.get('capital',CAPITAL),fund.get('peak_complete_equity',0.),*old_peaks,*([equity] if complete else [])])
     fund['history'].append({'session':session,'equity':equity,'complete':complete})
     fund['history']=fund['history'][-400:];fund['trades']=fund['trades'][-500:]
     validate(fund)

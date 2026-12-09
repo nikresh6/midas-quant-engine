@@ -49,7 +49,7 @@ def policy(strategy_id):
 
 
 def group(strategy_id,symbol):
-    return (ETF_GROUPS if strategy_id==ETF else SECTORS).get(symbol,'unknown')
+    return (ETF_GROUPS if strategy_id.startswith('etf-') else SECTORS).get(symbol,'unknown')
 
 
 def exposure(fund,strategy_id,marks=None):
@@ -70,7 +70,7 @@ def exposure(fund,strategy_id,marks=None):
 def drawdown(fund):
     # Only the actual running peak from complete marks. No synthetic history.
     rows=[r['equity'] for r in fund.get('history',[]) if r.get('complete') and positive(r.get('equity'))]
-    peak=max([fund.get('capital',10000.),*rows])
+    peak=max([fund.get('capital',10000.),fund.get('peak_complete_equity',0.),*rows])
     if not fund.get('valuation_complete') or not positive(fund.get('equity')):return None
     return fund['equity']/peak-1
 
@@ -118,6 +118,10 @@ def fill_budget(fund,symbol,intent,marks):
     sid=fund.get('strategy_id')
     if sid not in RULES:return intent['budget'],None
     rule=RULES[sid]
+    opening_equity,_,_,missing=exposure(fund,sid,marks)
+    if missing or not positive(opening_equity):return 0.,'risk_marks_unavailable'
+    peak=max(fund.get('capital',10000.),fund.get('peak_complete_equity',0.),*(r['equity'] for r in fund.get('history',[]) if r.get('complete') and positive(r.get('equity'))))
+    if opening_equity/peak-1<=-rule['max_drawdown']:return 0.,'drawdown_pause'
     room,reason=budget_room(fund,sid,symbol,marks,reserve_pending=False)
     # Hold cash against the 10bp cost: gross exposure is at reference open;
     # spend no more than cap, leaving an extra conservative cost buffer.
@@ -153,7 +157,7 @@ def suspected_discontinuities(fund,marks):
             flags[s]=p['price_quarantine'];continue
         if positive(old) and positive(bar.get('open')):
             ratio=bar['open']/old
-            if ratio<.5 or ratio>1.8:
+            if ratio<=.5 or ratio>=1.8:
                 flags[s]={'reason':'unverified_raw_price_discontinuity','previous_mark':old,'opening_price':bar['open'],
                           'ratio':ratio,'requires_review':True}
     return flags
@@ -237,7 +241,9 @@ def diagnostics(fund,benchmark,strategy_id):
     a={r['session']:r for r in fund.get('history',[])};b={r['session']:r for r in benchmark.get('history',[])}
     if not a or not b or not benchmark.get('invested_session'):return out
     # Require a common, contiguous complete window. Never silently drop gaps.
-    start=max(min(a),min(b),benchmark['invested_session'])
+    before=[d for d in b if d<benchmark['invested_session']]
+    if not before:return out
+    start=max(min(a),max(before))
     dates=sorted(d for d in a.keys()|b.keys() if d>=start)
     if len(dates)<2 or any(d not in a or d not in b or not a[d].get('complete') or not b[d].get('complete')
                            or not positive(a[d].get('equity')) or not positive(b[d].get('equity')) for d in dates):return out
