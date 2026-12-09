@@ -82,5 +82,7 @@ def project(store):
     # Old frontend already lists source health; new evidence remains separate
     # from assessed events and cannot modify a frozen portfolio decision.
     f['sources']={**f['sources'],**f['early_disclosure']['sources']}
+    from .contract_information import presentation as contract_information
+    f['contract_information_advantage']=contract_information(store)
     f['presentation_version']=VERSION
     return f

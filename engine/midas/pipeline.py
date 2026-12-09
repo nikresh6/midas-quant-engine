@@ -437,6 +437,19 @@ def tick(now=None):
                 outcomes.append({'job':'market-fingerprint',**repair})
         except Exception as exc:
             outcomes.append({'job':'market-fingerprint','status':'failed','error_type':type(exc).__name__})
+    # A separate forward-only contract research cohort; no existing fund
+    # weights or portfolio state can be changed by this scorer.
+    if plan['daily'] and supplied_now is None:
+        try:
+            from .contract_information import run_step as contract_score
+            from .experimental_funds import COMPANIES
+            actual=datetime.now(timezone.utc)
+            if actual.astimezone(ET).date()==now.astimezone(ET).date():
+                result=contract_score(store,Alpaca(),calendar,actual,COMPANIES)
+                if result['status'] not in ('already_saved','already_running_or_complete','outside_close_window'):
+                    outcomes.append({'job':'early-contract-score',**result})
+        except Exception as exc:
+            outcomes.append({'job':'early-contract-score','status':'failed','error_type':type(exc).__name__})
     # Bounded archive research, after primary fund work, separately leased.
     # No synthetic historical events enter prospective ledgers.
     if plan['daily']:

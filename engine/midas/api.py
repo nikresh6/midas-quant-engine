@@ -159,6 +159,19 @@ def forward_evidence_audit(family: str, session: str, x_midas_token: str | None 
             'research_only':True}
 
 
+@app.get('/v1/research/contract-information/{session}')
+def contract_information_audit(session: str, x_midas_token: str | None = Header(default=None)):
+    require_token(x_midas_token)
+    from datetime import date
+    from .contract_information import JOURNAL
+    try:
+        if date.fromisoformat(session).isoformat()!=session:raise ValueError('invalid date')
+    except ValueError:raise HTTPException(400,'Invalid session')
+    row=Storage().get_state(JOURNAL+session)
+    if row is None:raise HTTPException(404,'Session not recorded')
+    return row
+
+
 @app.get('/v1/research/alternative-history/{filing_date}')
 def alternative_history_audit(filing_date: str, x_midas_token: str | None = Header(default=None)):
     require_token(x_midas_token)
