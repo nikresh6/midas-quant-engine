@@ -339,6 +339,15 @@ class Storage(ResearchStore):
             db.cursor().execute('UPDATE research_jobs SET status='+mark+', result_json='+mark+
                                 ' WHERE job_key='+mark, (status, payload, key))
 
+    def job_status(self, key):
+        """Read one exact job; never claim or modify its lease."""
+        mark = '%s' if self.host else '?'
+        with self.connect() as db:
+            cur = db.cursor()
+            cur.execute('SELECT status, attempts FROM research_jobs WHERE job_key='+mark, (key,))
+            row = cur.fetchone()
+        return {'status':row[0], 'attempts':row[1]} if row else None
+
     def recent_jobs(self, limit=8):
         with self.connect() as db:
             cur = db.cursor()

@@ -118,6 +118,8 @@ def test_daily_audit_persists_window_reports_without_creating_forward_evidence()
             self.reports[key] = (period, summary)
         def enqueue_stress(self, *args, **kwargs):
             return True
+        def get_state(self, key):
+            return self.states.get(key)
         def set_state(self, key, value):
             self.states[key] = value
 

@@ -266,28 +266,80 @@ def prices(broker, symbols, day, now):
                 out[symbol]={'open':float(bar['o']),'close':float(bar['c'])}
     return out
 
+def etf_decision(store, symbol, session, now):
+    """Read a contemporaneously persisted model decision, not a retrospective report."""
+    report = store.get_state('analog-latest:'+symbol) or {}
+    latest = report.get('latest') or {}
+    model = report.get('model_id')
+    if report.get('status') == 'EVALUATION_BLOCKED':
+        return None, 'evaluation_blocked'
+    if not isinstance(model, str) or not model:
+        return None, 'model_missing'
+    if latest.get('date') != session:
+        return None, 'stale_or_missing_session'
+    saved = store.get_state(f'analog-decision:{model}:{symbol}:{session}') or {}
+    try:
+        created = datetime.fromisoformat(saved['created_at'])
+        local = created.astimezone(NY)
+        valid = (created.tzinfo is not None and created.utcoffset() is not None
+                 and created <= now and str(local.date()) == session
+                 and (local.hour, local.minute) >= (16, 30))
+    except (KeyError, ValueError, TypeError):
+        valid = False
+    signal = saved.get('signal')
+    if (not valid or saved.get('model_id') != model or saved.get('date') != session
+            or type(signal) not in (int, float) or signal not in (0., 1.)):
+        return None, 'no_verified_forward_decision'
+    if latest.get('signal') != signal:
+        return None, 'report_decision_mismatch'
+    return saved, 'signal_buy' if signal == 1 else 'signal_cash'
+
+
+def daily_fund_readiness(store, now):
+    """Avoid consuming the daily fund lease while the ETF research is still running."""
+    from .pipeline import daily_job_key
+    local = now.astimezone(NY)
+    key = daily_job_key(local.strftime('%Y%m%d'))
+    job = store.job_status(key)
+    if not job:
+        return 'daily_research_not_started'
+    if job['status'] == 'completed':
+        return 'ready'
+    if job['status'] == 'failed' and job['attempts'] >= 3:
+        return 'daily_research_exhausted'
+    return 'daily_research_pending'
+
+
 def advance(fund,session,marks,now,previous_session=None):
     """Fill only previously persisted intentions on the immediately following session.
     Missing prices leave positions unchanged; no invented marks, no same-day signals.
     """
     if fund['last_session']==session:return
+    execution_audit=[]
     for symbol,intent in sorted(list(fund['pending'].items()),key=lambda kv:kv[1]['side']!='sell'):
         if intent['session']>=session:continue
         del fund['pending'][symbol]
         if intent['session']!=previous_session or symbol not in marks:
+            execution_audit.append({'symbol':symbol,'side':intent['side'],'intent_session':intent['session'],
+                                    'result':'expired_missed_session' if intent['session']!=previous_session else 'expired_missing_price'})
             continue
         side=intent['side'];base=marks[symbol]['open'];pos=fund['positions'].get(symbol)
         px=base*(1+COST if side=='buy' else 1-COST)
         if side=='buy' and not pos:
             budget=min(fund['cash'],intent['budget'])
             qty=int(budget/px*1000000)/1000000
-            if qty<=0:continue
+            if qty<=0:
+                execution_audit.append({'symbol':symbol,'side':side,'result':'insufficient_cash'})
+                continue
             fund['cash']-=qty*px
             fund['positions'][symbol]={'qty':qty,'entry':px,'entry_session':session,'reason':intent['reason']}
         elif side=='sell' and pos:
             qty=pos['qty'];fund['cash']+=qty*px
             del fund['positions'][symbol]
-        else:continue
+        else:
+            execution_audit.append({'symbol':symbol,'side':side,'result':'position_no_longer_eligible'})
+            continue
+        execution_audit.append({'symbol':symbol,'side':side,'result':'simulated_fill'})
         fund['trades'].append({'symbol':symbol,'side':side,'qty':qty,'price':px,'session':session,
             'recorded_at':now.isoformat(),'reason':intent['reason'],'notional':qty*px,
             'execution':'Simulated IEX session open plus 10 bps adverse cost'})
@@ -297,7 +349,7 @@ def advance(fund,session,marks,now,previous_session=None):
             complete=False;pos['mark_stale']=True;continue
         pos.update(mark=marks[symbol]['close'],mark_session=session,mark_stale=False)
     equity=fund['cash']+sum(p['qty']*p.get('mark',p['entry']) for p in fund['positions'].values())
-    fund.update(equity=equity,last_session=session,valuation_complete=complete)
+    fund.update(equity=equity,last_session=session,valuation_complete=complete,execution_audit=execution_audit)
     fund['history'].append({'session':session,'equity':equity,'complete':complete})
     fund['history']=fund['history'][-400:]
     fund['trades']=fund['trades'][-500:]
@@ -367,31 +419,53 @@ def run(store,broker,now):
         if event.get('research_only'):continue
         event['assessment']=score_event(event,day,revenues.get(event['symbol']),independent,
                                         moves.get(event['symbol']),confirmation_checked,learned['weights'],learned['version'])
+    alternative_audit=[]
     for event in sorted(unseen,key=lambda x:(-(x.get('assessment',{}).get('score') or 0),-x['amount'],x['id'])):
         if event['id'] in seen:continue
         seen.add(event['id']);new.append(event)
         symbol=event['symbol']
-        if (symbol in alt['positions'] or symbol in alt['pending'] or len(alt['positions'])+sum(x['side']=='buy' for x in alt['pending'].values())>=10):continue
-        if event.get('research_only') or not alt.get('valuation_complete') or event['assessment']['decision']!='buy':continue
-        alt['pending'][symbol]={'side':'buy','session':session,'budget':min(CAPITAL,alt['equity'])*.05,'reason':event}
+        assessment=event.get('assessment') or {}
+        if event.get('research_only'): why='research_only'
+        elif assessment.get('decision')!='buy': why='score_or_evidence_gate'
+        elif not alt.get('valuation_complete'): why='incomplete_valuation'
+        elif symbol in alt['positions']: why='already_held'
+        elif symbol in alt['pending']: why='already_pending'
+        elif len(alt['positions'])+sum(x['side']=='buy' for x in alt['pending'].values())>=10: why='position_limit'
+        else:
+            why='buy_planned'
+            alt['pending'][symbol]={'side':'buy','session':session,'budget':min(CAPITAL,alt['equity'])*.05,'reason':event}
+        alternative_audit.append({'event_id':event['id'],'symbol':symbol,'result':why,
+                                  'score':assessment.get('score'),'coverage':assessment.get('coverage')})
     learning.track(learned,unseen,session)
     state['learning_state']=learned
     state['learning']=learning.summary(learned)
     alt['seen']=sorted(seen)
     state['events']=(new+state['events'])[:200]
+    etf_audit=[]
     for symbol in ETFS:
-        report=store.get_state('analog-latest:'+symbol) or {}
-        latest=report.get('latest') or {}
-        signal=latest.get('signal')
-        model=report.get('model_id')
-        if latest.get('date')!=session or signal not in (0.,1.) or not model:continue
+        latest,why=etf_decision(store,symbol,session,now)
+        audit={'symbol':symbol,'result':why}
+        etf_audit.append(audit)
+        if latest is None:continue
+        signal=latest['signal']
+        model=latest['model_id']
+        audit.update(model_id=model,signal=signal)
         reason={'title':f'MiDAS ETF model says {"buy" if signal==1 else "sell"} {symbol}','source':'MiDAS quantitative research',
                 'detail':str(model),'event_date':session,'observed_at':now.isoformat(),
                 'caveat':'Research model may not qualify for Alpaca execution; separate forward simulation.'}
         if signal==1 and symbol not in quant['positions'] and quant.get('valuation_complete'):
+            audit['result']='buy_planned'
             quant['pending'][symbol]={'side':'buy','session':session,'budget':min(CAPITAL,quant['equity'])*.2,'reason':reason}
         elif signal==0 and symbol in quant['positions']:
+            audit['result']='sell_planned'
             quant['pending'][symbol]={'side':'sell','session':session,'reason':reason}
+        elif signal==1 and not quant.get('valuation_complete'):
+            audit['result']='incomplete_valuation'
+        elif signal==1:
+            audit['result']='already_held'
+        else:
+            audit['result']='cash_signal'
+    state['decision_audit']={'session':session,'alternative':alternative_audit,'etf':etf_audit}
     state.update(sources=sources,updated_at=now.isoformat(),mode='FORWARD_SIMULATION',scoring_version=VERSION)
     # One atomic snapshot holds the state transition; never overwrite existing research keys.
     store.set_state(KEY,state)
@@ -409,6 +483,10 @@ def run_job(store=None,broker=None,now=None):
     local=now.astimezone(NY)
     if local.weekday()>=5 or (local.hour,local.minute)<(16,45):
         return discovery(store,now)
+    readiness=daily_fund_readiness(store,now)
+    if readiness not in ('ready','daily_research_exhausted'):
+        # Keep discovery available, but don't consume the once-per-session lease.
+        return {**discovery(store,now),'forward_status':'deferred','reason':readiness}
     key='funds:forward:'+local.date().isoformat()
     if not store.claim_job(key):return discovery(store,now)
     try:
