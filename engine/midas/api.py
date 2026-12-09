@@ -16,7 +16,7 @@ from .storage import Storage
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title='Midas Engine API', version='3.0.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
+app = FastAPI(title='Midas Engine API', version='4.0.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
 # No wildcard CORS. Netlify proxies these requests server-to-server.
 
 def require_token(token: str | None):
@@ -27,7 +27,7 @@ def require_token(token: str | None):
 @app.get('/health')
 def health():
     # Only operational metadata is public, never account or strategy results.
-    result = {'service':'midas-engine','version':'3.0.0','status':'up',
+    result = {'service':'midas-engine','version':'4.0.0','status':'up',
               'checked_at':datetime.now(timezone.utc).isoformat(),
               'commit':os.getenv('RENDER_GIT_COMMIT')}
     try:
@@ -108,37 +108,18 @@ def overview(x_midas_token: str | None = Header(default=None)):
             from .etf_ensemble import latest_key
             result['etf_ensembles']={symbol:ensemble for symbol in SYMBOLS
                                     if (ensemble:=storage.get_state(latest_key(symbol))) is not None}
-            from .experimental_funds import read_funds, SCAN_KEY
-            fund_state=read_funds(storage)
-            result['experimental_funds']={k:v for k,v in fund_state.items() if k!='learning_state'} if fund_state else None
-            scan=storage.get_state(SCAN_KEY)
-            if scan and result['experimental_funds'] is not None:
-                f=result['experimental_funds']
-                if scan.get('checked_at','')>f.get('updated_at',''):
-                    f['sources']={**f.get('sources',{}),**scan['sources']};f['discovery_checked_at']=scan['checked_at']
-                    known={e['id'] for e in f.get('events',[])}
-                    # Keep the existing deployed dashboard compatible while frontend credits are exhausted.
-                    # This is a presentation copy, not a trade or learning ledger mutation.
-                    discoveries=[e for e in scan['events'] if e['id'] not in known]
-                    f['discovery_events']=discoveries[:200]
-                    # Keep assessed decisions first for older clients; no ledger mutation.
-                    f['events']=(f.get('events',[])+discoveries)[:200]
-                    for source in f['sources'].values():
-                        if source.get('checked_at'):
-                            source['note']=source.get('note','')+' Last source check: '+source['checked_at'][:16]+' UTC.'
+            # Fund projection failure must not hide the independent ETF research or
+            # make an unavailable balance look like a successfully initialized ledger.
             result['fund_jobs']=[j for j in result['jobs'] if j['key'].startswith('funds:')][:5]
-            if result['experimental_funds'] is not None:
-                f=result['experimental_funds']
-                f['last_decision_at']=f.get('updated_at')
-                f['scored_findings_count']=sum(e.get('assessment',{}).get('score') is not None for e in f.get('events',[]))
-                f['unscored_findings_count']=sum(e.get('assessment',{}).get('score') is None for e in f.get('events',[]))
-                from .alternative_alpha import policy_summary
-                f['source_model_policy']=policy_summary()
-                from .alternative_history import SUMMARY_KEY
-                f['historical_event_study']=storage.get_state(SUMMARY_KEY) or {'status':'not_collected','research_only':True,'validated_alpha':False}
-                assessments=[e['source_assessment'] for e in f.get('events',[]) if e.get('source_assessment')]
-                f['source_model_summary']={'assessed':len(assessments),'qualified':sum(a['qualified'] for a in assessments),
-                    'research_only':sum(a['status']=='research_only' for a in assessments),'unscored':sum(a['opportunity_score'] is None for a in assessments)}
+            try:
+                from .fund_presentation import project
+                result['experimental_funds']=project(storage)
+                result['fund_projection_status']='recorded' if result['experimental_funds'] is not None else 'not_initialized'
+            except Exception as exc:
+                logger.exception('Fund overview projection failed')
+                result['experimental_funds']=None
+                result['fund_projection_status']='unavailable'
+                result['errors'].append('Fund projection unavailable: '+type(exc).__name__)
             from .paper import enabled
             result['paper_opt_ins_enabled']=enabled()
             from .paper_policy import approval_valid
@@ -171,7 +152,10 @@ def forward_evidence_audit(family: str, session: str, x_midas_token: str | None 
     row=Storage().get_state('simulation:session:v2:'+family+':'+session)
     if row is None:raise HTTPException(404,'Session not recorded')
     return {'family':family,'session':session,'forward_evidence':row.get('forward_evidence_delta',{}),
-            'research_reviews':row.get('research_review_delta',[]),'research_only':True}
+            'research_reviews':row.get('research_review_delta',[]),'signals':row.get('signals',[]),
+            'ledgers':{key:{'fills':ledger.get('fills',[]),'execution_audit':ledger.get('execution_audit',[]),
+                            'valuation_complete':ledger.get('valuation_complete')} for key,ledger in row.get('ledgers',{}).items()},
+            'research_only':True}
 
 
 @app.get('/v1/research/alternative-history/{filing_date}')

@@ -315,7 +315,7 @@ def alternative_decisions(state,store,broker,now,day,session):
     state['source_model_policy']=alpha.policy_summary()
     alternative_audit=[]
     registry=[]
-    for event in sorted(unseen,key=lambda x:(-(x.get('assessment',{}).get('score') or 0),-x['amount'],x['id'])):
+    for event in sorted(unseen,key=lambda x:(-((x.get('assessment') or {}).get('score') or 0),-x['amount'],x['id'])):
         if event['id'] in seen:continue
         seen.add(event['id']);new.append(event)
         symbol=event['symbol']
