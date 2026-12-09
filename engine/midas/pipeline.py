@@ -303,35 +303,17 @@ def run_research(period, now=None, record_forward=True):
         if training_counts:
             from .stress_review import drain
             from .research_runtime import enrich_rows, weekly_review
-            from .market_state import historical_twins, walk_forward
+            from .market_state import walk_forward
+            from .market_freshness import refresh, completed_session
             drain(store)
-            # New price-cohort namespace leaves the original immutable model
-            # untouched. Never silently refit within a frozen cohort.
-            cohort=store.get_state('research-history-provider:v3') or 'alpaca_sip'
-            model_key='market-state:model:v4:'+cohort
             try:
-                from .vintage_recovery import load_model
-                prior_model=load_model(store,model_key)
-                try:
-                    twins,model=historical_twins(data,prior_model)
-                except ValueError as exc:
-                    if prior_model is None or str(exc) != 'Market-state training vintage changed; review before refitting':
-                        raise
-                    vintage_recovery.verify(data)
-                    from .market_state import build
-                    _,_,_,model=build(data,prior_model['training_count'])
-                    twins,model=historical_twins(data,model)
-                    market_state_recovery = vintage_recovery.publish(model_key,prior_model,model,data)
-                if prior_model is None:
-                    store.state_once(model_key,model)
-                store.set_state('market-state:latest:v3',twins)
-                store.set_state('market-state:error:v3',None)
-            except (ValueError,KeyError,IndexError) as exc:
-                errors.append('Market fingerprint: '+str(exc)[:120])
-                store.set_state('market-state:error:v3',{'at':now.isoformat(),'type':type(exc).__name__})
+                from .research_calendar import market_calendar
+                expected=completed_session(market_calendar(broker,now),now)
+                market_state_recovery=refresh(store,broker,now,data,expected)
+            except Exception as exc:
+                errors.append('Market fingerprint: '+type(exc).__name__)
+                store.set_state('market-state:error:v3',{'at':now.isoformat(),'type':type(exc).__name__,'status':'stale'})
             try:
-                # Explicit control comparison is diagnostic and cannot
-                # approve orders or count as independent forward evidence.
                 comparison=walk_forward(data,max_decisions=60)
                 store.set_state('market-state:comparison:v3',comparison)
             except (ValueError,KeyError,IndexError) as exc:
@@ -373,6 +355,7 @@ def schedule(now):
             "paper": trading_day and (12, 0) <= (et.hour, et.minute) <= (15, 30)}
 
 def tick(now=None):
+    supplied_now=now
     now = now or datetime.now(timezone.utc)
     plan, store = schedule(now), Storage()
     try:
@@ -380,6 +363,18 @@ def tick(now=None):
     except Exception as exc:
         logger.error("midas_scheduler status=unavailable error_type=%s", type(exc).__name__)
         raise
+    # Real-time public discovery must not depend on Alpaca or full-registry
+    # research readiness. Explicit dated replay never polls current sources.
+    outcomes=[]
+    if supplied_now is None:
+        try:
+            from .early_contracts import scan
+            from .experimental_funds import COMPANIES
+            public_scan=scan(store,datetime.now(timezone.utc),COMPANIES)
+            if public_scan['status'] not in ('outside_window','already_running_or_complete'):
+                outcomes.append({'job':'early-disclosure',**public_scan})
+        except Exception as exc:
+            outcomes.append({'job':'early-disclosure','status':'failed','error_type':type(exc).__name__})
     from .research_calendar import market_calendar,admit,slot as research_slot
     try:
         calendar=market_calendar(Alpaca(),now)
@@ -388,7 +383,7 @@ def tick(now=None):
         store.set_state('scheduler_heartbeat',{'started_at':now.isoformat(),
             'finished_at':datetime.now(timezone.utc).isoformat(),'calendar_status':'unavailable',
             'error_type':type(exc).__name__})
-        return {'timestamp':now.isoformat(),'jobs':[],'schedule':{k:False for k in plan},
+        return {'timestamp':now.isoformat(),'jobs':outcomes,'schedule':{k:False for k in plan},
                 'error':'Exchange calendar unavailable; new research and paper execution not admitted'}
     jobs = []
     # Recover missed after-close research without inventing historical signals.
@@ -402,7 +397,6 @@ def tick(now=None):
         jobs.append(("midday", now.astimezone(CT).strftime("%Y%m%d")))
     if plan["daily"]:
         jobs.append(("daily", now.astimezone(CT).strftime("%Y%m%d")))
-    outcomes = []
     for period, slot in jobs:
         catchup = period == "daily_catchup"
         period = "daily" if catchup else period
@@ -433,6 +427,29 @@ def tick(now=None):
             outcomes.append({'job':'funds:forward',**run_job(store=store)})
         except Exception as exc:
             outcomes.append({'job':'funds:forward','status':'failed','error_type':type(exc).__name__})
+    # The market fingerprint is descriptive. Its refresh is independent of
+    # full-registry scoring, broker reconciliation, and fund decisions.
+    if plan['daily'] or plan['hourly'] or plan['midday']:
+        try:
+            from .market_freshness import repair_if_stale
+            repair=repair_if_stale(store,Alpaca(),calendar,now)
+            if repair['status'] not in ('current','newer_snapshot','awaiting_retry_or_exhausted'):
+                outcomes.append({'job':'market-fingerprint',**repair})
+        except Exception as exc:
+            outcomes.append({'job':'market-fingerprint','status':'failed','error_type':type(exc).__name__})
+    # A separate forward-only contract research cohort; no existing fund
+    # weights or portfolio state can be changed by this scorer.
+    if plan['daily'] and supplied_now is None:
+        try:
+            from .contract_information import run_step as contract_score
+            from .experimental_funds import COMPANIES
+            actual=datetime.now(timezone.utc)
+            if actual.astimezone(ET).date()==now.astimezone(ET).date():
+                result=contract_score(store,Alpaca(),calendar,actual,COMPANIES)
+                if result['status'] not in ('already_saved','already_running_or_complete','outside_close_window'):
+                    outcomes.append({'job':'early-contract-score',**result})
+        except Exception as exc:
+            outcomes.append({'job':'early-contract-score','status':'failed','error_type':type(exc).__name__})
     # Bounded archive research, after primary fund work, separately leased.
     # No synthetic historical events enter prospective ledgers.
     if plan['daily']:

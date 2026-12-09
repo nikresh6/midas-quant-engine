@@ -27,7 +27,7 @@ def require_token(token: str | None):
 @app.get('/health')
 def health():
     # Only operational metadata is public, never account or strategy results.
-    result = {'service':'midas-engine','version':'4.0.0','status':'up',
+    result = {'service':'midas-engine','version':'4.0.0','release':'4.0-data-reliability','status':'up',
               'checked_at':datetime.now(timezone.utc).isoformat(),
               'commit':os.getenv('RENDER_GIT_COMMIT')}
     try:
@@ -87,6 +87,7 @@ def overview(x_midas_token: str | None = Header(default=None)):
                 result['strategies']=enrich_rows(storage,result['strategies'])
                 result['market_state']=storage.get_state('market-state:latest:v3') or {}
                 result['market_state_error']=storage.get_state('market-state:error:v3')
+                result['market_state_freshness']=storage.get_state('market-state:freshness:v1')
                 result['market_state_comparison']=storage.get_state('market-state:comparison:v3')
                 result['stress_review']=storage.stress_status()
                 result['stress_review']['coverage']=[x for symbol in SYMBOLS for x in (storage.get_state('stress-coverage:v3:'+symbol) or [])]
@@ -156,6 +157,19 @@ def forward_evidence_audit(family: str, session: str, x_midas_token: str | None 
             'ledgers':{key:{'fills':ledger.get('fills',[]),'execution_audit':ledger.get('execution_audit',[]),
                             'valuation_complete':ledger.get('valuation_complete')} for key,ledger in row.get('ledgers',{}).items()},
             'research_only':True}
+
+
+@app.get('/v1/research/contract-information/{session}')
+def contract_information_audit(session: str, x_midas_token: str | None = Header(default=None)):
+    require_token(x_midas_token)
+    from datetime import date
+    from .contract_information import JOURNAL
+    try:
+        if date.fromisoformat(session).isoformat()!=session:raise ValueError('invalid date')
+    except ValueError:raise HTTPException(400,'Invalid session')
+    row=Storage().get_state(JOURNAL+session)
+    if row is None:raise HTTPException(404,'Session not recorded')
+    return row
 
 
 @app.get('/v1/research/alternative-history/{filing_date}')

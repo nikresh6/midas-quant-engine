@@ -39,9 +39,12 @@ def validate_history(bars, cutoff):
         raise AlpacaError('Daily history has insufficient session coverage')
 
 
-def daily_history(broker, store, symbols, now=None):
+def daily_history(broker, store, symbols, now=None, required_session=None):
     now = now or datetime.now(timezone.utc)
     cutoff = completed_cutoff(now)
+    def require_latest(bars):
+        if required_session and bars[-1]['t'][:10]!=required_session:
+            raise AlpacaError('Completed exchange session unavailable: '+required_session)
     # A separately ingested, consistent-vintage long-history cache can replace
     # the 2016-limited provider cohort. Never splice Yahoo and Alpaca prices.
     provider=store.get_state('research-history-provider:v3') or 'alpaca_sip'
@@ -60,6 +63,7 @@ def daily_history(broker, store, symbols, now=None):
             validate_etf_history(symbol,bars,cutoff)
             if (cutoff-datetime.fromisoformat(bars[-1]['t']).date()).days>7:
                 raise AlpacaError('Long-history cache stale; refresh the same provider')
+            require_latest(bars)
             result[symbol]=bars
         return result
 
@@ -69,6 +73,7 @@ def daily_history(broker, store, symbols, now=None):
         if cached and cached.get('cutoff') == cutoff.isoformat():
             try:
                 validate_history(cached['bars'], cutoff)
+                require_latest(cached['bars'])
                 data[symbol] = cached['bars']
                 continue
             except (AlpacaError, KeyError, ValueError, TypeError):
@@ -97,6 +102,7 @@ def daily_history(broker, store, symbols, now=None):
                     old.update({b['t']:b for b in incoming})
                     bars=sorted(old.values(),key=lambda b:b['t'])
             validate_history(bars,cutoff)
+            require_latest(bars)
             pending[symbol]=bars
         for symbol,bars in pending.items():
             data[symbol]=bars

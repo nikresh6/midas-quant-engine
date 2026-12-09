@@ -204,6 +204,8 @@ def run_step(store,broker,now):
     Only called after close research; separate state keys and job lease.
     """
     if '@' not in ingest.sec_agent():return {'status':'setup_required'}
+    access=ingest.sec_backoff(store,now)
+    if access:return {'status':'source_deferred','reason':'SEC access cooldown',**access}
     issuer_cache=store.get_state(ingest.MAP_KEY) or {}
     issuers=issuer_cache.get('issuers') or {}
     if not issuers or ingest.age(now,issuer_cache.get('checked_at'))>30*86400:return {'status':'issuer_map_unavailable'}
@@ -222,14 +224,18 @@ def run_step(store,broker,now):
     client=None
     deadline=time.monotonic()+MAX_SECONDS
     try:
-        client=ingest.SECClient(ingest.sec_agent())
+        client=ingest.SECClient(ingest.sec_agent(),store,now)
         if 'sample' not in progress:
-            url=ingest.SEC_ROOT+f'edgar/daily-index/{day.year}/QTR{(day.month-1)//3+1}/master.{day:%Y%m%d}.idx'
-            try:index=ingest.parse_index(client.get(url,ingest.MAX_INDEX_BYTES),day,issuers)
+            try:index=ingest.historical_index(client,day,issuers)
             except Exception as exc:
-                attempts=progress.get('index_attempts',0)+1
-                store.set_state(progress_key,{'index_attempts':attempts,'last_error':ingest.error(exc)})
-                if attempts>=3 and ingest.status(exc)==404:
+                code=ingest.status(exc)
+                # Access restrictions/transient transport errors must not consume
+                # missing-index attempts or permanently exclude a filing day.
+                attempts=progress.get('index_attempts',0)+int(code==404 and progress.get('last_missing_date')!=str(now.astimezone(NY).date()))
+                store.set_state(progress_key,{**progress,'index_attempts':attempts,
+                    'last_missing_date':str(now.astimezone(NY).date()) if code==404 else progress.get('last_missing_date'),
+                    'last_error':ingest.error(exc),'last_attempt_at':now.isoformat()})
+                if attempts>=3 and code==404:
                     saved={'version':VERSION,'filing_date':filing,'status':'index_unavailable','sampled_filings':0,
                            'processed_filings':0,'results':[],'retrieved_at':now.isoformat()}
                     store.state_once(ROW_PREFIX+filing,saved)
@@ -249,7 +255,9 @@ def run_step(store,broker,now):
                 event=ingest.parse_purchase(raw,row,issuers,now)
                 processed[acc]={'done':True,'event':event,'attempts':old.get('attempts',0)+1}
             except Exception as exc:
-                processed[acc]={'done':False,'attempts':old.get('attempts',0)+1,**ingest.error(exc)}
+                # Only confirmed missing documents or invalid content consume terminal attempts.
+                permanent=ingest.status(exc)==404 or isinstance(exc,(ValueError,TypeError))
+                processed[acc]={'done':False,'attempts':old.get('attempts',0)+int(permanent),**ingest.error(exc)}
             store.set_state(progress_key,progress)
         if any(not processed.get(r['accession'],{}).get('done') and processed.get(r['accession'],{}).get('attempts',0)<3 for r in progress['sample']):
             store.complete_job(key,'completed',{'status':'cursor_pending','filing_date':filing})
@@ -286,7 +294,7 @@ def run_step(store,broker,now):
                 except Exception:continue
             earlier=[e for r in rows if 0<(day-date.fromisoformat(r['filing_date'])).days<=14 for e in r.get('events',[])]
             results=study(events,prices,sessions,filing,now,plan['folds'][filing],facts,earlier)
-        saved={'version':VERSION,'filing_date':filing,'status':'complete' if all(p.get('done') for p in processed.values()) else 'partial',
+        saved={'version':VERSION,'filing_date':filing,'status':'complete' if all(processed.get(r['accession'],{}).get('done') for r in progress['sample']) else 'partial',
                'sampled_filings':len(progress['sample']),'processed_filings':sum(bool(p.get('done')) for p in processed.values()),
                'index_form4':progress['index_form4'],'events':events,'results':results,'retrieved_at':now.isoformat(),
                'financial_issuers_available':len(facts)}
@@ -295,7 +303,9 @@ def run_step(store,broker,now):
         store.complete_job(key,'completed',{'status':saved['status'],'filing_date':filing,'events':len(results)})
         return {'status':saved['status'],'filing_date':filing,'events':len(results)}
     except Exception as exc:
-        store.complete_job(key,'failed',ingest.error(exc))
-        return {'status':'failed',**ingest.error(exc),'filing_date':filing}
+        diagnostic={**ingest.error(exc),'filing_date':filing,'access_backoff':ingest.sec_backoff(store,now)}
+        store.complete_job(key,'failed',diagnostic)
+        ingest.log.warning('midas_archive status=failed date=%s error=%s http_status=%s',filing,diagnostic['error'],diagnostic['http_status'])
+        return {'status':'failed',**diagnostic}
     finally:
         if client:client.close()

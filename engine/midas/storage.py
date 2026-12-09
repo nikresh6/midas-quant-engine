@@ -597,6 +597,26 @@ class Storage(ResearchStore):
             cur.execute('UPDATE engine_state SET value_json='+mark+' WHERE state_key='+mark,(current,key))
         return True
 
+    def commit_contract_score_session(self, expected_session, state, snapshot):
+        """Atomic current research state + immutable early-disclosure journal."""
+        from .contract_information import KEY,JOURNAL,VERSION
+        session=state.get('last_session')
+        if state.get('version')!=VERSION or snapshot.get('version')!=VERSION or not session or snapshot.get('session')!=session or (expected_session and session<=expected_session):
+            raise ValueError('invalid disclosure scoring transition')
+        mark='%s' if self.host else '?'
+        current=json.dumps(state,allow_nan=False,separators=(',',':'))
+        recorded=json.dumps(snapshot,allow_nan=False,separators=(',',':'))
+        with self.connect() as db:
+            cur=db.cursor()
+            if not self.host:cur.execute('BEGIN IMMEDIATE')
+            cur.execute('SELECT value_json FROM engine_state WHERE state_key='+mark+
+                        (' FOR UPDATE' if self.host else ''),(KEY,))
+            row=cur.fetchone()
+            if not row or _decoded(row[0]).get('last_session')!=expected_session:return False
+            cur.execute('INSERT INTO engine_state(state_key,value_json) VALUES('+mark+','+mark+')',(JOURNAL+session,recorded))
+            cur.execute('UPDATE engine_state SET value_json='+mark+' WHERE state_key='+mark,(current,KEY))
+        return True
+
     def fixed_trend_decision(self,symbol,session,now):
         """Read the single persisted prospective trend 20/80 observation."""
         from zoneinfo import ZoneInfo
