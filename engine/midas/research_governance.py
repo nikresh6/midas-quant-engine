@@ -177,19 +177,38 @@ def independent_groups(rows):
     return groups
 
 
-def eligible(row,weights):
+def prediction(row,weights):
     a=row['assessment'];source=row['source']
     # Only opportunity/coverage/confidence can change. Preserve all source,
     # timing, risk, provenance, liquidity and research-only exclusions.
     adjustable={'opportunity_below_threshold','insufficient_evidence_coverage','confidence_below_threshold'}
-    if any(x not in adjustable for x in a.get('blockers',[])):return False
+    nonadjustable=any(x not in adjustable for x in a.get('blockers',[]))
     known={p['key']:p['value'] for p in a.get('parts',[]) if p.get('key') in weights and finite(p.get('value'))}
     coverage=sum(weights[k] for k in known)
     provenance=a.get('source_provenance_score')
-    if coverage<alpha.MIN_COVERAGE or not alpha.REQUIRED[source]<=known.keys() or not finite(provenance):return False
-    confidence=round(.65*coverage+.35*provenance)
-    score=round(sum(weights[k]*v for k,v in known.items())/coverage)
-    return confidence>=alpha.MIN_CONFIDENCE and score>=alpha.BUY
+    confidence=round(.65*coverage+.35*provenance) if finite(provenance) else None
+    score=round(sum(weights[k]*v for k,v in known.items())/coverage) if coverage else None
+    qualified=(not nonadjustable and coverage>=alpha.MIN_COVERAGE and alpha.REQUIRED[source]<=known.keys() and
+               confidence is not None and confidence>=alpha.MIN_CONFIDENCE and score is not None and score>=alpha.BUY)
+    return {'opportunity_score':score,'coverage':coverage,'confidence_score':confidence,'qualified':qualified}
+
+
+def eligible(row,weights):return prediction(row,weights)['qualified']
+
+
+def stamp_predictions(governance,signals,session):
+    """Record the active frozen policy predictions before outcome collection."""
+    for signal in signals:
+        source=signal.get('source');a=signal.get('source_assessment') or {}
+        if source not in SOURCES or a.get('version')!=alpha.VERSION:continue
+        state=governance['weight_models'].get(source) or {}
+        champion=state.get('champion',alpha.POLICIES[source]);cid=state.get('champion_id',digest(champion))
+        row={'source':source,'assessment':a}
+        values={'session':session,'champion':{'model_id':cid,**prediction(row,champion)}}
+        challenger=state.get('challenger')
+        if challenger and session>challenger['frozen_on']:
+            values['challenger']={'model_id':challenger['model_id'],**prediction(row,challenger['weights'])}
+        signal['weight_predictions']=values
 
 
 def utilities(groups,weights):
@@ -226,7 +245,49 @@ def feature_diagnostics(groups,source):
     return out
 
 
-def review_weights(governance,rows,session):
+def cohort_groups(cohorts,rows,frozen_on,limit):
+    """Choose dates by admissions/calendar, never by return availability."""
+    selected=[];last='';by_date={}
+    for row in rows:by_date.setdefault(row['decision_session'],[]).append(row)
+    for d,c in sorted(cohorts.items()):
+        if d<=frozen_on:continue
+        if c.get('calendar_unresolved'):return None,'calendar_unresolved'
+        if not c.get('entry_session') or not c.get('exit_session'):break
+        if c['entry_session']<=last:continue
+        selected.append(c);last=c['exit_session']
+        if len(selected)>=limit:break
+    if len(selected)<limit:return None,'collecting'
+    groups=[]
+    for c in selected:
+        if c['excluded'] or c['expired']:return None,'incomplete_admission_or_outcomes'
+        if c['resolved']<c['expected']:return None,'collecting'
+        actual=by_date.get(c['decision_session'],[])
+        if len(actual)!=c['expected']:return None,'learning_sample_incomplete'
+        # Equal date, unique issuer ticker; deterministic before looking at return.
+        group={}
+        for row in sorted(actual,key=lambda r:(r['symbol'],r['event_id'])):group.setdefault(row['symbol'],row)
+        groups.append(list(group.values()))
+    return groups,'complete'
+
+
+def stamped_utilities(groups,challenger):
+    base=[];proposed=[];nb=npick=0
+    for group in groups:
+        b=[];p=[]
+        for row in group:
+            predictions=row.get('weight_predictions') or {}
+            old=predictions.get('champion') or {};new=predictions.get('challenger') or {}
+            if (predictions.get('session')!=row['decision_session'] or old.get('model_id')!=challenger['baseline_id'] or
+                new.get('model_id')!=challenger['model_id'] or type(old.get('qualified')) is not bool or type(new.get('qualified')) is not bool):
+                return None
+            nb+=int(old['qualified']);npick+=int(new['qualified'])
+            b.append((row['net_return'] if old['qualified'] else 0.)-row['benchmark_return'])
+            p.append((row['net_return'] if new['qualified'] else 0.)-row['benchmark_return'])
+        base.append(mean(b));proposed.append(mean(p))
+    return base,proposed,nb,npick
+
+
+def review_weights(governance,rows,session,cohorts=None):
     records=[]
     for source in SOURCES:
         state=governance['weight_models'].setdefault(source,{'round':0,'champion':dict(alpha.POLICIES[source]),
@@ -235,11 +296,16 @@ def review_weights(governance,rows,session):
         challenger=state['challenger']
         if challenger:
             # A test consists only of fully subsequent decision cohorts.
-            test=independent_groups([r for r in available if r['decision_session']>challenger['frozen_on']])
-            if len(test)<TEST_GROUPS:continue
-            test=test[:TEST_GROUPS]
-            baseline,nb=utilities(test,challenger['baseline'])
-            proposed,npick=utilities(test,challenger['weights'])
+            test,reason=cohort_groups((cohorts or {}).get(source,{}),available,challenger['frozen_on'],TEST_GROUPS)
+            if reason=='collecting':continue
+            stamped=stamped_utilities(test,challenger) if test else None
+            if stamped is None:
+                record={'source':source,'type':'weight_review','reviewed_on':session,'round':challenger['round'],
+                        'challenger':challenger,'accepted':False,'status':'inconclusive',
+                        'reason':reason if test is None else 'missing_frozen_predictions','research_only':True,'primary_weights_changed':False}
+                state.update(round=challenger['round'],challenger=None,last_review=record,last_training_end=session)
+                records.append(record);continue
+            baseline,proposed,nb,npick=stamped
             diffs=[v-u for u,v in zip(baseline,proposed)]
             pv=centered_pvalue(diffs,block=3);level=cutoff(challenger['round'],len(SOURCES))
             n=sum(map(len,test))
@@ -249,13 +315,20 @@ def review_weights(governance,rows,session):
                     'baseline_buys':nb,'challenger_buys':npick,'baseline_mean_excess':mean(baseline),
                     'challenger_mean_excess':mean(proposed),'mean_improvement':mean(diffs),'pvalue':pv,'allocated_alpha':level,
                     'test_start':test[0][0]['entry_session'],'test_end':max(r['exit_session'] for r in test[-1]),
-                    'research_only':True,'primary_weights_changed':False}
+                    'status':'evaluated','research_only':True,'primary_weights_changed':False}
             if accepted:
                 state['champion']=dict(challenger['weights']);state['champion_id']=challenger['model_id']
             state.update(round=challenger['round'],challenger=None,last_review=record,last_training_end=session)
             records.append(record);continue
         # Do not repeatedly search the identical training set every close.
-        groups=independent_groups(available)[-30:]
+        # Only complete decision-date cohorts enter training. Retained row
+        # truncation, missing bars and capacity exclusions remain visible.
+        counts=(cohorts or {}).get(source,{})
+        by_date={}
+        for r in available:by_date.setdefault(r['decision_session'],[]).append(r)
+        complete=[r for d,items in by_date.items() if (c:=counts.get(d)) and c['expected']==c['resolved']==len(items)
+                  and not c['excluded'] and not c['expired'] for r in items]
+        groups=independent_groups(complete)[-30:]
         if len(groups)<TRAIN_GROUPS or sum(map(len,groups))<MIN_EVENTS:continue
         end=max(r['exit_session'] for r in groups[-1])
         if state['last_training_end'] is not None and end<=state['last_training_end']:continue

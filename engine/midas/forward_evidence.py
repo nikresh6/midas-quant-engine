@@ -26,7 +26,7 @@ def positive(v):return finite(v) and v>0
 def initial():
     return {'version':VERSION,'pending':[],'learning_rows':[],
             'counts':{'admitted':0,'capacity_excluded':0,'invalid_excluded':0,'expired_events':0},
-            'sources':{},'last_session':None,'last_resolution':None}
+            'sources':{},'cohorts':{},'last_session':None,'last_resolution':None}
 
 
 def bucket(state,source):
@@ -60,6 +60,15 @@ def admit(state,signals,session,now):
         except (KeyError,TypeError,ValueError):
             reason='invalid_excluded'
         if reason is None and len(state['pending'])>=MAX_PENDING:reason='capacity_excluded'
+        # Preserve the complete decision-date denominator independently of
+        # available outcomes. Missing data must not select a test cohort.
+        assessment=signal.get('source_assessment') or {}
+        cohort=None
+        if source in ('USAspending','SEC Form 4') and assessment.get('version')==alpha.VERSION and not signal.get('historical_only') and not assessment.get('historical_reconstruction'):
+            cohorts=state.setdefault('cohorts',{}).setdefault(source,{})
+            cohort=cohorts.setdefault(session,{'decision_session':session,'expected':0,'resolved':0,'excluded':0,'expired':0,'entry_session':None,'exit_session':None})
+            cohort['expected']+=1
+            if reason:cohort['excluded']+=1
         if reason:
             state['counts'][reason]+=1;b[reason]+=1
             records.append({'event_id':event_id,'status':reason})
@@ -67,6 +76,7 @@ def admit(state,signals,session,now):
         row={'event_id':event_id,'symbol':symbol,'source':source,'decision_session':session,
              'recorded_at':now.isoformat(),'observed_at':signal['observed_at'],'assessment':score,
              'remaining':list(HORIZONS),'last_attempt':None,'research_only':bool(signal.get('research_only')),
+             'weight_predictions':signal.get('weight_predictions'),
              'prospective':True,'historical_only':False}
         state['pending'].append(row);known.add(event_id)
         state['counts']['admitted']+=1;b['admitted']+=1
@@ -106,14 +116,18 @@ def outcome(row,h,days,bars,now):
             'decision_session':row['decision_session'],'recorded_at':row['recorded_at'],
             'horizon':h,'entry_session':first,'exit_session':last,'resolved_at':now.isoformat(),
             'net_return':earned,'benchmark_return':passive,'excess_return':earned-passive,
-            'assessment':row['assessment'],'prospective':True,'historical_only':False}
+            'assessment':row['assessment'],'weight_predictions':row.get('weight_predictions'),'prospective':True,'historical_only':False}
 
 
 def resolve(state,broker,day,now):
     """Work oldest-attempted symbols first, retain pending failures and explicit expiry."""
     pending=state['pending'];resolved=[];expired=[];errors=[]
-    if not pending:return {'resolved':resolved,'expired':expired,'errors':errors}
-    start=max(day-timedelta(days=MAX_AGE_DAYS),min(date.fromisoformat(r['decision_session']) for r in pending))
+    # Excluded-only dates still need calendar maturity so a missing cohort
+    # cannot silently disappear from a frozen test window.
+    unresolved_dates=[d for by_date in state.get('cohorts',{}).values() for d,c in by_date.items() if c['exit_session'] is None]
+    if not pending and not unresolved_dates:return {'resolved':resolved,'expired':expired,'errors':errors}
+    candidates=[date.fromisoformat(r['decision_session']) for r in pending]+[date.fromisoformat(d) for d in unresolved_dates]
+    start=max(day-timedelta(days=MAX_AGE_DAYS),min(candidates))
     # Calendar is authoritative, never infer weekdays or fill missing bars.
     try:
         cal=broker.get('/v2/calendar',params={'start':str(start),'end':str(day)})
@@ -121,6 +135,13 @@ def resolve(state,broker,day,now):
         if not days or days[-1]!=str(day):raise ValueError('current exchange session missing')
     except Exception as exc:
         return {'resolved':resolved,'expired':expired,'errors':[type(exc).__name__]}
+    cohorts=state.setdefault('cohorts',{})
+    for source,by_date in cohorts.items():
+        for d,c in by_date.items():
+            if c['exit_session'] is not None:continue
+            later=[s for s in days if s>d]
+            if d>=str(start) and len(later)>=5:c.update(entry_session=later[0],exit_session=later[4])
+            elif d<str(start):c['calendar_unresolved']=True
     due={}
     for r in pending:
         if r['decision_session']<str(start):continue
@@ -137,8 +158,10 @@ def resolve(state,broker,day,now):
     selected=set(selected);remaining=[]
     for row in pending:
         b=bucket(state,row['source'])
+        cohort=cohorts.get(row['source'],{}).get(row['decision_session']) if row['assessment'].get('version')==alpha.VERSION else None
         if row['decision_session']<str(start):
             state['counts']['expired_events']+=1
+            if cohort is not None and 5 in row['remaining']:cohort['expired']+=1
             for h in row['remaining']:
                 b['horizons'][str(h)]['expired']+=1
                 expired.append({'event_id':row['event_id'],'horizon':h,'reason':'unresolved_after_150_calendar_days'})
@@ -156,6 +179,7 @@ def resolve(state,broker,day,now):
                 tally['qualified_resolved']+=1;tally['qualified_sum_excess']+=r['excess_return']
             if h==5 and r['assessment'].get('version')==alpha.VERSION:
                 state['learning_rows'].append(r)
+                if cohort is not None:cohort['resolved']+=1
         row['remaining']=left
         if left:remaining.append(row)
     state['pending']=remaining
@@ -177,6 +201,6 @@ def summary(state):
                 'qualified_mean_excess_return':r['qualified_sum_excess']/r['qualified_resolved'] if r['qualified_resolved'] else None}
         sources[source]={k:b[k] for k in ('admitted','capacity_excluded','invalid_excluded')} | {'horizons':horizons}
     return {'version':VERSION,'counts':state['counts'],'pending_events':len(state['pending']),
-            'learning_rows_retained':len(state['learning_rows']),'sources':sources,'last_resolution':state['last_resolution'],
+            'learning_rows_retained':len(state['learning_rows']),'decision_cohorts':sum(len(v) for v in state.get('cohorts',{}).values()),'sources':sources,'last_resolution':state['last_resolution'],
             'method':'Actual recorded event decisions only; next session open to horizon close, adjusted IEX, 10 bp each side for both stock and SPY. Overlapping events are descriptive, not independent tests.',
             'research_only':True,'validated_alpha':False}

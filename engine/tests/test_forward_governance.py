@@ -113,3 +113,29 @@ def test_historical_and_pre_freeze_observations_not_test_data():
     assert len(g.usable_rows([row,{**row,'historical_only':True},{**row,'prospective':False}],
                             'SEC Form 4','2026-01-09'))==1
     assert g.usable_rows([row],'SEC Form 4','2026-01-07')==[]
+
+
+def test_cohort_selection_is_independent_of_price_availability():
+    cohorts={};rows=[]
+    for i in range(3):
+        decision=f'2026-01-0{i*2+1}';entry=f'2026-01-0{i*2+2}';exit=f'2026-01-0{i*2+3}'
+        cohorts[decision]={'decision_session':decision,'entry_session':entry,'exit_session':exit,
+                           'expected':1,'resolved':0 if i==0 else 1,'excluded':0,'expired':0}
+        if i:rows.append({'decision_session':decision,'entry_session':entry,'exit_session':exit,'symbol':'X','event_id':str(i)})
+    assert g.cohort_groups(cohorts,rows,'2025-12-31',2)==(None,'collecting')
+    cohorts['2026-01-01']['expired']=1
+    assert g.cohort_groups(cohorts,rows,'2025-12-31',2)==(None,'incomplete_admission_or_outcomes')
+
+def test_frozen_predictions_stamped_and_no_posthoc_substitute():
+    state=g.initial();source='SEC Form 4'
+    w=dict(a.POLICIES[source])
+    state['weight_models'][source]={'champion':w,'champion_id':'base','challenger':{'model_id':'next','baseline_id':'base',
+                                      'weights':w,'frozen_on':'2026-12-07'}}
+    sig=signal();sig['source_assessment'].update(blockers=[],source_provenance_score=95,
+                                    parts=[{'key':k,'value':95} for k in w])
+    g.stamp_predictions(state,[sig],DAY)
+    row={'decision_session':DAY,'weight_predictions':sig['weight_predictions'],'net_return':.05,'benchmark_return':.01}
+    challenger=state['weight_models'][source]['challenger']
+    assert g.stamped_utilities([[row]],challenger)==([.04],[.04],1,1)
+    row.pop('weight_predictions')
+    assert g.stamped_utilities([[row]],challenger) is None

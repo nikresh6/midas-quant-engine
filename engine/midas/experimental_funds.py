@@ -471,8 +471,9 @@ def run_family(store,broker,now,family):
         e=state.get('forward_evidence_state') or evidence.initial()
         # Resolve only earlier observations, then freeze candidates before
         # admitting this session's new decisions. Commit together with ledger.
+        governance.stamp_predictions(g,state['signals'],session)
         evidence_delta=evidence.resolve(e,broker,day,now)
-        review_delta.extend(governance.review_weights(g,e['learning_rows'],session))
+        review_delta.extend(governance.review_weights(g,e['learning_rows'],session,e.get('cohorts',{})))
         evidence_delta['admission']=evidence.admit(e,state['signals'],session,now)
         state['forward_evidence_state']=e
         state['forward_evidence']=evidence.summary(e)
