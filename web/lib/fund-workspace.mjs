@@ -34,7 +34,7 @@ export function signalStatus(e){
  const a=e.source_assessment;
  if(a?.status==="research_only"||e.research_only)return "research_only";
  if(a)return !number(a.opportunity_score)?"unscored":a.qualified?"candidate":a.status==="watch"?"watch":"pass";
- if(e.assessment?.score!=null)return e.assessment.decision==="buy"?"candidate":e.assessment.decision==="watch"?"watch":"pass";
+ if(number(e.assessment?.score))return e.assessment.decision==="buy"?"candidate":e.assessment.decision==="watch"?"watch":"pass";
  if(e.strategy_id||e.signal_id&&e.source==="matching")return e.decision==="buy_planned"?"candidate":e.decision==="no_verified_forward_decision"?"unscored":"watch";
  return "unscored";
 }

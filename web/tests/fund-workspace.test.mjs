@@ -31,3 +31,9 @@ test("audit paths and external provenance links are allowlisted",()=>{
  assert.equal(safeSourceURL("javascript:alert(1)"),null);
  assert.equal(safeSourceURL("https://www.sec.gov/Archives/x"),"https://www.sec.gov/Archives/x");
 });
+
+test("unscored invalid numeric evidence and unavailable ETF signals remain unscored",()=>{
+ assert.equal(signalStatus({assessment:{score:NaN,decision:"buy"}}),"unscored");
+ assert.equal(signalStatus({strategy_id:"etf-ensemble-risk-v1",decision:"no_verified_forward_decision"}),"unscored");
+ assert.equal(decisionFor({source:"matching",decision:"evaluation_blocked"},"etf-primary"),"evaluation_blocked");
+});
