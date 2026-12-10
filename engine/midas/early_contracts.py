@@ -7,7 +7,7 @@ from datetime import datetime,timedelta,timezone
 from email.utils import parsedate_to_datetime
 from hashlib import sha256
 from html.parser import HTMLParser
-from urllib.parse import urlparse,urljoin
+from urllib.parse import urlparse,urljoin,urlunparse
 from zoneinfo import ZoneInfo
 import json
 import logging
@@ -74,30 +74,69 @@ def stamp(raw,now):
                 'publication_at':dt.astimezone(timezone.utc).isoformat(),'publication_precision':'provider_timestamp'}
     except (ValueError,TypeError,OverflowError):return None
 
+def sam_stamp(raw,now):
+    """SAM documents zone-less YYYY-MM-DD HH:MM:SS; never infer the zone."""
+    precise=stamp(raw,now)
+    if precise:return precise
+    if not isinstance(raw,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?',raw):return None
+    try:
+        value=datetime.fromisoformat(raw)
+        if value.tzinfo is not None:return None
+        return stamp(value.date().isoformat(),now)
+    except ValueError:return None
+
+def diagnostic(exc):
+    """Only fixed labels and numeric status; never expose request URLs or bodies."""
+    code=ingest.status(exc) or getattr(exc,'http_status',None)
+    if code==401:reason='authentication rejected (HTTP 401)'
+    elif code==403:reason='access forbidden (HTTP 403)'
+    elif code==429:reason='rate limited (HTTP 429)'
+    elif code==400:reason='request rejected (HTTP 400)'
+    elif code==404:reason='endpoint or record not found (HTTP 404)'
+    elif isinstance(code,int):reason=f'HTTP {code}'
+    elif isinstance(exc,requests.exceptions.Timeout) or isinstance(exc,TimeoutError):reason='request timed out'
+    elif isinstance(exc,requests.exceptions.ConnectionError):reason='network connection failed'
+    elif isinstance(exc,(ValueError,ET.ParseError)):reason='unexpected or invalid response format'
+    else:reason=type(exc).__name__
+    return {'error':type(exc).__name__,'http_status':code,'diagnostic':reason}
+
 def fetch(url,hosts,params=None,headers=None):
     if not valid_url(url,hosts):raise ValueError('unapproved source URL')
-    with requests.get(url,params=params,headers=headers,timeout=(3,6),stream=True,allow_redirects=False) as r:
-        if r.status_code==304:return None,{}
-        r.raise_for_status()
-        if r.status_code!=200:raise ValueError('unexpected source response')
-        out=bytearray();deadline=time.monotonic()+12
-        for chunk in r.iter_content(65536):
-            if time.monotonic()>deadline:raise TimeoutError('source read deadline exceeded')
-            out.extend(chunk)
-            if len(out)>MAX_BYTES:raise ValueError('source response exceeds byte limit')
-        return bytes(out),{k:r.headers[k] for k in ('ETag','Last-Modified') if k in r.headers}
+    # Follow at most two ordinary HTTPS redirects within the explicitly allowed
+    # source hosts; no redirect at all for credential-bearing query requests.
+    for hop in range(3):
+        with requests.get(url,params=params,headers=headers,timeout=(3,6),stream=True,allow_redirects=False) as r:
+            if r.status_code in (301,302,303,307,308):
+                target=urljoin(url,r.headers.get('Location',''))
+                if params or hop==2 or not valid_url(target,hosts) or urlparse(target).query:
+                    raise requests.HTTPError('redirect not permitted',response=r)
+                url=target
+                continue
+            if r.status_code==304:return None,{}
+            r.raise_for_status()
+            if r.status_code!=200:raise requests.HTTPError('unexpected source response',response=r)
+            out=bytearray();deadline=time.monotonic()+12
+            for chunk in r.iter_content(65536):
+                if time.monotonic()>deadline:raise TimeoutError('source read deadline exceeded')
+                out.extend(chunk)
+                if len(out)>MAX_BYTES:raise ValueError('source response exceeds byte limit')
+            return bytes(out),{k:r.headers[k] for k in ('ETag','Last-Modified') if k in r.headers}
+    raise ValueError('redirect limit')
 
-def rss(raw,now,hosts):
+def rss(raw,now,hosts,diagnostics=None):
     if not raw or re.search(br'<!DOCTYPE|<!ENTITY',raw,re.I):raise ValueError('unsafe or empty RSS')
     root=ET.fromstring(raw)
     channel=root.find('channel')
     if channel is None:raise ValueError('expected RSS channel')
-    rows=[]
-    for item in channel.findall('item')[:50]:
+    rows=[];items=channel.findall('item')
+    if diagnostics is not None:diagnostics.update(feed_returned_items=len(items),feed_items_examined=min(50,len(items)),invalid_or_old_items=0)
+    for item in items[:50]:
         link=(item.findtext('link') or '').strip()
         timing=stamp(item.findtext('pubDate'),now)
         title=(item.findtext('title') or '').strip()
-        if not timing or not valid_url(link,hosts) or not title:continue
+        if not timing or not valid_url(link,hosts) or not title:
+            if diagnostics is not None:diagnostics['invalid_or_old_items']+=1
+            continue
         rows.append({'title':title[:300],'url':link,'description':(item.findtext('description') or '')[:20000],**timing})
     return rows
 
@@ -233,7 +272,7 @@ def sam_records(payload,names,issuers,legacy,now):
         name=awardee.get('name')
         symbol=names.get(ingest.normalized(name))
         number=contract_number(award.get('number'));value=amount(award.get('amount'))
-        timing=stamp(row.get('postedDate'),now)
+        timing=sam_stamp(row.get('postedDate'),now)
         if not symbol or not number or not timing or value<MIN_AMOUNT:continue
         action=None
         try:
@@ -325,22 +364,36 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
     def run(source,fn,interval):
         prev=meta.get(source,{})
         if ingest.age(now,prev.get('attempted_at'))<interval:return
+        try:
+            if datetime.fromisoformat(prev.get('retry_at',''))>now:return
+        except (TypeError,ValueError):pass
         meta[source]={**prev,'attempted_at':now.isoformat()}
+        meta[source].pop('retry_at',None)
         try:
             rows,detail=fn(prev)
             new.extend(rows)
             sources[source]={'status':detail.pop('status','partial'),'count':len(rows),
                              'checked_at':current().isoformat(),**detail}
+            if detail.get('http_status') in (403,429):
+                meta[source]['retry_at']=(current()+timedelta(hours=6 if detail['http_status']==403 else 1)).isoformat()
+                sources[source]['retry_at']=meta[source]['retry_at']
+            log.info('midas_source_probe source=%s status=%s http=%s returned=%s matched=%s detail=%s',source,sources[source]['status'],detail.get('http_status'),detail.get('returned_records',detail.get('feed_returned_items',detail.get('feed_items'))),len(rows),detail.get('diagnostic','none'))
         except Exception as exc:
             # Never serialize exception messages: SAM query URL contains a key.
+            info=diagnostic(exc);code=info['http_status']
+            if code in (403,429):
+                retry=current()+timedelta(hours=6 if code==403 else 1)
+                meta[source]['retry_at']=retry.isoformat()
+                info['retry_at']=retry.isoformat()
             sources[source]={'status':'unavailable','count':0,'checked_at':current().isoformat(),
-                             **ingest.error(exc),'note':'Official source unavailable; no inference of absent disclosures.'}
+                             **info,'note':'Source unavailable: '+info['diagnostic']+'. No inference of absent disclosures.'}
+            log.warning('midas_source_probe source=%s status=unavailable http=%s detail=%s',source,code,info['diagnostic'])
     def dod(prev):
         hosts={'www.war.gov','www.defense.gov'}
         articles,mode,feed_error=defense_articles(current(),hosts)
         done=dict(prev.get('articles',{}));rows=[];errors=0;processed=0
         candidates=[a for a in articles if re.search(r'/news/contracts/(?:contract/)?article/\d+/',urlparse(a['url']).path,re.I)]
-        unknown_timing=0
+        unknown_timing=0;article_failures=[];parsed_articles=0;paragraph_count=0
         # Revisit recent documents at most once per day for corrections.
         for a in candidates:
             if processed>=MAX_ARTICLES:break
@@ -350,28 +403,50 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
                 raw,_=fetch(a['url'],hosts)
                 timed=article_timing(a,raw,current())
                 if timed is None:unknown_timing+=1
-                else:rows.extend(defense_records(timed,paragraphs(raw),names,issuers,legacy,current()))
+                else:
+                    parts=paragraphs(raw);paragraph_count+=len(parts)
+                    if not parts:raise ValueError('article has no recognized paragraphs')
+                    rows.extend(defense_records(timed,parts,names,issuers,legacy,current()));parsed_articles+=1
                 done[a['url']]=current().isoformat()
-            except Exception:errors+=1
+            except Exception as exc:
+                errors+=1;article_failures.append(diagnostic(exc))
+                if article_failures[-1]['http_status'] in (403,429):break
         meta[DOD]['articles']={a['url']:done[a['url']] for a in candidates if a['url'] in done}
-        return rows,{'status':'unavailable' if processed and errors==processed else 'partial' if candidates else 'empty','feed_items':len(candidates),
-                     'articles_attempted':processed,'article_errors':errors,'unknown_article_timing':unknown_timing,
-                     'collection_mode':mode,'feed_error':feed_error,
-                     'note':'Bounded official announcement scan. Exact recipients only; joint awards and corrections excluded.'}
+        failure=article_failures[-1] if article_failures else {}
+        blocked=next((x for x in article_failures if x['http_status'] in (403,429)),None)
+        if blocked:failure=blocked
+        note=f'{len(candidates)} official article links, {parsed_articles} parsed, {paragraph_count} paragraphs, {unknown_timing} missing publication dates, {len(rows)} matching awards.'
+        if failure:note+=' Article failure: '+failure['diagnostic']+'.'
+        return rows,{'status':'unavailable' if blocked or (processed and errors==processed) else 'partial' if candidates else 'empty','feed_items':len(candidates),
+                     'articles_attempted':processed,'article_errors':errors,'article_failure_details':article_failures,'unknown_article_timing':unknown_timing,
+                     'collection_mode':mode,'feed_error':feed_error,**failure,
+                     'note':note+' Exact recipients only; joint awards and corrections excluded.'}
     def sam(prev):
         token=os.getenv('MIDAS_SAM_API_KEY','').strip()
         if not token:return [],{'status':'setup_required','note':'Optional SAM.gov public API key required; no paid plan assumed.'}
-        results=[];pages=0;total=None
+        results=[];pages=0;total=None;returned=0;last_code=200;truncated=False
         day=current().astimezone(NY).date()
         for page in range(MAX_SAM_PAGES):
             params={'api_key':token,'ptype':'a','postedFrom':(day-timedelta(days=2)).strftime('%m/%d/%Y'),
                     'postedTo':day.strftime('%m/%d/%Y'),'limit':100,'offset':page}
-            raw,_=fetch(SAM_URL,{'api.sam.gov'},params=params);payload=json.loads(raw);pages+=1
-            results.extend(sam_records(payload,names,issuers,legacy,current()))
+            try:raw,_=fetch(SAM_URL,{'api.sam.gov'},params=params)
+            except requests.HTTPError as exc:
+                if ingest.status(exc)!=404:raise
+                # GSA documents 404 as no data on this exact search endpoint.
+                # Preserve already retrieved pages; do not call it a network failure.
+                last_code=404
+                break
+            payload=json.loads(raw);pages+=1
+            if not isinstance(payload,dict):raise ValueError('unexpected SAM payload')
             total=payload.get('totalRecords')
+            if total==0 and payload.get('opportunitiesData') is None:payload['opportunitiesData']=[]
+            results.extend(sam_records(payload,names,issuers,legacy,current()))
+            returned+=len(payload['opportunitiesData'])
             if len(payload['opportunitiesData'])<100:break
-        return results,{'status':'partial','pages':pages,'total_records':total if type(total) is int else None,
-                        'note':'Latest published notice versions, bounded pages; original first publication and complete coverage unverified.'}
+        truncated=bool(type(total) is int and total>returned)
+        return results,{'status':'partial' if returned else 'empty','http_status':last_code,'pages':pages,'returned_records':returned,
+                        'total_records':total if type(total) is int else None,'pagination_truncated':truncated,
+                        'note':f'SAM search HTTP {last_code}: {returned} award notices returned, {len(results)} exact issuer matches. Latest notice versions; bounded pages and unknown first publication.'}
     try:
         run(DOD,dod,1800)
         run(SAM,sam,43200)
@@ -380,10 +455,11 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
             def ir(prev,symbol=symbol,url=url):
                 host=urlparse(url).hostname
                 raw,_=fetch(url,{host})
-                items=rss(raw,current(),{host,'news.lockheedmartin.com','www.lockheedmartin.com'} if symbol=='LMT' else {host,'boeing.mediaroom.com','www.boeing.com'})
+                stats={}
+                items=rss(raw,current(),{host,'news.lockheedmartin.com','www.lockheedmartin.com'} if symbol=='LMT' else {host,'boeing.mediaroom.com','www.boeing.com'},stats)
                 rows=ir_records(items,symbol,issuer_id(symbol,issuers,legacy),current())
-                return rows,{'status':'partial' if items else 'empty','feed_items':len(items),
-                            'note':'Issuer-owned feed, metadata only; no claim that other news sources were checked.'}
+                return rows,{'status':'partial' if items else 'empty','http_status':200,'feed_items':len(items),**stats,
+                            'note':f'HTTP 200: {stats["feed_returned_items"]} feed items, {len(items)} recent usable items, {len(rows)} contract-related matches. Metadata only.'}
             run(source,ir,3600)
         records,overflow=merge(prior.get('observations',[]),new,current())
         store.set_state(KEY,{'version':'early-contracts-v1','observations':records,'sources':sources,
