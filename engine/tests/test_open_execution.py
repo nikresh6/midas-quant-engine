@@ -55,3 +55,12 @@ def test_open_waits_for_prices_and_does_not_make_up_fill(store,monkeypatch):
     monkeypatch.setattr(f,'prices',lambda *args:{})
     assert f.record_quant_open(store,object(),NOW,CAL)['status']=='awaiting_open_prices'
     assert store.get_state(f.OPEN_KEY+SESSION) is None
+
+
+def test_outstanding_open_survives_missed_close(store,monkeypatch):
+    state=f.initialize_family(store,'quant');state['last_session']=PREV;state['primary']=initial()
+    store.set_state(f.FAMILY_KEYS['quant'],state)
+    monkeypatch.setattr(f,'prices',lambda *args:{'IWM':{'open':100.,'close':101.}})
+    assert f.record_quant_open(store,object(),NOW,CAL)['status']=='completed'
+    later=f.outstanding_open(store,state,'2026-12-11')
+    assert later['session']==SESSION and later['ledger']['trades'][0]['recorded_at']==NOW.isoformat()

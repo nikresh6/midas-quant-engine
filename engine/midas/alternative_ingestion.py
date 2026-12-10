@@ -864,7 +864,7 @@ def collect(store,now,seen,legacy):
                 for name in names:sources[name]={'status':'unavailable','checked_at':now.isoformat(),'count':0,**error(exc)}
         attempt(('SEC Form 4','SEC 8-K'),lambda:sec_filings(store,client,issuers,now,seen,live=True))
         attempt(('USAspending',),lambda:contracts(store,issuers,legacy,now))
-        attempt(('Congressional disclosures',),lambda:congressional(now,allow_public_fallback=True))
+        attempt(('Congressional disclosures',),lambda:congressional(now,True))
         events,overflow=merge_events(prior.get('events',[]),all_events,now,seen)
         for source,info in sources.items():
             info['retained_unprocessed']=sum(e['source']==source for e in events)

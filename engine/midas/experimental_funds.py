@@ -208,6 +208,17 @@ def recorded_open(store,state,session):
         return journal
     return None
 
+def outstanding_open(store,state,through_session):
+    # One outstanding opening can exist per completed primary close. Retain
+    # it even when the close job missed a session; never discard recorded fills.
+    direct=recorded_open(store,state,through_session)
+    if direct:return direct
+    if not state.get('last_session') or not hasattr(store,'state_prefix'):return None
+    for j in store.state_prefix(OPEN_KEY,limit=8):
+        if state['last_session']<j.get('session','')<=through_session and j.get('previous_session')==state['last_session'] and j.get('base_digest')==primary_digest(state['primary']):
+            return j
+    return None
+
 def record_quant_open(store,broker,now,calendar):
     """Fast scheduled opening transition, independent of expensive research."""
     local=now.astimezone(NY);session=local.date().isoformat()
@@ -257,10 +268,10 @@ def read_funds(store):
         result[family]=state['primary']
         if family=='quant':
             today=datetime.now(timezone.utc).astimezone(NY).date().isoformat()
-            journal=recorded_open(store,state,today)
-            if journal and state['last_session']<today:
+            journal=outstanding_open(store,state,today)
+            if journal and state['last_session']<journal['session']:
                 result[family]=journal['ledger']
-                result['quant_opening']={'session':today,'observed_at':journal['observed_at'],'valuation_basis':'observed_session_open','close_pending':True}
+                result['quant_opening']={'session':journal['session'],'observed_at':journal['observed_at'],'valuation_basis':'observed_session_open','close_pending':True}
         result['family_updates'][family]={'session':state['last_session'],'updated_at':state.get('updated_at')}
         result['decision_audit']['alternative' if family=='alternative' else 'etf']=state['decision_audit']
         result['signal_registry'][family]={'session':state['last_session'],'signals':state['signals']}
@@ -530,7 +541,16 @@ def run_family(store,broker,now,family):
     for ledger in (*ledgers.values(),benchmark):
         symbols.update(ledger['positions']);symbols.update(ledger['pending'])
     # Include sold-at-open positions for closing attribution.
-    opening=recorded_open(store,state,session) if family=='quant' else None
+    opening=outstanding_open(store,state,session) if family=='quant' else None
+    recovered_open=None
+    if opening and opening['session']<session:
+        # Carry observed fills through a missed close without inventing a
+        # historical close valuation or signal. The next close records a gap.
+        recovered_open=opening
+        for field in ('cash','positions','pending','trades','equity','execution_audit','valuation_complete'):
+            state['primary'][field]=deepcopy(opening['ledger'][field])
+        symbols.update(state['primary']['positions'])
+        opening=None
     if opening:symbols.update(opening['marks'])
     marks=prices(broker,symbols,session,now)
     for ledger in ledgers.values():
@@ -580,6 +600,7 @@ def run_family(store,broker,now,family):
     snapshot={'schema':sim.SCHEMA,'family':family,'session':session,'observed_at':now.isoformat(),
               'signals':state['signals'],'decisions':state['decision_audit'],'comparisons':state['comparisons'],
               'opening_observation':{'observed_at':opening['observed_at'],'base_digest':opening['base_digest']} if opening else None,
+              'recovered_opening_session':recovered_open['session'] if recovered_open else None,
               'policies':{key:{**sim.REGISTRY[key],**({'risk_policy':risk.policy(key)} if key in risk.RULES else {})} for key in (*ledgers,benchmark['strategy_id'])},
               'ingestion_queue':state.get('ingestion_queue'),
               'source_model_policy':state.get('source_model_policy'),
