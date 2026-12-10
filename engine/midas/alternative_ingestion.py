@@ -15,6 +15,7 @@ import os
 import re
 import time
 import logging
+import threading
 import xml.etree.ElementTree as ET
 import requests
 
@@ -24,6 +25,8 @@ VERSION='alternative-ingestion-v3'
 PREFIX='alt-ingest:v3:'
 MAP_KEY=PREFIX+'issuer-map'
 SEC_BACKOFF_KEY=PREFIX+'sec-access-backoff:v1'
+SEC_REQUEST_LOCK=threading.Lock()
+SEC_LAST_REQUEST=0.
 MAX_ARCHIVE_INDEX_BYTES=32_000_000
 SCAN_KEY=PREFIX+'latest'
 SEC_ROOT='https://www.sec.gov/Archives/'
@@ -127,10 +130,22 @@ class SECClient:
         self.last=0.
         self.blocked=bool(self.access)
     def get(self,url,cap):
+        # Render runs one Uvicorn worker. Serialize across live, facts and
+        # archive clients, and recheck the persisted cooldown inside the lock.
+        with SEC_REQUEST_LOCK:
+            return self._get_locked(url,cap)
+
+    def _get_locked(self,url,cap):
+        global SEC_LAST_REQUEST
+        if self.store is not None:
+            active=sec_backoff(self.store,self.now)
+            if active:self.access=active;self.blocked=True
         if self.blocked:raise SECBackoff(self.access or {})
-        if urlparse(url).hostname not in ('www.sec.gov','data.sec.gov'):raise ValueError('invalid SEC host')
-        time.sleep(max(0.,.25-(time.monotonic()-self.last)))
-        self.last=time.monotonic()
+        parsed=urlparse(url)
+        if parsed.scheme!='https' or parsed.hostname not in ('www.sec.gov','data.sec.gov') or parsed.username or parsed.password:raise ValueError('invalid SEC host')
+        time.sleep(max(0.,.5-(time.monotonic()-SEC_LAST_REQUEST)))
+        SEC_LAST_REQUEST=time.monotonic()
+        self.last=SEC_LAST_REQUEST
         with self.session.get(url,timeout=(4,8),stream=True,allow_redirects=False) as r:
             if r.status_code in (403,429):
                 # Never switch hosts, proxies, identities or credentials to evade
@@ -145,12 +160,12 @@ class SECClient:
                         from email.utils import parsedate_to_datetime
                         delay=max(delay,int((parsedate_to_datetime(raw)-self.now).total_seconds()))
                     except (ValueError,TypeError,OverflowError):pass
-                delay=min(7*86400,delay)
+                # Honor the full provider Retry-After; no shortened cooldown.
                 self.access={'http_status':r.status_code,'host':urlparse(url).hostname,
-                             'checked_at':self.now.isoformat(),
+                             'checked_at':self.now.isoformat(),'endpoint':parsed.path[:180],
                              'retry_at':(self.now+timedelta(seconds=delay)).isoformat()}
                 if self.store is not None:self.store.set_state(SEC_BACKOFF_KEY,self.access)
-                log.warning('midas_sec_access status=%s host=%s retry_at=%s',r.status_code,self.access['host'],self.access['retry_at'])
+                log.warning('midas_sec_access status=%s host=%s endpoint=%s retry_at=%s',r.status_code,self.access['host'],self.access['endpoint'],self.access['retry_at'])
             r.raise_for_status()
             if r.status_code!=200:raise ValueError('unexpected SEC response')
             out=bytearray()
@@ -595,7 +610,7 @@ def congressional(now):
     return list(events.values()),{'status':state,'count':len(events),'checked_at':now.isoformat(),
            'latest_disclosure':str(latest) if latest else None,'providers':providers,'errors':errors,
            'records_checked':len(parsed),'pagination_truncated':truncated,'fallback_configured':bool(token),
-           'note':'Provider-derived, research only. Empty, invalid, stale and failed responses are distinct; no inference of absent congressional activity. Optional FMP key enables alternate feed.'}
+           'note':f'Provider-derived, research only. {len(rows)} primary rows returned, {len(parsed)} records examined, {len(events)} matching purchases; latest valid disclosure {latest or "unknown"}. '+('Provider errors: '+', '.join(x['provider']+' HTTP '+str(x['http_status']) if x.get('http_status') else x['provider']+' '+x['error'] for x in errors)+'. ' if errors else '')+'No inference of absent congressional activity. Optional FMP key enables alternate feed.'}
 
 
 def merge_events(old,new,now,seen):
@@ -655,7 +670,8 @@ def collect(store,now,seen,legacy):
                 info['issuer_map_diagnostic']=map_info
                 info['access_backoff']=sec_backoff(store,now)
                 if info['access_backoff']:
-                    info['note']+=' SEC access paused until '+info['access_backoff']['retry_at']+'.'
+                    b=info['access_backoff']
+                    info['note']=info.get('note','SEC source unavailable.')+' HTTP '+str(b.get('http_status','unknown'))+' at '+str(b.get('host','SEC'))+str(b.get('endpoint',''))+'; SEC access paused until '+b['retry_at']+'.'
             info['buffer_overflow']=overflow
         store.set_state(SCAN_KEY,{'version':VERSION,'events':events,'sources':sources,'checked_at':now.isoformat(),
                                   'issuer_map':map_info,'overflow':overflow})
