@@ -393,9 +393,11 @@ def etf_decisions(state,store,now,session,market_context=None):
             continue
         signal=latest['signal']
         model=latest['model_id']
-        audit.update(model_id=model,signal=signal,observed_at=latest.get('created_at'))
-        reason={'title':f'MiDAS ETF model says {"buy" if signal==1 else "sell"} {symbol}','source':'MiDAS quantitative research',
-                'detail':str(model),'event_date':session,'observed_at':now.isoformat(),
+        from .matching import explain_decision
+        evidence=explain_decision(latest)
+        audit.update(model_id=model,signal=signal,observed_at=latest.get('created_at'),math_evidence=evidence)
+        reason={'title':f'{symbol}: {"buy" if signal==1 else "cash"} | '+evidence['summary'],'source':'MiDAS quantitative research',
+                'detail':evidence['summary'],'model_id':model,'signal':signal,'math_evidence':evidence,'event_date':session,'observed_at':latest.get('created_at'),
                 'caveat':'Research model may not qualify for Alpaca execution; separate forward simulation.'}
         if signal==1 and symbol not in quant['positions'] and quant.get('valuation_complete'):
             audit['result']='buy_planned'
@@ -414,7 +416,7 @@ def etf_decisions(state,store,now,session,market_context=None):
         if 'model_id' in audit:
             registry.append({'signal_id':f"matching:{audit['model_id']}:{audit['symbol']}:{session}",
                              'symbol':audit['symbol'],'source':'matching','model_id':audit['model_id'],
-                             'signal':audit['signal'],'observed_at':audit.get('observed_at'),'decision':audit['result']})
+                             'signal':audit['signal'],'observed_at':audit.get('observed_at'),'decision':audit['result'],'math_evidence':audit.get('math_evidence')})
     for symbol in ETFS:
         row=store.fixed_trend_decision(symbol,session,now)
         entry={'signal_id':f'trend:20:80:{symbol}:{session}','symbol':symbol,'source':'fixed_trend',
