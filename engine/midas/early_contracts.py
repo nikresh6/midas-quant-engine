@@ -20,6 +20,8 @@ import requests
 from . import alternative_ingestion as ingest
 
 log=logging.getLogger(__name__)
+# Uvicorn configures this logger at INFO in production, unlike the root logger.
+scan_log=logging.getLogger('uvicorn.error')
 NY=ZoneInfo('America/New_York')
 KEY='early-contracts:v1:latest'
 DOD='Defense contract announcements'
@@ -32,6 +34,7 @@ IR_FEEDS={
     'LMT':'https://investors.lockheedmartin.com/rss/news-releases.xml',
     'BA':'https://investors.boeing.com/rss/pressrelease.aspx',
 }
+LMT_NEWSROOM='https://news.lockheedmartin.com/news-releases?pagetemplate=rss'
 MAX_BYTES=2_000_000
 MAX_ITEMS=500
 MAX_AGE_DAYS=30
@@ -40,7 +43,7 @@ MAX_SAM_PAGES=2
 MIN_AMOUNT=1_000_000
 ID_PATTERN=r'[A-Z0-9]{6}-?[0-9]{2}-?[A-Z]-?[A-Z0-9]{4,8}'
 CONTRACT_RE=re.compile(r'(?<![A-Z0-9])('+ID_PATTERN+r')(?![A-Z0-9])',re.I)
-AWARD_RE=re.compile(r'\b(?:was|is|has been)\s+awarded\s+(?:an?\s+)?(?:(?:maximum|estimated)\s+)?\$\s*([\d,]+(?:\.\d{1,2})?)\b',re.I)
+AWARD_RE=re.compile(r'\b(?:was|is|is being|has been)\s+awarded\s+(?:an?\s+)?(?:(?:maximum|estimated)\s+)?\$\s*([\d,]+(?:\.\d{1,2})?)\b',re.I)
 MOD_RE=re.compile(r'\bmodification\s*\(([A-Z0-9]{1,12})\)',re.I)
 OBLIGATION_RE=re.compile(r'\bfunds\s+in the amount of\s+\$([\d,]+(?:\.\d{1,2})?)\s+(?:will be|were|are being) obligated at (?:the )?time of (?:the )?award\b',re.I)
 
@@ -94,18 +97,43 @@ def diagnostic(exc):
     elif code==400:reason='request rejected (HTTP 400)'
     elif code==404:reason='endpoint or record not found (HTTP 404)'
     elif isinstance(code,int):reason=f'HTTP {code}'
+    elif isinstance(exc,requests.exceptions.ConnectTimeout):reason='connection timed out before response'
+    elif isinstance(exc,requests.exceptions.ReadTimeout):reason='server response timed out'
     elif isinstance(exc,requests.exceptions.Timeout) or isinstance(exc,TimeoutError):reason='request timed out'
     elif isinstance(exc,requests.exceptions.ConnectionError):reason='network connection failed'
     elif isinstance(exc,(ValueError,ET.ParseError)):reason='unexpected or invalid response format'
     else:reason=type(exc).__name__
-    return {'error':type(exc).__name__,'http_status':code,'diagnostic':reason}
+    out={'error':type(exc).__name__,'http_status':code,'diagnostic':reason}
+    retry=getattr(getattr(exc,'response',None),'headers',{}).get('Retry-After')
+    if isinstance(retry,str) and len(retry)<=80:out['retry_after']=retry
+    return out
+
+def retry_time(info,now):
+    delay=21600 if info.get('http_status')==403 else 3600
+    raw=info.get('retry_after','')
+    try:
+        seconds=int(raw) if raw.isdigit() else int((parsedate_to_datetime(raw)-now).total_seconds())
+        delay=max(delay,seconds)
+    except (TypeError,ValueError,OverflowError,AttributeError):pass
+    try:return now+timedelta(seconds=delay)
+    except OverflowError:return datetime.max.replace(tzinfo=timezone.utc)
+
+def transport_failure(exc):
+    # TLS verification failures and explicit HTTP denials are not transient
+    # timeout cases. Never route around access restrictions.
+    return isinstance(exc,(requests.exceptions.Timeout,TimeoutError,requests.exceptions.ConnectionError)) and not isinstance(exc,requests.exceptions.SSLError)
 
 def fetch(url,hosts,params=None,headers=None):
     if not valid_url(url,hosts):raise ValueError('unapproved source URL')
     # Follow at most two ordinary HTTPS redirects within the explicitly allowed
     # source hosts; no redirect at all for credential-bearing query requests.
+    host=urlparse(url).hostname
+    slow=host in {'www.war.gov','www.defense.gov','investors.lockheedmartin.com','news.lockheedmartin.com','investors.boeing.com','api.sam.gov'}
+    timeout=(8,15) if slow else (3,6)
+    # This is a bounded background scan, not a dashboard request. Give slow
+    # provider TLS and response headers time to arrive; retain byte/read caps.
     for hop in range(3):
-        with requests.get(url,params=params,headers=headers,timeout=(3,6),stream=True,allow_redirects=False) as r:
+        with requests.get(url,params=params,headers=headers,timeout=timeout,stream=True,allow_redirects=False) as r:
             if r.status_code in (301,302,303,307,308):
                 target=urljoin(url,r.headers.get('Location',''))
                 if params or hop==2 or not valid_url(target,hosts) or urlparse(target).query:
@@ -115,7 +143,7 @@ def fetch(url,hosts,params=None,headers=None):
             if r.status_code==304:return None,{}
             r.raise_for_status()
             if r.status_code!=200:raise requests.HTTPError('unexpected source response',response=r)
-            out=bytearray();deadline=time.monotonic()+12
+            out=bytearray();deadline=time.monotonic()+(20 if slow else 12)
             for chunk in r.iter_content(65536):
                 if time.monotonic()>deadline:raise TimeoutError('source read deadline exceeded')
                 out.extend(chunk)
@@ -168,8 +196,11 @@ def defense_articles(now,hosts):
         diagnostic=ingest.error(exc)
     except (ValueError,ET.ParseError) as exc:
         diagnostic=ingest.error(exc)
-    # Only an absent/invalid RSS endpoint permits the documented list fallback.
-    # Do not switch endpoints in response to access denial or rate limits.
+    except (requests.exceptions.ConnectionError,requests.exceptions.Timeout,TimeoutError) as exc:
+        if not transport_failure(exc):raise
+        diagnostic=ingest.error(exc)
+    # A missing, invalid or unreachable RSS endpoint permits the official
+    # listing fallback. No fallback after HTTP access denial or rate limit.
     raw,_=fetch(DOD_LIST,hosts)
     page=official_page(raw,DOD_LIST)
     links=list(dict.fromkeys(page.links))[:10]
@@ -375,14 +406,14 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
             sources[source]={'status':detail.pop('status','partial'),'count':len(rows),
                              'checked_at':current().isoformat(),**detail}
             if detail.get('http_status') in (403,429):
-                meta[source]['retry_at']=(current()+timedelta(hours=6 if detail['http_status']==403 else 1)).isoformat()
+                meta[source]['retry_at']=retry_time(detail,current()).isoformat()
                 sources[source]['retry_at']=meta[source]['retry_at']
-            log.info('midas_source_probe source=%s status=%s http=%s returned=%s matched=%s detail=%s',source,sources[source]['status'],detail.get('http_status'),detail.get('returned_records',detail.get('feed_returned_items',detail.get('feed_items'))),len(rows),detail.get('diagnostic','none'))
+            scan_log.info('midas_source_probe source=%s status=%s http=%s returned=%s matched=%s detail=%s',source,sources[source]['status'],detail.get('http_status'),detail.get('returned_records',detail.get('feed_returned_items',detail.get('feed_items'))),len(rows),detail.get('diagnostic','none'))
         except Exception as exc:
             # Never serialize exception messages: SAM query URL contains a key.
             info=diagnostic(exc);code=info['http_status']
             if code in (403,429):
-                retry=current()+timedelta(hours=6 if code==403 else 1)
+                retry=retry_time(info,current())
                 meta[source]['retry_at']=retry.isoformat()
                 info['retry_at']=retry.isoformat()
             sources[source]={'status':'unavailable','count':0,'checked_at':current().isoformat(),
@@ -454,19 +485,31 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
             source=IR+' '+symbol
             def ir(prev,symbol=symbol,url=url):
                 host=urlparse(url).hostname
-                raw,_=fetch(url,{host})
-                stats={}
-                items=rss(raw,current(),{host,'news.lockheedmartin.com','www.lockheedmartin.com'} if symbol=='LMT' else {host,'boeing.mediaroom.com','www.boeing.com'},stats)
+                hosts={host,'news.lockheedmartin.com','www.lockheedmartin.com'} if symbol=='LMT' else {host,'boeing.mediaroom.com','www.boeing.com'}
+                stats={};mode='investor_rss';prior_failure=None
+                try:
+                    raw,_=fetch(url,{host})
+                    items=rss(raw,current(),hosts,stats)
+                except (requests.HTTPError,ValueError,ET.ParseError,requests.exceptions.ConnectionError,requests.exceptions.Timeout,TimeoutError) as exc:
+                    # The issuer separately publishes an official all-news RSS
+                    # feed. Try it only on missing/malformed feed or transport
+                    # failure, never after a 401/403/429 or other HTTP denial.
+                    if symbol!='LMT' or not (transport_failure(exc) or isinstance(exc,(ValueError,ET.ParseError)) or ingest.status(exc) in (404,410)):raise
+                    prior_failure=diagnostic(exc);mode='official_newsroom_rss'
+                    raw,_=fetch(LMT_NEWSROOM,{'news.lockheedmartin.com'})
+                    stats={}
+                    items=rss(raw,current(),hosts,stats)
                 rows=ir_records(items,symbol,issuer_id(symbol,issuers,legacy),current())
                 return rows,{'status':'partial' if items else 'empty','http_status':200,'feed_items':len(items),**stats,
-                            'note':f'HTTP 200: {stats["feed_returned_items"]} feed items, {len(items)} recent usable items, {len(rows)} contract-related matches. Metadata only.'}
+                            'collection_mode':mode,'primary_failure':prior_failure,
+                            'note':f'HTTP 200 via {mode}: {stats["feed_returned_items"]} feed items, {len(items)} recent usable items, {len(rows)} contract-related matches. Metadata only.'}
             run(source,ir,3600)
         records,overflow=merge(prior.get('observations',[]),new,current())
         store.set_state(KEY,{'version':'early-contracts-v1','observations':records,'sources':sources,
                              'meta':meta,'checked_at':current().isoformat(),'overflow':overflow})
         result={'status':'completed','observations':len(records),'source_status':{s:v['status'] for s,v in sources.items()},'overflow':overflow}
         store.complete_job(key,'completed',result)
-        log.info('midas_early_disclosure status=completed observations=%s sources=%s',len(records),result['source_status'])
+        scan_log.info('midas_early_disclosure status=completed observations=%s sources=%s',len(records),result['source_status'])
         return result
     except Exception as exc:
         store.complete_job(key,'failed',{'error_type':type(exc).__name__})
