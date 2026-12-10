@@ -9,6 +9,8 @@ class Response:
 
 def test_public_fallback_requires_fresh_stock_disclosure_and_official_link(monkeypatch):
     monkeypatch.delenv('MIDAS_FMP_API_KEY',raising=False)
+    def unavailable(now):raise ValueError('fixture source unavailable')
+    monkeypatch.setattr(a,'fetch_fatcat_congress',unavailable)
     payload={'trades':[ROW,{**ROW,'ticker':'BAD','asset':'XYZ [OP]'},{**ROW,'ticker':'NO','link':'https://untrusted.example/report'}],
              'last_updated':NOW.isoformat(),'data_current':True,'cache_loading':False}
     monkeypatch.setattr(a.requests,'get',lambda url,**kw:Response(payload if url==a.CONGRESS_RECENT else {'trades':[]}))
@@ -18,4 +20,4 @@ def test_public_fallback_requires_fresh_stock_disclosure_and_official_link(monke
     assert info['latest_disclosure']=='2026-12-09' and info['status']=='partial'
     payload['last_updated']=(NOW-timedelta(days=2)).isoformat()
     events,info=a.congressional(NOW,allow_public_fallback=True)
-    assert not events and info['errors'][0]['provider']=='CongressInvests'
+    assert not events and any(e['provider']=='CongressInvests' for e in info['errors'])

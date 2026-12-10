@@ -42,6 +42,7 @@ SEC_FACTS_TTL=14*86400
 USA_URL='https://api.usaspending.gov/api/v2/search/spending_by_transaction/'
 CONGRESS_URL='https://quantengines.com/api/v1/trades/recent/list'
 CONGRESS_RECENT='https://congressinfor-production.up.railway.app/trades/recent'
+FATCAT_TRADES='https://www.fatcatwatch.com/api/v1/trades'
 FMP_ROOT='https://financialmodelingprep.com/stable/'
 MAX_SEC_DOCS=24
 MAX_8K_DOCS=6
@@ -749,8 +750,66 @@ def congress_event(row,now,provider):
     except (KeyError,ValueError,TypeError,AttributeError):return None,None
 
 
+def fatcat_congress(payload,now):
+    """Normalize the independent published dataset, not a direct SEC request."""
+    if not isinstance(payload,dict) or not isinstance(payload.get('data'),list):raise ValueError('unexpected FatCat Watch payload')
+    batch=payload['data']
+    if len(batch)>200:raise ValueError('FatCat Watch response exceeds bounded page')
+    meta=payload['meta'];stamp=datetime.fromisoformat(meta['data_as_of'].replace('Z','+00:00'))
+    if stamp.tzinfo is None or not 0<=(now-stamp).total_seconds()<=48*3600:raise ValueError('FatCat Watch dataset stale')
+    latest=None;events={};scanned=0
+    for row in batch:
+        if not isinstance(row,dict):continue
+        try:
+            disclosure=iso_day(row['filing_date']);trade=iso_day(row['trade_date'])
+            if row.get('dates_inconsistent') is not False or row.get('transcribed') is not False or row.get('counted_in_totals') is not True or not trade<=disclosure<=dayof(now):continue
+            link=original_link(row.get('source_url'))
+            if not link or not row.get('id'):continue
+            latest=max(latest or disclosure,disclosure);scanned+=1
+            if row.get('asset_type')!='ST' or row.get('option') is not None or row.get('action')!='purchase':continue
+            amount=row['amount'];lower=amount['min_usd'];range_text=amount['disclosed']
+            if amount.get('kind')!='range' or type(lower) not in (int,float) or not positive(lower) or lower<1000 or not isinstance(range_text,str):continue
+            d,event=congress_event({'disclosure_date':str(disclosure),'transaction_date':str(trade),
+                'ticker':row.get('ticker'),'transaction_type':'purchase','asset_type':'Stock',
+                'amount_range':range_text,'politician':row['member']['name'],'link':link,
+                'id':'fatcat:'+str(row['id'])},now,'QuantEngines')
+            if not event or event['amount']!=lower:continue
+            event['title']=f"{event['symbol']} purchase disclosed, {range_text[:80]} (FatCat Watch)"
+            event['detail']=f"FatCat Watch: {str(row['member']['name'])[:120]}; filed {disclosure}; trade {trade}; disclosed range {range_text[:80]}."
+            event['provenance'].update(provider='FatCat Watch',provider_record_id=str(row['id']),
+                dataset_as_of=stamp.isoformat(),attribution_url='https://www.fatcatwatch.com/')
+            event['caveat']='Research only; independent FatCat Watch transcription of public records. See original filing. Amount is a disclosed range; stored numeric value is its lower bound, not an exact amount.'
+            events[event['id']]=event
+        except (ValueError,KeyError,TypeError,AttributeError):continue
+    pagination=meta.get('pagination') or {}
+    return list(events.values()),{'status':'partial' if latest and (dayof(now)-latest).days<=14 else 'stale' if latest else 'empty',
+        'count':len(events),'checked_at':now.isoformat(),'latest_disclosure':str(latest) if latest else None,
+        'data_as_of':stamp.isoformat(),'providers':['FatCat Watch'],'records_checked':len(batch),'valid_records':scanned,
+        'pagination_truncated':bool(pagination.get('next')) or len(batch)==200,'errors':[],
+        'note':f'FatCat Watch (https://www.fatcatwatch.com/): {len(batch)} rows returned, {scanned} valid dated electronic records, {len(events)} recent stock purchases. Dataset updated {stamp.isoformat()}. Original filing links and disclosed amount ranges retained; research only, partial coverage.'}
+
+def fetch_fatcat_congress(now):
+    # One capped call per existing hourly ingestion lease, no key, no retries.
+    with requests.get(FATCAT_TRADES,params={'action':'buy','limit':200},timeout=(8,15),stream=True,allow_redirects=False) as r:
+        r.raise_for_status()
+        if r.status_code!=200:raise ValueError('unexpected FatCat Watch HTTP status')
+        raw=bytearray()
+        for chunk in r.iter_content(65536):
+            raw.extend(chunk)
+            if len(raw)>2_000_000:raise ValueError('FatCat Watch response exceeds byte cap')
+        return fatcat_congress(json.loads(raw),now)
+
 def congressional(now,allow_public_fallback=False):
     rows=[];errors=[];providers=[];truncated=False
+    if allow_public_fallback:
+        try:
+            live,detail=fetch_fatcat_congress(now)
+            logging.getLogger('uvicorn.error').info('midas_congress_provider provider=FatCatWatch status=%s returned=%s matched=%s data_as_of=%s',detail['status'],detail['records_checked'],len(live),detail['data_as_of'])
+            if live:return live,detail
+            errors.append({'provider':'FatCat Watch','error':'no_recent_eligible_rows','http_status':200})
+        except Exception as exc:
+            errors.append({'provider':'FatCat Watch',**error(exc)})
+            logging.getLogger('uvicorn.error').warning('midas_congress_provider provider=FatCatWatch status=unavailable http=%s error=%s',status(exc),type(exc).__name__)
     # Page past the first batch; record a stale provider honestly rather than
     # interpreting zero valid purchases as proof of no disclosures.
     try:
@@ -795,7 +854,7 @@ def congressional(now,allow_public_fallback=False):
             for row in batch:
                 if not isinstance(row,dict):continue
                 link=original_link(row.get('link'))
-                if not link or not re.search(r'\[ST\]\s*$',str(row.get('asset','')),re.I):continue
+                if not link or not re.search(r'\[ST\]\s*$|\bcommon stock\s*$',str(row.get('asset','')),re.I):continue
                 d,event=congress_event({'disclosure_date':row.get('disclosed'),'transaction_date':row.get('tx_date'),
                     'ticker':row.get('ticker'),'transaction_type':row.get('trade_type'),'asset_type':'Stock',
                     'amount_range':row.get('amount'),'politician':row.get('member'),'link':link,
