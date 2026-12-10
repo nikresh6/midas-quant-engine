@@ -112,6 +112,44 @@ def choose(model, p, dates, t, positions=None):
                   reason='Historical analogue winner' if current[winner] else 'Chosen rule currently holds cash')
     return result
 
+def rule_condition(rule,p):
+    """Exact inequalities of core.signal on the frozen decision close."""
+    current=float(p[-1])
+    s=next((x for x in RULES if x.family==rule),None)
+    if s is None:return None
+    fast=float(np.mean(p[-s.fast:]));slow=float(np.mean(p[-s.slow:]))
+    def test(label,left,op,right):
+        return {'condition':label,'left':float(left),'operator':op,'right':float(right),
+                'passed':bool(left>right if op=='>' else left<right)}
+    if rule=='trend':return [test('20-session SMA > 80-session SMA',fast,'>',slow)]
+    if rule=='reversion':return [test('Close < 5-session SMA',current,'<',fast),test('Close > 94% of 30-session SMA',current,'>',slow*.94)]
+    high=float(np.max(p[-s.fast-1:-1]))
+    if rule=='breakout':return [test('Close > previous 20-session high',current,'>',high),test('Close > 90-session SMA',current,'>',slow)]
+    if rule=='momentum':return [test('Close > close 40 sessions ago',current,'>',p[-s.fast-1]),test('Close > first close in 120-session window',current,'>',p[-s.slow])]
+    if rule=='volatility':
+        w=p[-s.slow:];vol=float(np.std(w[1:]/w[:-1]-1)*np.sqrt(252))
+        return [test('Close > previous 20-session high',current,'>',high),test('Annualized volatility > 0.06',vol,'>',.06),test('Annualized volatility < 0.35',vol,'<',.35)]
+    return None
+
+def explain_decision(saved):
+    """Only persisted evidence; missing older operands stay missing."""
+    rule=saved.get('selected_rule','cash')
+    scores=[x for x in saved.get('scores',[]) if isinstance(x,dict) and type(x.get('penalized_score')) in (int,float)]
+    selected=next((x for x in scores if x.get('rule')==rule),None)
+    best=max(scores,key=lambda x:x['penalized_score'],default=None)
+    n=saved.get('match_count')
+    summary=str(saved.get('reason') or 'Frozen binary signal; mathematical detail unavailable')
+    if isinstance(n,int):summary=f'{n} analogues; '+summary
+    if selected:summary+=f"; {rule} score {100*selected['penalized_score']:.2f}%"
+    elif best:summary+=f"; best score {100*best['penalized_score']:.2f}%"
+    operands=saved.get('rule_condition')
+    return {'summary':summary,'selected_rule':rule,'match_count':n,'minimum_matches':MIN_MATCHES,
+            'maximum_distance':MAX_DISTANCE,'separation_sessions':SEPARATION,'features':saved.get('features'),
+            'matches':saved.get('matches',[]),'scores':scores,'selected_score':selected,'rule_condition':operands,
+            'score_formula':'mean 5-session net return minus sample standard deviation / sqrt(number of analogues)',
+            'rule_operands_recorded':operands is not None,'signal':saved.get('signal'),
+            'reason':saved.get('reason'),'decision_session':saved.get('date')}
+
 def evaluate(bars, simulations=10000, model=None):
     p,dates=prices_and_dates(bars)
     model=model or fit(bars)
@@ -128,6 +166,7 @@ def evaluate(bars, simulations=10000, model=None):
     if len(p)-start<100:
         raise ValueError('Insufficient post-training observations')
     decisions=[choose(model,p,dates,t,pos) for t in range(start,len(p))]
+    decisions[-1]['rule_condition']=rule_condition(decisions[-1]['selected_rule'],p)
     # No outcomes from the decision bar or the immediately following bar.
     held=np.array([d['signal'] for d in decisions[:-2]])
     raw=p[start+2:]/p[start+1:-1]-1

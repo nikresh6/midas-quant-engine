@@ -8,6 +8,8 @@ from . import simulation as sim
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 import os
+import json
+from hashlib import sha256
 import logging
 import re
 import requests
@@ -196,6 +198,54 @@ def initialize_family(store,family):
     return store.get_state(key)
 
 
+OPEN_KEY='simulation:open:v1:quant:'
+def primary_digest(ledger):
+    return sha256(json.dumps(ledger,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
+
+def recorded_open(store,state,session):
+    journal=store.get_state(OPEN_KEY+session)
+    if journal and journal.get('session')==session and journal.get('previous_session')==state.get('last_session') and journal.get('base_digest')==primary_digest(state['primary']):
+        return journal
+    return None
+
+def outstanding_open(store,state,through_session):
+    # One outstanding opening can exist per completed primary close. Retain
+    # it even when the close job missed a session; never discard recorded fills.
+    direct=recorded_open(store,state,through_session)
+    if direct:return direct
+    if not state.get('last_session') or not hasattr(store,'state_prefix'):return None
+    for j in store.state_prefix(OPEN_KEY,limit=8):
+        if state['last_session']<j.get('session','')<=through_session and j.get('previous_session')==state['last_session'] and j.get('base_digest')==primary_digest(state['primary']):
+            return j
+    return None
+
+def record_quant_open(store,broker,now,calendar):
+    """Fast scheduled opening transition, independent of expensive research."""
+    local=now.astimezone(NY);session=local.date().isoformat()
+    row=next((r for r in calendar if r['date']==session),None)
+    previous=max((r['date'] for r in calendar if r['date']<session),default=None)
+    if not row or not previous:return {'status':'not_session'}
+    oh,om=map(int,row['open'][:5].split(':'));ch,cm=map(int,row['close'][:5].split(':'))
+    minute=local.hour*60+local.minute
+    if not oh*60+om+5<=minute<ch*60+cm-30:return {'status':'outside_open_window'}
+    state=store.get_state(FAMILY_KEYS['quant'])
+    if not state or state.get('last_session')!=previous:return {'status':'no_previous_close'}
+    if recorded_open(store,state,session):return {'status':'already_saved'}
+    ledger=state['primary']
+    pending={s for s,p in ledger['pending'].items() if p.get('session')==previous}
+    if not pending:return {'status':'no_pending'}
+    symbols=set(ledger['positions'])|pending
+    marks=prices(broker,symbols,session,now)
+    if not symbols<=sim.valid_marks(marks).keys():return {'status':'awaiting_open_prices'}
+    opening_marks={s:{'open':marks[s]['open'],'close':marks[s]['open']} for s in symbols}
+    opened=sim.opening_ledger(ledger,session,opening_marks,now,previous)
+    journal={'session':session,'previous_session':previous,'base_digest':primary_digest(ledger),
+             'observed_at':now.isoformat(),'marks':opening_marks,'ledger':opened}
+    if not store.commit_quant_open(previous,journal):return {'status':'already_saved_or_close_changed'}
+    fills=sum(t['session']==session for t in opened['trades'])
+    logging.getLogger('uvicorn.error').info('midas_etf_open session=%s fills=%s pending=%s',session,fills,len(opened['pending']))
+    return {'status':'completed','session':session,'fills':fills}
+
 def read_funds(store):
     """Compatibility projection. Read-only and safe inside API read_snapshot."""
     legacy=store.get_state(KEY)
@@ -216,6 +266,12 @@ def read_funds(store):
     for family,state in families.items():
         if state is None:continue
         result[family]=state['primary']
+        if family=='quant':
+            today=datetime.now(timezone.utc).astimezone(NY).date().isoformat()
+            journal=outstanding_open(store,state,today)
+            if journal and state['last_session']<journal['session']:
+                result[family]=journal['ledger']
+                result['quant_opening']={'session':journal['session'],'observed_at':journal['observed_at'],'valuation_basis':'observed_session_open','close_pending':True}
         result['family_updates'][family]={'session':state['last_session'],'updated_at':state.get('updated_at')}
         result['decision_audit']['alternative' if family=='alternative' else 'etf']=state['decision_audit']
         result['signal_registry'][family]={'session':state['last_session'],'signals':state['signals']}
@@ -393,9 +449,11 @@ def etf_decisions(state,store,now,session,market_context=None):
             continue
         signal=latest['signal']
         model=latest['model_id']
-        audit.update(model_id=model,signal=signal,observed_at=latest.get('created_at'))
-        reason={'title':f'MiDAS ETF model says {"buy" if signal==1 else "sell"} {symbol}','source':'MiDAS quantitative research',
-                'detail':str(model),'event_date':session,'observed_at':now.isoformat(),
+        from .matching import explain_decision
+        evidence=explain_decision(latest)
+        audit.update(model_id=model,signal=signal,observed_at=latest.get('created_at'),math_evidence=evidence)
+        reason={'title':f'{symbol}: {"buy" if signal==1 else "cash"} | '+evidence['summary'],'source':'MiDAS quantitative research',
+                'detail':evidence['summary'],'model_id':model,'signal':signal,'math_evidence':evidence,'event_date':session,'observed_at':latest.get('created_at'),
                 'caveat':'Research model may not qualify for Alpaca execution; separate forward simulation.'}
         if signal==1 and symbol not in quant['positions'] and quant.get('valuation_complete'):
             audit['result']='buy_planned'
@@ -414,7 +472,7 @@ def etf_decisions(state,store,now,session,market_context=None):
         if 'model_id' in audit:
             registry.append({'signal_id':f"matching:{audit['model_id']}:{audit['symbol']}:{session}",
                              'symbol':audit['symbol'],'source':'matching','model_id':audit['model_id'],
-                             'signal':audit['signal'],'observed_at':audit.get('observed_at'),'decision':audit['result']})
+                             'signal':audit['signal'],'observed_at':audit.get('observed_at'),'decision':audit['result'],'math_evidence':audit.get('math_evidence')})
     for symbol in ETFS:
         row=store.fixed_trend_decision(symbol,session,now)
         entry={'signal_id':f'trend:20:80:{symbol}:{session}','symbol':symbol,'source':'fixed_trend',
@@ -482,10 +540,23 @@ def run_family(store,broker,now,family):
     symbols=set(sim.benchmark_symbols(family))
     for ledger in (*ledgers.values(),benchmark):
         symbols.update(ledger['positions']);symbols.update(ledger['pending'])
+    # Include sold-at-open positions for closing attribution.
+    opening=outstanding_open(store,state,session) if family=='quant' else None
+    recovered_open=None
+    if opening and opening['session']<session:
+        # Carry observed fills through a missed close without inventing a
+        # historical close valuation or signal. The next close records a gap.
+        recovered_open=opening
+        for field in ('cash','positions','pending','trades','equity','execution_audit','valuation_complete'):
+            state['primary'][field]=deepcopy(opening['ledger'][field])
+        symbols.update(state['primary']['positions'])
+        opening=None
+    if opening:symbols.update(opening['marks'])
     marks=prices(broker,symbols,session,now)
     for ledger in ledgers.values():
         last=ledger['last_session']
-        advance(ledger,session,marks,now,previous)
+        if opening and ledger is state['primary']:advance(ledger,session,marks,now,previous,opening=opening)
+        else:advance(ledger,session,marks,now,previous)
         if last and last!=previous:ledger['history'][-1]['gap_before']=True
     last=benchmark['last_session']
     sim.advance_benchmark(benchmark,family,session,marks,now,previous)
@@ -528,6 +599,8 @@ def run_family(store,broker,now,family):
     # of the entire rolling ledger. Full current ledgers update atomically with it.
     snapshot={'schema':sim.SCHEMA,'family':family,'session':session,'observed_at':now.isoformat(),
               'signals':state['signals'],'decisions':state['decision_audit'],'comparisons':state['comparisons'],
+              'opening_observation':{'observed_at':opening['observed_at'],'base_digest':opening['base_digest']} if opening else None,
+              'recovered_opening_session':recovered_open['session'] if recovered_open else None,
               'policies':{key:{**sim.REGISTRY[key],**({'risk_policy':risk.policy(key)} if key in risk.RULES else {})} for key in (*ledgers,benchmark['strategy_id'])},
               'ingestion_queue':state.get('ingestion_queue'),
               'source_model_policy':state.get('source_model_policy'),

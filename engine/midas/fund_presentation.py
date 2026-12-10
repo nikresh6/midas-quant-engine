@@ -13,7 +13,7 @@ MAX_SIGNALS=200
 # The full entry reason remains in the ledger and immutable session snapshot.
 REASON_FIELDS=('id','symbol','title','source','amount','amount_kind','event_date','publication_date',
                'transaction_dates','observed_at','url','caveat','provenance','assessment',
-               'source_assessment','strategy_policy','model_id','signal','risk_policy',
+               'source_assessment','strategy_policy','model_id','signal','risk_policy','math_evidence','detail',
                'risk_group','target_budget','approved_budget','binding_limit','regime','votes')
 
 

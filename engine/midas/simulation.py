@@ -60,18 +60,8 @@ def validate(fund):
         raise ValueError('simulated equity does not reconcile')
 
 
-def advance(fund,session,marks,now,previous_session=None):
-    """Apply a transition once; never fill from missing or retrospective prices."""
-    last=fund['last_session']
-    if last==session:return
-    if last and last>session:raise ValueError('simulation cannot move backward')
-    validate(fund)
-    marks=valid_marks(marks)
-    before={'equity':fund['equity'],'positions':deepcopy(fund['positions']),'valuation_complete':fund.get('valuation_complete',True)}
-    quarantines=risk.suspected_discontinuities(fund,marks)
-    for s,flag in quarantines.items():
-        fund['positions'][s]['price_quarantine']={**flag,'first_flagged_session':flag.get('first_flagged_session',session)}
-        marks.pop(s,None)
+def execute_open(fund,session,marks,now,previous_session,quarantines):
+    """Consume only previously recorded next-session intents; no close history."""
     audit=[]
     cash_before=fund['cash']
     net_flow=0.
@@ -116,13 +106,62 @@ def advance(fund,session,marks,now,previous_session=None):
             'execution':'Simulated IEX session open plus 10 bps adverse cost'})
     if not isclose(fund['cash'],cash_before+net_flow,rel_tol=1e-10,abs_tol=1e-7):
         raise ValueError('simulated cash flow does not reconcile')
+    return audit
+
+
+def opening_ledger(fund,session,marks,now,previous_session):
+    """Clone close ledger; record simulated fills with observed opening marks."""
+    validate(fund)
+    out=deepcopy(fund)
+    marks=valid_marks(marks)
+    quarantines=risk.suspected_discontinuities(out,marks)
+    for symbol,flag in quarantines.items():
+        out['positions'][symbol]['price_quarantine']={**flag,'first_flagged_session':flag.get('first_flagged_session',session)}
+        marks.pop(symbol,None)
+    out['execution_audit']=execute_open(out,session,marks,now,previous_session,quarantines)
+    for symbol,pos in out['positions'].items():
+        if symbol in marks:pos.update(mark=marks[symbol]['open'],mark_session=session,mark_stale=False)
+        else:pos['mark_stale']=True
+    out['equity']=out['cash']+sum(p['qty']*p.get('mark',p['entry']) for p in out['positions'].values())
+    out['valuation_complete']=False
+    out['opening_recorded_at']=now.isoformat()
+    out['valuation_basis']='observed_session_open'
+    validate(out)
+    return out
+
+
+def advance(fund,session,marks,now,previous_session=None,opening=None):
+    """Apply a transition once; never fill from missing or retrospective prices."""
+    last=fund['last_session']
+    if last==session:return
+    if last and last>session:raise ValueError('simulation cannot move backward')
+    validate(fund)
+    marks=valid_marks(marks)
+    before={'equity':fund['equity'],'positions':deepcopy(fund['positions']),'valuation_complete':fund.get('valuation_complete',True)}
+    quarantines=risk.suspected_discontinuities(fund,marks) if opening is None else {}
+    for s,flag in quarantines.items():
+        fund['positions'][s]['price_quarantine']={**flag,'first_flagged_session':flag.get('first_flagged_session',session)}
+        marks.pop(s,None)
+    if opening is None:
+        audit=execute_open(fund,session,marks,now,previous_session,quarantines)
+    else:
+        # Restore exactly the recorded fills; never execute twice.
+        for key in ('cash','positions','pending','trades','equity','execution_audit'):
+            fund[key]=deepcopy(opening['ledger'][key])
+        audit=fund['execution_audit']
+        for symbol,bar in list(marks.items()):
+            if symbol in opening['marks']:
+                marks[symbol]={**bar,'open':opening['marks'][symbol]['open']}
+        for symbol,p in fund['positions'].items():
+            if p.get('price_quarantine'):marks.pop(symbol,None)
+        fund['opening_recorded_at']=opening['observed_at']
     complete=True
     for symbol,pos in fund['positions'].items():
         if symbol not in marks:
             complete=False;pos['mark_stale']=True;continue
         pos.update(mark=marks[symbol]['close'],mark_session=session,mark_stale=False)
     equity=fund['cash']+sum(p['qty']*p.get('mark',p['entry']) for p in fund['positions'].values())
-    fund.update(equity=equity,last_session=session,valuation_complete=complete,execution_audit=audit)
+    fund.update(equity=equity,last_session=session,valuation_complete=complete,execution_audit=audit,valuation_basis='completed_session_close')
     # Keep the actual running peak even after the chart history rolls off.
     old_peaks=[r['equity'] for r in fund['history'] if r.get('complete') and positive(r.get('equity'))]
     fund['peak_complete_equity']=max([fund.get('capital',CAPITAL),fund.get('peak_complete_equity',0.),*old_peaks,*([equity] if complete else [])])

@@ -385,6 +385,15 @@ def tick(now=None):
             'error_type':type(exc).__name__})
         return {'timestamp':now.isoformat(),'jobs':outcomes,'schedule':{k:False for k in plan},
                 'error':'Exchange calendar unavailable; new research and paper execution not admitted'}
+    # Opening fills run before research and independently of hourly slots.
+    if supplied_now is None:
+        try:
+            from .experimental_funds import record_quant_open
+            result=record_quant_open(store,Alpaca(),datetime.now(timezone.utc),calendar)
+            if result['status'] in ('completed','awaiting_open_prices'):outcomes.append({'job':'funds:quant-open',**result})
+        except Exception as exc:
+            logger.warning('midas_etf_open status=failed error_type=%s',type(exc).__name__)
+            outcomes.append({'job':'funds:quant-open','status':'failed','error_type':type(exc).__name__})
     jobs = []
     # Recover missed after-close research without inventing historical signals.
     # Backtests can catch up. Forward observations must start in real time.
