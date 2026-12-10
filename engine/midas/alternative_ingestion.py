@@ -41,6 +41,7 @@ SEC_MAP_TTL=14*86400
 SEC_FACTS_TTL=14*86400
 USA_URL='https://api.usaspending.gov/api/v2/search/spending_by_transaction/'
 CONGRESS_URL='https://quantengines.com/api/v1/trades/recent/list'
+CONGRESS_RECENT='https://congressinfor-production.up.railway.app/trades/recent'
 FMP_ROOT='https://financialmodelingprep.com/stable/'
 MAX_SEC_DOCS=24
 MAX_8K_DOCS=6
@@ -748,7 +749,7 @@ def congress_event(row,now,provider):
     except (KeyError,ValueError,TypeError,AttributeError):return None,None
 
 
-def congressional(now):
+def congressional(now,allow_public_fallback=False):
     rows=[];errors=[];providers=[];truncated=False
     # Page past the first batch; record a stale provider honestly rather than
     # interpreting zero valid purchases as proof of no disclosures.
@@ -778,13 +779,41 @@ def congressional(now):
                 providers.append('FMP '+endpoint)
             except Exception as exc:errors.append({'provider':'FMP '+endpoint,**error(exc)})
         latest=max((d for d,_ in parsed if d is not None),default=None)
+    if allow_public_fallback and (latest is None or (dayof(now)-latest).days>14):
+        # Documented anonymous research feed; no paid key. Only accept fresh
+        # explicit stock records with links to official original disclosures.
+        try:
+            r=requests.get(CONGRESS_RECENT,params={'days':14,'limit':100,'offset':0},timeout=(8,15))
+            r.raise_for_status();payload=r.json()
+            if not isinstance(payload,dict) or not isinstance(payload.get('trades'),list):raise ValueError('unexpected public congressional payload')
+            batch=payload['trades']
+            if len(batch)>100:raise ValueError('public congressional response exceeds page limit')
+            updated=datetime.fromisoformat(str(payload['last_updated']).replace('Z','+00:00'))
+            if payload.get('data_current') is not True or payload.get('cache_loading') or not 0<=(now-updated).total_seconds()<=12*3600:
+                raise ValueError('public congressional cache stale')
+            providers.append('CongressInvests')
+            for row in batch:
+                if not isinstance(row,dict):continue
+                link=original_link(row.get('link'))
+                if not link or not re.search(r'\[ST\]\s*$',str(row.get('asset','')),re.I):continue
+                d,event=congress_event({'disclosure_date':row.get('disclosed'),'transaction_date':row.get('tx_date'),
+                    'ticker':row.get('ticker'),'transaction_type':row.get('trade_type'),'asset_type':'Stock',
+                    'amount_range':row.get('amount'),'politician':row.get('member'),'link':link,
+                    'id':'congressinvests:'+identity('|'.join(str(row.get(k,'')) for k in ('link','member','ticker','tx_date','disclosed','trade_type','amount')))},now,'QuantEngines')
+                if event:
+                    event['provenance']['provider']='CongressInvests'
+                    event['provenance']['provider_record_id']=event['id'].removeprefix('congress:')
+                parsed.append((d,event))
+            latest=max((d for d,_ in parsed if d is not None),default=None)
+            truncated=truncated or bool(payload.get('has_more'))
+        except Exception as exc:errors.append({'provider':'CongressInvests',**error(exc)})
     events={e['id']:e for _,e in parsed if e}
     stale=latest is not None and (dayof(now)-latest).days>14
     state='stale' if stale else 'partial' if latest is not None else 'empty' if providers and not parsed else 'unavailable' if not providers else 'invalid'
     return list(events.values()),{'status':state,'count':len(events),'checked_at':now.isoformat(),
            'latest_disclosure':str(latest) if latest else None,'providers':providers,'errors':errors,
            'records_checked':len(parsed),'pagination_truncated':truncated,'fallback_configured':bool(token),
-           'note':f'Provider-derived, research only. {len(rows)} primary rows returned, {len(parsed)} records examined, {len(events)} matching purchases; latest valid disclosure {latest or "unknown"}. '+('Provider errors: '+', '.join(x['provider']+' HTTP '+str(x['http_status']) if x.get('http_status') else x['provider']+' '+x['error'] for x in errors)+'. ' if errors else '')+'No inference of absent congressional activity. Optional FMP key enables alternate feed.'}
+           'note':f'Provider-derived, research only. {len(rows)} primary rows returned, {len(parsed)} records examined, {len(events)} matching purchases; latest valid disclosure {latest or "unknown"}. '+('Provider errors: '+', '.join(x['provider']+' HTTP '+str(x['http_status']) if x.get('http_status') else x['provider']+' '+x['error'] for x in errors)+'. ' if errors else '')+'No inference of absent congressional activity. Independent public fallback is attempted if primary feeds lack fresh records; optional FMP key also supported.'}
 
 
 def merge_events(old,new,now,seen):
@@ -835,7 +864,7 @@ def collect(store,now,seen,legacy):
                 for name in names:sources[name]={'status':'unavailable','checked_at':now.isoformat(),'count':0,**error(exc)}
         attempt(('SEC Form 4','SEC 8-K'),lambda:sec_filings(store,client,issuers,now,seen,live=True))
         attempt(('USAspending',),lambda:contracts(store,issuers,legacy,now))
-        attempt(('Congressional disclosures',),lambda:congressional(now))
+        attempt(('Congressional disclosures',),lambda:congressional(now,allow_public_fallback=True))
         events,overflow=merge_events(prior.get('events',[]),all_events,now,seen)
         for source,info in sources.items():
             info['retained_unprocessed']=sum(e['source']==source for e in events)
