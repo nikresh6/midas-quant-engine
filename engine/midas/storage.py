@@ -574,6 +574,24 @@ class Storage(ResearchStore):
                             'ON CONFLICT(state_key) DO UPDATE SET value_json=excluded.value_json',
                             (key,payload))
 
+    def commit_quant_open(self,expected_session,journal):
+        """Atomic opening journal under the same family row lock as close."""
+        from .experimental_funds import primary_digest,OPEN_KEY
+        if journal.get('previous_session')!=expected_session or journal['session']<=expected_session:
+            raise ValueError('invalid opening journal')
+        mark='%s' if self.host else '?'
+        with self.connect() as db:
+            cur=db.cursor()
+            if not self.host:cur.execute('BEGIN IMMEDIATE')
+            cur.execute('SELECT value_json FROM engine_state WHERE state_key='+mark+(' FOR UPDATE' if self.host else ''),('simulation:family:v2:quant',))
+            row=cur.fetchone()
+            if not row:return False
+            state=_decoded(row[0])
+            if state.get('last_session')!=expected_session or primary_digest(state['primary'])!=journal['base_digest']:return False
+            verb='INSERT IGNORE' if self.host else 'INSERT OR IGNORE'
+            cur.execute(verb+' INTO engine_state(state_key,value_json) VALUES('+mark+','+mark+')',(OPEN_KEY+journal['session'],json.dumps(journal,allow_nan=False,separators=(',',':'))))
+            return cur.rowcount==1
+
     def commit_fund_session(self, family, expected_session, state, snapshot):
         """CAS under the family row lock; current state + immutable journal are atomic."""
         if family not in ('alternative','quant') or state.get('family')!=family or snapshot.get('family')!=family:
@@ -593,6 +611,14 @@ class Storage(ResearchStore):
                         (' FOR UPDATE' if self.host else ''),(key,))
             row=cur.fetchone()
             if not row or _decoded(row[0]).get('last_session')!=expected_session:return False
+            if family=='quant':
+                cur.execute('SELECT value_json FROM engine_state WHERE state_key='+mark,('simulation:open:v1:quant:'+session,))
+                opened=cur.fetchone()
+                if opened:
+                    from .experimental_funds import primary_digest
+                    opening=_decoded(opened[0]);base=_decoded(row[0])
+                    if opening.get('base_digest')==primary_digest(base['primary']) and not snapshot.get('opening_observation'):
+                        raise RuntimeError('Opening journal committed concurrently; retry close')
             cur.execute('INSERT INTO engine_state(state_key,value_json) VALUES('+mark+','+mark+')',(journal,recorded))
             cur.execute('UPDATE engine_state SET value_json='+mark+' WHERE state_key='+mark,(current,key))
         return True
