@@ -590,16 +590,28 @@ def sec_filings(store,client,issuers,now,seen,live=False):
     for d,k,cache in indexes:
         for accession,p in cache.get('processed',{}).items():
             event=p.get('event')
-            if event and event['id'] not in seen:retained[event['id']]=event
+            if event and event['id'] not in seen:
+                old=retained.get(event['id'])
+                if old is None or event['observed_at']<old['observed_at']:retained[event['id']]=event
+    archives=[(d,k,c) for d,k,c in indexes if 'live-queue:' not in k]
     for form,source in (('4','SEC Form 4'),('8-K','SEC 8-K')):
-        matched=sum(sum(r['form']==form and r.get('issuer_cik') is not None for r in c['parsed']['rows']) for _,_,c in indexes)
-        queued=sum(sum(r['form']==form for r in c['parsed']['rows']) for _,_,c in indexes)
-        done=sum(sum(r['form']==form and not pending(c,r) for r in c['parsed']['rows']) for _,_,c in indexes)
-        total=sum(c['parsed']['index_form4' if form=='4' else 'index_8k'] for _,_,c in indexes)
-        info[source]={'status':'partial' if indexes else 'unavailable','count':sum(e['source']==source for e in retained.values()),
-                      'checked_at':now.isoformat(),'issuer_universe':len(issuers),'index_days':[str(d) for d,_,_ in indexes],
+        unique={}
+        for _,_,c in indexes:
+            for r in c['parsed']['rows']:
+                if r['form']!=form:continue
+                old=unique.get(r['accession'])
+                if old is None or old.get('issuer_cik') is None and r.get('issuer_cik') is not None:unique[r['accession']]=r
+        matched=sum(r.get('issuer_cik') is not None for r in unique.values())
+        queued=len(unique)
+        done=sum(not pending(None,r) for r in unique.values())
+        total=sum(c['parsed']['index_form4' if form=='4' else 'index_8k'] for _,_,c in archives)
+        archive_mapped=len({r['accession'] for _,_,c in archives for r in c['parsed']['rows'] if r['form']==form and r.get('issuer_cik') is not None})
+        live_success=any(v.get('status')=='ok' for v in live_info.get('results',{}).values())
+        info[source]={'status':'partial' if indexes or live_success else 'unavailable','count':sum(e['source']==source for e in retained.values()),
+                      'checked_at':now.isoformat(),'issuer_universe':len(issuers),'index_days':[str(d) for d,_,_ in archives],
                       'index_accessions':total,'mapped_accessions':matched,'queued_accessions':queued,'processed_accessions':done,'pending_accessions':max(0,queued-done),
-                      'unmapped_accessions':max(0,total-matched),'owner_only_attempted':owner_attempts if form=='4' else 0,
+                      'live_accessions':len({r['accession'] for r in live_rows if r['form']==form}),
+                      'unmapped_accessions':max(0,total-archive_mapped),'owner_only_attempted':owner_attempts if form=='4' else 0,
                       'documents_attempted':attempted[form],'documents_failed':errors[form],
                       'index_errors':failures,'live_discovery':live_info,'access_backoff':getattr(client,'access',None),'note':('SEC daily indexes may publish after the close; bounded owner-only XML verification, nonlisted issuers, '
                        'unprocessed filings and missing indexes limit coverage. No same-day completeness claim. '

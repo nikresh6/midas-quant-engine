@@ -88,3 +88,27 @@ def test_denial_body_extracts_only_fixed_reason_and_reference(store,monkeypatch)
     b=store.get_state(a.SEC_BACKOFF_KEY)
     assert b['reason']=='undeclared automated tool' and b['reference']=='18.abcdef.123456'
     assert 'hidden@example.com' not in str(b)
+
+def test_live_and_archive_same_accession_counted_once(store,monkeypatch):
+    from test_alternative_ingestion import index
+    monkeypatch.setattr(a,'CONTRACT_TARGETS',('XYZ',))
+    monkeypatch.setattr(a,'recent_weekdays',lambda today:[today-timedelta(days=2)])
+    class Client:
+        blocked=False
+        def __init__(self):self.urls=[]
+        def get(self,url,cap):
+            self.urls.append(url)
+            if url==a.SEC_FEEDS['4']:return feed()
+            if url==a.SEC_FEEDS['8-K']:return b'<feed xmlns="http://www.w3.org/2005/Atom"/>'
+            if url==a.SEC_SUBMISSIONS.format(cik=123):return json.dumps(payload()).encode()
+            if url.endswith('.idx'):return index()
+            if url.endswith(ACC+'.txt'):return filing()
+            if url.endswith('000002.txt'):return filing().replace(b'0000000123',b'0000000999')
+            raise AssertionError('unexpected request '+url)
+    c=Client()
+    events,info=a.sec_filings(store,c,ISSUERS,NOW,set(),live=True)
+    assert len(events)==2
+    assert sum(url.endswith(ACC+'.txt') for url in c.urls)==1
+    f=info['SEC Form 4']
+    assert f['index_accessions']==2 and f['live_accessions']==1
+    assert f['queued_accessions']==2 and f['processed_accessions']==2
