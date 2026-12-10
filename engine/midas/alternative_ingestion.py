@@ -9,6 +9,7 @@ from math import isfinite
 from hashlib import sha256
 from zoneinfo import ZoneInfo
 from urllib.parse import quote, urlparse
+from html import unescape
 from copy import deepcopy
 import json
 import os
@@ -31,6 +32,13 @@ MAX_ARCHIVE_INDEX_BYTES=32_000_000
 SCAN_KEY=PREFIX+'latest'
 SEC_ROOT='https://www.sec.gov/Archives/'
 SEC_MAP='https://www.sec.gov/files/company_tickers_exchange.json'
+SEC_SUBMISSIONS='https://data.sec.gov/submissions/CIK{cik:010d}.json'
+SEC_LIVE_KEY=PREFIX+'live-discovery:v1'
+SEC_FEEDS={form:'https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type='+form+'&owner='+('only' if form=='4' else 'exclude')+'&count=100&output=atom' for form in ('4','8-K')}
+MAX_SUBMISSIONS_PER_SCAN=4
+MAX_LIVE_QUEUE=400
+SEC_MAP_TTL=14*86400
+SEC_FACTS_TTL=14*86400
 USA_URL='https://api.usaspending.gov/api/v2/search/spending_by_transaction/'
 CONGRESS_URL='https://quantengines.com/api/v1/trades/recent/list'
 FMP_ROOT='https://financialmodelingprep.com/stable/'
@@ -126,7 +134,7 @@ class SECClient:
         self.access=sec_backoff(store,self.now) if store is not None else None
         if '@' not in agent:raise ValueError('SEC contact user agent required')
         self.session=requests.Session()
-        self.session.headers.update({'User-Agent':agent,'Accept-Encoding':'gzip, deflate'})
+        self.session.headers.update({'User-Agent':agent,'Accept-Encoding':'gzip, deflate','Accept':'application/json, application/atom+xml, application/xml, text/plain, */*'})
         self.last=0.
         self.blocked=bool(self.access)
     def get(self,url,cap):
@@ -160,12 +168,25 @@ class SECClient:
                         from email.utils import parsedate_to_datetime
                         delay=max(delay,int((parsedate_to_datetime(raw)-self.now).total_seconds()))
                     except (ValueError,TypeError,OverflowError):pass
+                # Retain only a bounded reference token and fixed policy labels,
+                # never raw error HTML or user-identifying response details.
+                reason='access denied' if r.status_code==403 else 'rate limited'
+                reference=None
+                try:
+                    first=next(r.iter_content(4096),b'')[:4096].decode('utf-8','replace')
+                    if 'undeclared automated tool' in first.lower():reason='undeclared automated tool'
+                    elif 'request rate threshold' in first.lower():reason='request rate threshold exceeded'
+                    match=re.search(r'Reference\s*#\s*([0-9a-f.]{5,100})\b',first,re.I)
+                    if match:reference=match.group(1)
+                except (AttributeError,TypeError,requests.RequestException,StopIteration):pass
                 # Honor the full provider Retry-After; no shortened cooldown.
+                try:retry_at=(self.now+timedelta(seconds=delay)).isoformat()
+                except OverflowError:retry_at=datetime.max.replace(tzinfo=timezone.utc).isoformat()
                 self.access={'http_status':r.status_code,'host':urlparse(url).hostname,
                              'checked_at':self.now.isoformat(),'endpoint':parsed.path[:180],
-                             'retry_at':(self.now+timedelta(seconds=delay)).isoformat()}
+                             'retry_at':retry_at,'reason':reason,'reference':reference}
                 if self.store is not None:self.store.set_state(SEC_BACKOFF_KEY,self.access)
-                log.warning('midas_sec_access status=%s host=%s endpoint=%s retry_at=%s',r.status_code,self.access['host'],self.access['endpoint'],self.access['retry_at'])
+                log.warning('midas_sec_access status=%s host=%s endpoint=%s retry_at=%s reason=%s reference=%s',r.status_code,self.access['host'],self.access['endpoint'],self.access['retry_at'],reason,reference)
             r.raise_for_status()
             if r.status_code!=200:raise ValueError('unexpected SEC response')
             out=bytearray()
@@ -195,7 +216,7 @@ def parse_issuer_map(payload):
 
 def issuer_map(store,client,now):
     cached=store.get_state(MAP_KEY) or {}
-    if cached.get('issuers') and age(now,cached.get('checked_at'))<7*86400:return cached['issuers'],{'status':'cached','checked_at':cached['checked_at']}
+    if cached.get('issuers') and age(now,cached.get('checked_at'))<SEC_MAP_TTL:return cached['issuers'],{'status':'cached','checked_at':cached['checked_at']}
     if client and not client.blocked:
         try:
             issuers=parse_issuer_map(json.loads(client.get(SEC_MAP,MAX_INDEX_BYTES)))
@@ -325,6 +346,10 @@ def parse_8k(raw,row,now):
                 if title.startswith(key):items.add(code)
         if re.match(r'\s*<ITEMS?>',line,re.I):
             items.update(re.findall(r'\b[1-9]\.\d{2}\b',line))
+    return report_8k(row,now,items)
+
+
+def report_8k(row,now,items,mapping='SEC index CIK'):
     items=sorted(items&MATERIAL_ITEMS)
     if not items:return None
     # Do not choose a share class when the index CIK is ambiguous.
@@ -336,7 +361,7 @@ def parse_8k(raw,row,now):
             'amount':0.,'amount_kind':'not_quantified','event_date':row['filing_date'],
             'publication_date':row['filing_date'],'publication_precision':'filing_date_only',
             'observed_at':now.isoformat(),'url':SEC_ROOT+row['path'],'items':items,'research_only':True,
-            'provenance':{'provider':'SEC EDGAR','accession':row['accession'],'issuer_mapping':'SEC index CIK'},
+            'provenance':{'provider':'SEC EDGAR','accession':row['accession'],'issuer_mapping':mapping},
             'caveat':'Material-report category, not a positive catalyst or verified incremental revenue.'}
 
 
@@ -344,7 +369,123 @@ def recent_weekdays(today):
     return [today-timedelta(days=i) for i in range(8) if (today-timedelta(days=i)).weekday()<5]
 
 
-def sec_filings(store,client,issuers,now,seen):
+
+def discovery_row(cik,accession,form,filing,issuers,now,method,items=None):
+    """Construct only canonical official archive paths and exact CIK mappings."""
+    if form not in ('4','8-K') or not isinstance(accession,str) or not re.fullmatch(r'\d{10}-\d{2}-\d{6}',accession):return None
+    if type(cik) is not int or cik<=0:return None
+    try:d=date.fromisoformat(filing)
+    except (TypeError,ValueError):return None
+    if not dayof(now)-timedelta(days=7)<=d<=dayof(now):return None
+    symbols=sorted(s for s,r in issuers.items() if r['cik']==cik)
+    if form=='8-K' and len(symbols)!=1:return None
+    return {'accession':accession,'path':f'edgar/data/{cik}/{accession}.txt','form':form,
+            'filing_date':str(d),'issuer_cik':cik if symbols else None,'symbols':symbols,
+            'discovery_method':method,'submission_items':items if isinstance(items,str) else None}
+
+def submissions_rows(payload,cik,issuers,now):
+    if int(payload.get('cik',0))!=cik:raise ValueError('submissions CIK mismatch')
+    recent=payload['filings']['recent']
+    cols=[recent[k] for k in ('accessionNumber','form','filingDate')]
+    if any(not isinstance(c,list) for c in cols) or len({len(c) for c in cols})!=1:
+        raise ValueError('malformed submissions arrays')
+    items=recent.get('items',[])
+    if not isinstance(items,list):items=[]
+    rows=[];latest_financial=None
+    for i,(acc,form,filing) in enumerate(zip(*cols)):
+        if i>=2000:break
+        if form in ('10-K','10-K/A','10-Q','10-Q/A'):
+            try:
+                d=date.fromisoformat(filing)
+                if d<=dayof(now) and (latest_financial is None or str(d)>latest_financial):latest_financial=str(d)
+            except (TypeError,ValueError):pass
+        row=discovery_row(cik,acc,form,filing,issuers,now,'submissions_json',items[i] if i<len(items) else None)
+        if row:rows.append(row)
+    return rows,latest_financial
+
+def atom_rows(raw,form,issuers,now):
+    if not raw or re.search(br'<!DOCTYPE|<!ENTITY',raw,re.I):raise ValueError('invalid Atom document')
+    root=ET.fromstring(raw);ns={'a':'http://www.w3.org/2005/Atom'}
+    if root.tag!='{http://www.w3.org/2005/Atom}feed':raise ValueError('expected SEC Atom feed')
+    rows=[]
+    entries=root.findall('a:entry',ns)
+    for entry in entries[:100]:
+        title=entry.findtext('a:title','',ns)
+        if not title.startswith(form+' - '):continue
+        ident=entry.findtext('a:id','',ns)
+        m=re.fullmatch(r'urn:tag:sec\.gov,2008:accession-number=(\d{10}-\d{2}-\d{6})',ident)
+        if not m:continue
+        acc=m.group(1)
+        links=[l.get('href','') for l in entry.findall('a:link',ns) if l.get('rel','alternate')=='alternate']
+        path=None
+        for href in links:
+            u=urlparse(href)
+            if u.scheme not in ('http','https') or u.hostname!='www.sec.gov' or u.username or u.password:continue
+            hit=re.fullmatch(r'/Archives/edgar/data/(\d+)/(\d{18})/(\d{10}-\d{2}-\d{6})-index\.html?',u.path,re.I)
+            if hit and hit.group(2)==acc.replace('-','') and hit.group(3)==acc:path=hit;break
+        if path is None:continue
+        summary=unescape(entry.findtext('a:summary','',ns))
+        plain=re.sub(r'<[^>]*>',' ',summary)
+        filed=re.search(r'\bFiled:\s*(\d{4}-\d{2}-\d{2})\b',plain,re.I)
+        if not filed:continue
+        row=discovery_row(int(path.group(1)),acc,form,filed.group(1),issuers,now,'latest_filings_atom')
+        if row:rows.append(row)
+    return rows,len(entries)
+
+def live_discovery(store,client,issuers,now,deadline):
+    """Two bounded feeds and four rotating submissions queries per hourly scan.
+    Queue discovery is distinct from archive completeness and from evidence.
+    A global SEC restriction prevents every request, including other hosts.
+    """
+    prior=store.get_state(SEC_LIVE_KEY) or {}
+    queue={r['accession']:r for r in prior.get('rows',[]) if r.get('filing_date','')>=str(dayof(now)-timedelta(days=7))}
+    attempts=dict(prior.get('attempts',{}));finance=dict(prior.get('latest_financial',{}))
+    diagnostics={};scan_log=logging.getLogger('uvicorn.error')
+    def run(key,url,parse):
+        if client.blocked or time.monotonic()>=deadline:return
+        previous=attempts.get(key,{})
+        interval=3600 if key.startswith('feed:') else 6*3600
+        if age(now,previous.get('at'))<interval:return
+        attempts[key]={'at':now.isoformat()}
+        try:
+            rows,extra=parse(client.get(url,MAX_INDEX_BYTES))
+            for row in rows:
+                old=queue.get(row['accession'])
+                # Prefer an exact issuer submissions record over an owner-only
+                # feed entry, and preserve original observed time.
+                if old is None or (row['discovery_method']=='submissions_json' and old.get('discovery_method')!='submissions_json'):
+                    queue[row['accession']]={**row,'discovered_at':(old or {}).get('discovered_at',now.isoformat())}
+            diagnostics[key]={'status':'ok','matched':len(rows),**extra}
+            scan_log.info('midas_sec_discovery source=%s status=ok matched=%s',key,len(rows))
+        except Exception as exc:
+            diagnostics[key]={'status':'unavailable',**error(exc)}
+            scan_log.warning('midas_sec_discovery source=%s status=unavailable http=%s error=%s',key,status(exc),type(exc).__name__)
+        attempts[key]['result']=diagnostics[key]
+    for form,url in SEC_FEEDS.items():
+        def parse(raw,form=form):
+            rows,n=atom_rows(raw,form,issuers,now)
+            return rows,{'returned':n}
+        run('feed:'+form,url,parse)
+    targets=list(dict.fromkeys(issuers[s]['cik'] for s in CONTRACT_TARGETS if s in issuers))
+    eligible=[cik for cik in targets if age(now,attempts.get('cik:'+str(cik),{}).get('at'))>=6*3600]
+    eligible.sort(key=lambda cik:-age(now,attempts.get('cik:'+str(cik),{}).get('at')))
+    for cik in eligible[:MAX_SUBMISSIONS_PER_SCAN]:
+        def parse(raw,cik=cik):
+            rows,latest=submissions_rows(json.loads(raw),cik,issuers,now)
+            if latest:finance[str(cik)]=latest
+            return rows,{'latest_financial_filing':latest}
+        run('cik:'+str(cik),SEC_SUBMISSIONS.format(cik=cik),parse)
+    # Keep newest dates first, stable order for equal dates; no invented rows.
+    rows=sorted(queue.values(),key=lambda r:(r['filing_date'],r['accession']),reverse=True)
+    overflow=max(0,len(rows)-MAX_LIVE_QUEUE)
+    rows=rows[:MAX_LIVE_QUEUE]
+    state={'rows':rows,'attempts':attempts,'latest_financial':finance,
+           'checked_at':now.isoformat(),'overflow':overflow}
+    store.set_state(SEC_LIVE_KEY,state)
+    return rows,{'attempted':len(diagnostics),'results':diagnostics,'queued':len(rows),
+                 'overflow':overflow,'target_issuers':len(targets),'complete_coverage':False}
+
+def sec_filings(store,client,issuers,now,seen,live=False):
     info={f:{'status':'setup_required' if client is None else 'unavailable','count':0,
              'checked_at':now.isoformat()} for f in ('SEC Form 4','SEC 8-K')}
     if client is None or not issuers:
@@ -357,6 +498,9 @@ def sec_filings(store,client,issuers,now,seen):
         return [],info
     today=dayof(now);indexes=[];failures=[];fetches=0
     deadline=time.monotonic()+MAX_SEC_SECONDS
+    live_rows=[];live_info={}
+    if live:
+        live_rows,live_info=live_discovery(store,client,issuers,now,min(deadline,time.monotonic()+40))
     # Newest index first, then older missing dates. Each successful completed
     # index is cached; refresh current-day index after four hours.
     for d in recent_weekdays(today):
@@ -367,7 +511,8 @@ def sec_filings(store,client,issuers,now,seen):
         # dissemination may be incomplete. Holidays/404s retry less frequently.
         fresh=bool(cache.get('parsed')) and ((d<today and checked[:10]>str(d)) or age(now,checked)<14400)
         cooldown=21600 if d<today and cache.get('last_error',{}).get('http_status')==404 else 3600
-        if not fresh and fetches<MAX_INDEX_FETCHES and not client.blocked and time.monotonic()<deadline and age(now,cache.get('attempted_at'))>=cooldown:
+        # Live discovery handles intraday; archive index fills earlier gaps.
+        if not fresh and (not live or d<today) and fetches<(1 if live else MAX_INDEX_FETCHES) and not client.blocked and time.monotonic()<deadline and age(now,cache.get('attempted_at'))>=cooldown:
             fetches+=1
             url=SEC_ROOT+f'edgar/daily-index/{d.year}/QTR{(d.month-1)//3+1}/master.{d:%Y%m%d}.idx'
             try:
@@ -381,11 +526,21 @@ def sec_filings(store,client,issuers,now,seen):
                 store.set_state(k,cache)
                 failures.append({'date':str(d),**error(exc)})
         if cache.get('parsed'):indexes.append((d,k,cache))
+    if live_rows:
+        k=PREFIX+'live-queue:processed:v1'
+        old=store.get_state(k) or {}
+        kept={r['accession'] for r in live_rows}
+        indexes.append((today,k,{'parsed':{'rows':live_rows,'index_form4':0,'index_8k':0},'processed':{acc:v for acc,v in old.get('processed',{}).items() if acc in kept}}))
     events=[];counts={'4':0,'8-K':0};errors={'4':0,'8-K':0};attempted={'4':0,'8-K':0}
     owner_attempts=0;mapped_attempts=0
+    processed_global={}
+    for _,_,cache in indexes:
+        for acc,p in cache.get('processed',{}).items():
+            old=processed_global.get(acc,{})
+            if p.get('done') or not old.get('done') and p.get('attempted_at','')>old.get('attempted_at',''):processed_global[acc]=p
     def pending(c,r):
-        return not c.get('processed',{}).get(r['accession'],{}).get('done') and not (
-            r['form']=='4' and 'form4:'+r['accession'] in seen)
+        return not processed_global.get(r['accession'],{}).get('done') and not (
+            ('form4:' if r['form']=='4' else '8k:')+r['accession'] in seen)
     owner_backlog=any(r['form']=='4' and r.get('issuer_cik') is None and pending(c,r)
                       for _,_,c in indexes for r in c['parsed']['rows'])
     mapped_backlog=any(r['form']=='4' and r.get('issuer_cik') is not None and pending(c,r)
@@ -394,14 +549,14 @@ def sec_filings(store,client,issuers,now,seen):
     mapped_limit=MAX_SEC_DOCS-MAX_SEC_OWNER_ONLY if owner_backlog else MAX_SEC_DOCS
     # Oldest available first prevents a high-volume latest index starving older
     # filings. Within an index, unattempted filings precede retries.
-    for d,k,cache in sorted(indexes):
+    for d,k,cache in sorted(indexes,key=lambda x:(0 if live and 'live-queue:' in x[1] else 1,x[0],x[1])):
         processed=cache.setdefault('processed',{})
         rows=cache['parsed']['rows']
         ordered=sorted(rows,key=lambda row:(processed.get(row['accession'],{}).get('attempts',0),row['accession']))
         changed=False
         for row in ordered:
-            accession=row['accession'];form=row['form'];old=processed.get(accession,{})
-            if old.get('done') or (form=='4' and 'form4:'+accession in seen):continue
+            accession=row['accession'];form=row['form'];old=processed_global.get(accession,{})
+            if not pending(cache,row):continue
             limit=MAX_SEC_DOCS if form=='4' else MAX_8K_DOCS
             if attempted[form]>=limit or client.blocked or time.monotonic()>=deadline:continue
             if age(now,old.get('attempted_at'))<3600:continue
@@ -414,8 +569,13 @@ def sec_filings(store,client,issuers,now,seen):
                     mapped_attempts+=1
             attempted[form]+=1;changed=True
             try:
-                raw=client.get(SEC_ROOT+row['path'],MAX_FILING_BYTES)
-                event=parse_purchase(raw,row,issuers,now) if form=='4' else parse_8k(raw,row,now)
+                if form=='8-K' and row.get('discovery_method')=='submissions_json' and row.get('submission_items'):
+                    event=report_8k(row,now,set(re.findall(r'\b[1-9]\.\d{2}\b',row['submission_items'])),mapping='SEC submissions CIK and item metadata')
+                else:
+                    raw=client.get(SEC_ROOT+row['path'],MAX_FILING_BYTES)
+                    event=parse_purchase(raw,row,issuers,now) if form=='4' else parse_8k(raw,row,now)
+                if event and row.get('discovery_method'):
+                    event['provenance']['discovery_method']=row['discovery_method']
                 if event:events.append(event);counts[form]+=1
                 # Save the event together with cursor state so a crash after a
                 # parse cannot silently lose it before the scan cache commit.
@@ -423,6 +583,7 @@ def sec_filings(store,client,issuers,now,seen):
             except Exception as exc:
                 errors[form]+=1
                 processed[accession]={'done':False,'attempts':old.get('attempts',0)+1,'attempted_at':now.isoformat(),**error(exc)}
+            processed_global[accession]=processed[accession]
         if changed:store.set_state(k,cache)
     # Re-read the retained successful events; observation times stay original.
     retained={}
@@ -440,9 +601,10 @@ def sec_filings(store,client,issuers,now,seen):
                       'index_accessions':total,'mapped_accessions':matched,'queued_accessions':queued,'processed_accessions':done,'pending_accessions':max(0,queued-done),
                       'unmapped_accessions':max(0,total-matched),'owner_only_attempted':owner_attempts if form=='4' else 0,
                       'documents_attempted':attempted[form],'documents_failed':errors[form],
-                      'index_errors':failures,'access_backoff':getattr(client,'access',None),'note':('SEC daily indexes may publish after the close; bounded owner-only XML verification, nonlisted issuers, '
+                      'index_errors':failures,'live_discovery':live_info,'access_backoff':getattr(client,'access',None),'note':('SEC daily indexes may publish after the close; bounded owner-only XML verification, nonlisted issuers, '
                        'unprocessed filings and missing indexes limit coverage. No same-day completeness claim. '
-                       +('Direct common-share code P purchases >=$25k.' if form=='4' else '8-K header items, research only.'))}
+                       +('Direct common-share code P purchases >=$25k.' if form=='4' else '8-K official item metadata, research only.')
+                       +(f' Live discovery: {live_info.get("attempted",0)} source requests, {live_info.get("queued",0)} queued filings; rotating targeted coverage only.' if live else ''))}
     return list(retained.values()),info
 
 
@@ -659,7 +821,7 @@ def collect(store,now,seen,legacy):
                 else:sources.update(info)
             except Exception as exc:
                 for name in names:sources[name]={'status':'unavailable','checked_at':now.isoformat(),'count':0,**error(exc)}
-        attempt(('SEC Form 4','SEC 8-K'),lambda:sec_filings(store,client,issuers,now,seen))
+        attempt(('SEC Form 4','SEC 8-K'),lambda:sec_filings(store,client,issuers,now,seen,live=True))
         attempt(('USAspending',),lambda:contracts(store,issuers,legacy,now))
         attempt(('Congressional disclosures',),lambda:congressional(now))
         events,overflow=merge_events(prior.get('events',[]),all_events,now,seen)
@@ -671,7 +833,7 @@ def collect(store,now,seen,legacy):
                 info['access_backoff']=sec_backoff(store,now)
                 if info['access_backoff']:
                     b=info['access_backoff']
-                    info['note']=info.get('note','SEC source unavailable.')+' HTTP '+str(b.get('http_status','unknown'))+' at '+str(b.get('host','SEC'))+str(b.get('endpoint',''))+'; SEC access paused until '+b['retry_at']+'.'
+                    info['note']=info.get('note','SEC source unavailable.')+' HTTP '+str(b.get('http_status','unknown'))+' at '+str(b.get('host','SEC'))+str(b.get('endpoint',''))+'; SEC access paused until '+b['retry_at']+'.'+(' SEC reason: '+b['reason']+'.' if b.get('reason') else '')+(' Reference: '+b['reference']+'.' if b.get('reference') else '')
             info['buffer_overflow']=overflow
         store.set_state(SCAN_KEY,{'version':VERSION,'events':events,'sources':sources,'checked_at':now.isoformat(),
                                   'issuer_map':map_info,'overflow':overflow})
@@ -714,8 +876,9 @@ def point_in_time_facts(payload,day):
 
 
 def fundamentals(store,events,legacy,now):
-    """Fetch only needed issuers, compact point-in-time facts, seven-day cache."""
+    """Fetch needed issuers; reuse compact facts, invalidate on new financial filing."""
     day=dayof(now);result={};client=None;attempted=0;errors=0
+    latest_financial=(store.get_state(SEC_LIVE_KEY) or {}).get('latest_financial',{})
     deadline=time.monotonic()+60
     if '@' in sec_agent():client=SECClient(sec_agent(),store,now)
     try:
@@ -726,7 +889,9 @@ def fundamentals(store,events,legacy,now):
         for symbol,cik in by_symbol.items():
             key=PREFIX+'facts:'+str(cik)
             cached=store.get_state(key) or {}
-            if client and not client.blocked and time.monotonic()<deadline and attempted<MAX_FACTS and age(now,cached.get('attempted_at'))>=(86400 if cached.get('last_error') else 7*86400):
+            new_filing=latest_financial.get(str(cik),'')>cached.get('asof','')
+            interval=86400 if cached.get('last_error') or not (cached.get('facts') or {}).get('revenue') or new_filing else SEC_FACTS_TTL
+            if client and not client.blocked and time.monotonic()<deadline and attempted<MAX_FACTS and age(now,cached.get('attempted_at'))>=interval:
                 attempted+=1
                 try:
                     url=f'https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json'
@@ -741,7 +906,7 @@ def fundamentals(store,events,legacy,now):
             if cached.get('facts') and age(now,cached.get('checked_at'))<=30*86400 and cached.get('asof','')<=str(day):
                 # Date-filter all facts again on read. No later filing leakage.
                 result[symbol]={'issuer_cik':cik,'checked_at':cached['checked_at'],'url':cached['url'],
-                    'status':'cached' if age(now,cached['checked_at'])<7*86400 else 'stale',
+                    'status':'cached' if age(now,cached['checked_at'])<SEC_FACTS_TTL and not new_filing else 'stale',
                     'facts':{k:v if v and v['filed']<=str(day) and (day-iso_day(v['period_end'])).days<=550 else None for k,v in cached['facts'].items()}}
         return result,{'status':'partial' if client else 'setup_required','requested_issuers':len(by_symbol),
                        'available_issuers':len(result),'attempted':attempted,'errors':errors,'checked_at':now.isoformat(),
