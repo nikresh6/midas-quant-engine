@@ -82,37 +82,78 @@ def track(state,events,session):
                         'parts':event['assessment']['parts']})
         occupied.add(event['symbol'])
 
+# Keep each request small and bound work per close; one incomplete symbol
+# batch must never prevent independent cohorts from resolving.
+BAR_BATCH_SIZE=20
+MAX_BAR_BATCHES=10
+MAX_BAR_PAGES=4
+
+def _batch_bars(broker,symbols,start,now):
+    params={'symbols':','.join(sorted({'SPY'}|set(symbols))),
+        'timeframe':'1Day','start':str(start)+'T00:00:00Z','end':now.isoformat(),
+        'adjustment':'all','feed':'iex','limit':10000,'sort':'asc'}
+    bars={};tokens=set()
+    for _ in range(MAX_BAR_PAGES):
+        result=broker.get('/v2/stocks/bars',data=True,params=dict(params))
+        for symbol,seq in result.get('bars',{}).items():
+            bars.setdefault(symbol,{}).update({b['t'][:10]:b for b in seq if b.get('t')})
+        token=result.get('next_page_token')
+        if not token:return bars
+        if token in tokens:break
+        tokens.add(token);params['page_token']=token
+    # A truncated batch is not evidence of missing prices.
+    return None
+
 def resolve(state,broker,day,now):
     pending=state['pending']
     if not pending:return
-    oldest=min(x['observed_session'] for x in pending)
-    # Bounded window; no invented observations when data is missing.
-    start=max(day-timedelta(days=45),type(day).fromisoformat(oldest))
-    symbols=sorted({'SPY'}|{x['symbol'] for x in pending})
+    cutoff=day-timedelta(days=45)
+    expired=[x for x in pending if x['observed_session']<str(cutoff)]
+    active=[x for x in pending if x['observed_session']>=str(cutoff)]
+    if not active:
+        state['expired_unresolved']=state.get('expired_unresolved',0)+len(expired)
+        state['pending']=[]
+        return
+    start=type(day).fromisoformat(min(x['observed_session'] for x in active))
     cal=broker.get('/v2/calendar',params={'start':str(start),'end':str(day)})
-    sessions=sorted({x['date'] for x in cal})
-    result=broker.get('/v2/stocks/bars',data=True,params={'symbols':','.join(symbols),
-        'timeframe':'1Day','start':str(start)+'T00:00:00Z','end':now.isoformat(),
-        'adjustment':'all','feed':'iex','limit':10000,'sort':'asc'})
-    if result.get('next_page_token'):return
-    bars={s:{b['t'][:10]:b for b in seq if b.get('t')} for s,seq in result.get('bars',{}).items()}
-    remaining=[]
-    for x in pending:
-        if x['observed_session']<str(start):continue
+    sessions=sorted({x['date'] for x in cal if str(start)<=x['date']<=str(day)})
+    mature={}
+    for x in sorted(active,key=lambda x:(x['observed_session'],x['id'])):
         future=[s for s in sessions if s>x['observed_session']]
-        if len(future)<5:remaining.append(x);continue
-        entry,exit=future[0],future[4]
+        if len(future)>=5:mature[x['id']]=(x,future[0],future[4])
+    symbols=list(dict.fromkeys(x['symbol'] for x,_,_ in mature.values()))
+    resolved=set();batch_failures=0
+    # Rotate deferred batches between runs to avoid starvation when the queue
+    # exceeds the fixed request budget or a symbol persistently lacks bars.
+    cursor=state.get('bar_batch_cursor',0)%max(1,len(symbols))
+    symbols=symbols[cursor:]+symbols[:cursor]
+    selected=symbols[:BAR_BATCH_SIZE*MAX_BAR_BATCHES]
+    for offset in range(0,len(selected),BAR_BATCH_SIZE):
+        batch=selected[offset:offset+BAR_BATCH_SIZE]
+        batch_symbols=set(batch)
         try:
-            a=bars[x['symbol']][entry]['o'];b=bars[x['symbol']][exit]['c']
-            c=bars['SPY'][entry]['o'];d=bars['SPY'][exit]['c']
-            if not all(positive(v) for v in (a,b,c,d)):raise ValueError('invalid marks')
-        except (KeyError,TypeError,ValueError):remaining.append(x);continue
-        ret=b*.999/(a*1.001)-1;benchmark=d/c-1
-        if isfinite(ret-benchmark):
+            bars=_batch_bars(broker,batch,start,now)
+        except Exception:
+            batch_failures+=1;continue
+        if bars is None:
+            batch_failures+=1;continue
+        for x,entry,exit in mature.values():
+            if x['symbol'] not in batch_symbols:continue
+            try:
+                a=bars[x['symbol']][entry]['o'];b=bars[x['symbol']][exit]['c']
+                c=bars['SPY'][entry]['o'];d=bars['SPY'][exit]['c']
+                if not all(positive(v) for v in (a,b,c,d)):raise ValueError('invalid marks')
+                ret=b*.999/(a*1.001)-1;benchmark=d/c-1
+                if not isfinite(ret-benchmark):continue
+            except (KeyError,TypeError,ValueError,OverflowError):continue
             state['observations'].append({**x,'entry_session':entry,'exit_session':exit,
                 'return':ret,'benchmark_return':benchmark,'excess':ret-benchmark})
-    state['pending']=remaining
-    # Keep frozen challenger test evidence even if the ordinary rolling window is full.
+            resolved.add(x['id'])
+    state['bar_batch_cursor']=(cursor+len(selected))%max(1,len(symbols))
+    state['last_resolution']={'session':str(day),'mature':len(mature),'resolved':len(resolved),
+                              'failed_batches':batch_failures,'deferred_symbols':len(symbols)-len(selected)}
+    state['expired_unresolved']=state.get('expired_unresolved',0)+len(expired)
+    state['pending']=[x for x in active if x['id'] not in resolved]
     state['observations']=state['observations'][-1000:]
 
 def summary(state):
@@ -120,7 +161,8 @@ def summary(state):
     rows=state['observations']
     test=[r for r in rows if challenger and r['observed_session']>challenger['frozen_on']]
     return {'weights':state['weights'],'version':state['version'],'resolved':len(rows),
-            'pending':len(state['pending']),'training_minimum':MIN_TRAIN,'training_days':TRAIN_DAYS,
+            'pending':len(state['pending']),'expired_unresolved':state.get('expired_unresolved',0),
+            'last_resolution':state.get('last_resolution'),'training_minimum':MIN_TRAIN,'training_days':TRAIN_DAYS,
             'validation_minimum':MIN_TEST,'validation_days':TEST_DAYS,
             'resolved_days':len({r['entry_session'] for r in rows}),'challenger':challenger,
             'test_events':len(test),'test_days':len({r['entry_session'] for r in test}),
