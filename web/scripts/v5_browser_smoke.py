@@ -64,6 +64,9 @@ with sync_playwright() as p:
             nav.get_by_role('button', name='Evidence').click()
             page.get_by_role('group', name='Evidence view').get_by_role('button', name=tab).click()
             page.wait_for_timeout(350); fits(tab)
+        # Clicks faster than the page animation: the last one wins and nothing is reported as an error.
+        page.evaluate('''() => document.querySelectorAll('nav[aria-label="Main"] button').forEach(b => b.click())''')
+        page.get_by_role('heading', name='System', level=1).wait_for()
         # Search by keyboard, and a theme that survives a reload.
         page.keyboard.press('Control+k'); page.keyboard.type('Gold'); page.keyboard.press('Enter')
         page.get_by_role('heading', name='GLD', level=1).wait_for()

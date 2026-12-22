@@ -83,7 +83,10 @@ export function Check({passed, delay = 0}) {
 /** Shared motion helper: only for changes the person asked for. */
 export function transition(update) {
   if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return update();
-  return document.startViewTransition(update);
+  const t = document.startViewTransition(update);
+  // A second click cuts the first animation short. Its update still ran, so that is not an error.
+  t.ready.catch(() => {});
+  return t;
 }
 export function Drawer({open, onClose, title, children}) {
   const ref = useRef(null);
