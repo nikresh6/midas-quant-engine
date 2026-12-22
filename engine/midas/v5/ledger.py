@@ -148,8 +148,13 @@ def plan(ledger, session, targets, recorded_at, reasons=None, band=.02):
     """Record next-open targets. Small drifts are ignored; exits never are."""
     if ledger['last_session'] != session:
         raise ValueError('plan must follow valuation of the same session')
-    if any(not isfinite(w) or w < 0 for w in targets.values()) or sum(targets.values()) > 1+1e-9:
+    total = sum(targets.values())
+    # Journalled weights are rounded to six decimals, so a fully invested book can
+    # sum to 1.000003. Scale that rounding away; anything larger is real leverage.
+    if any(not isfinite(w) or w < 0 for w in targets.values()) or total > 1+1e-4:
         raise ValueError('targets must be long-only and unlevered')
+    if total > 1:
+        targets = {s: w/total for s, w in targets.items()}
     current = weights(ledger)
     chosen = {}
     for symbol, target in targets.items():

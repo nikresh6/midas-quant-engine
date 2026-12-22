@@ -74,3 +74,13 @@ def test_input_ledger_is_never_mutated():
     before = repr(x)
     book.advance(x, DAYS[:2], p, 'n')
     assert repr(x) == before
+
+
+def test_rounded_full_investment_is_accepted_but_leverage_is_not():
+    import pytest
+    from midas.v5 import ledger as book
+    l = {**book.empty('x'), 'last_session': '2026-01-02'}
+    chosen = book.plan(l, '2026-01-02', {'A': .333334, 'B': .333334, 'C': .333334}, 'now')
+    assert sum(chosen.values()) <= 1+1e-12
+    with pytest.raises(ValueError):
+        book.plan(l, '2026-01-02', {'A': .51, 'B': .5}, 'now')

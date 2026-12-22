@@ -35,7 +35,7 @@ def overview(store, now=None):
     now = now or datetime.now(timezone.utc)
     e, t, i = store.get_state(etf.STATE), store.get_state(alt.STATE), store.get_state(intraday.STATE)
     journal = store.get_state(etf.JOURNAL+e['last_session']) if e and e.get('last_session') else None
-    out = {'generated_at': now.isoformat(), 'model': {'etf': engine.VERSION, 'thesis': model.VERSION, 'intraday': intraday.VERSION},
+    out = {'generated_at': now.isoformat(), 'fixture': store.get_state('v5:fixture'), 'model': {'etf': engine.VERSION, 'thesis': model.VERSION, 'intraday': intraday.VERSION},
            'feed': (store.get_state(feed.KEY) or {}).get('items', [])[:40], 'etf': None, 'thesis': None, 'intraday': None}
     if e and e.get('last_session'):
         bench = e['ledgers']['equal-hold-v5']
