@@ -105,6 +105,26 @@ def test_same_day_crowd_counts_less_than_separate_days():
     assert crowd['SEC Form 4']['effective'] == pytest.approx(5) and spread['SEC Form 4']['effective'] == pytest.approx(25)
 
 
+def test_overlapping_filings_on_one_company_are_mostly_one_piece_of_evidence():
+    def count(symbols, gap):
+        rows = [{'source': 'SEC Form 4', 'symbol': s, 'noise_bp': 900, 'factors': {'base': 1.}, 'excess_return': .05,
+                 'decision_session': DATES[i*gap]} for i, s in enumerate(symbols)]
+        return m.learn(m.initial_beliefs(), rows)['SEC Form 4']['effective']
+    assert count('AAAAA', 0) == pytest.approx(1)
+    assert count('AAAAA', 1) == pytest.approx(1.2)
+    assert count('ABCDE', 1) == pytest.approx(5)
+    assert count('AAA', 20) == pytest.approx(3)
+
+
+def test_overlap_is_remembered_between_updates_and_stays_small():
+    b, row = m.initial_beliefs(), {'source': 'SEC Form 4', 'noise_bp': 900, 'factors': {'base': 1.}, 'excess_return': .05}
+    for i in range(45):
+        m.learn(b, [{**row, 'symbol': 'A', 'decision_session': DATES[i]}, {**row, 'symbol': f'S{i}', 'decision_session': DATES[i]}])
+    # Same company daily: one window plus 44 new days out of 20. The others are new each time. Two companies a day share a shock.
+    assert b['SEC Form 4']['effective'] == pytest.approx((1+44/20+45)/2**.5)
+    assert len(b['SEC Form 4']['last']) <= 21
+
+
 # ---------- runtime ----------
 
 def sessions(n=60):

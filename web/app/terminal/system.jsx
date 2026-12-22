@@ -2,12 +2,13 @@
 import {day, finite, plural, stamp} from "../../lib/v5.mjs";
 import {Evidence, Quiet, Section, Table} from "./ui";
 
-const JOBS = {"v5:etf": "ETF model", "v5:thesis": "Company theses", "v5:intraday": "Intraday experiment", funds: "Main funds", daily: "Daily research", hourly: "Hourly research", midday: "Midday research"};
+const JOBS = {"v5:etf": "ETF model", "v5:thesis": "Company theses", "v5:intraday": "Intraday experiment", "v5:ownership": "New large owners", funds: "Main funds", daily: "Daily research", hourly: "Hourly research", midday: "Midday research"};
 const jobName = k => Object.entries(JOBS).find(([p]) => k?.startsWith(p))?.[1] || k;
 const WORD = {completed: "Done", failed: "Failed", running: "Running", ok: "Working", partial: "Partly working", failing: "Failing", unavailable: "Unavailable", unhealthy: "Not working"};
 const good = s => ["completed", "ok", "connected", "operational"].includes(s);
 export default function System({v5, legacy, error}) {
-  const h = legacy?.research_health, op = legacy?.operations, sources = Object.entries(legacy?.experimental_funds?.sources || {});
+  const h = legacy?.research_health, op = legacy?.operations, own = v5?.ownership,
+    sources = [...Object.entries(legacy?.experimental_funds?.sources || {}), ...(own ? [[own.source, {status: own.status, checked_at: own.checked_at, note: own.last ? `${plural(own.last.initial, "new large owner")} filed ${day(own.last.day)}, ${own.last.read} matched to a listed company` : "No day finished yet"}]] : [])];
   const lights = [["Engine", legacy ? "Answering" : "Not reachable", Boolean(legacy)], ["Saved research", legacy?.research_ready ? "Readable" : "Unverified", Boolean(legacy?.research_ready)],
     ["Scheduler", h?.last_tick ? `Last woke ${stamp(h.last_tick)}` : "No tick recorded", h && !["stale", "stalled", "missing"].includes(h.status)], ["Alpaca paper account", legacy?.broker_status === "connected" ? "Connected" : "Not connected", legacy?.broker_status === "connected"]];
   return <><div className="page-head"><div><h1>System</h1><p>What ran, what did not, and what each number means.</p></div></div>

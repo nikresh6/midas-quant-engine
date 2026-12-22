@@ -1,6 +1,6 @@
 """Bounded read models for the dashboard. Reads recorded state; computes no signals."""
 from datetime import datetime, timezone
-from . import engine, etf_runtime as etf, thesis as model, thesis_runtime as alt, intraday, feed, research_log, ledger as book
+from . import engine, etf_runtime as etf, thesis as model, thesis_runtime as alt, intraday, ownership, feed, research_log, ledger as book
 
 MIN_FORWARD = 60
 
@@ -58,7 +58,8 @@ def overview(store, now=None):
     e, t, i = store.get_state(etf.STATE), store.get_state(alt.STATE), store.get_state(intraday.STATE)
     journal = store.get_state(etf.JOURNAL+e['last_session']) if e and e.get('last_session') else None
     out = {'generated_at': now.isoformat(), 'fixture': store.get_state('v5:fixture'), 'model': {'etf': engine.VERSION, 'thesis': model.VERSION, 'intraday': intraday.VERSION},
-           'feed': (store.get_state(feed.KEY) or {}).get('items', [])[:40], 'etf': None, 'thesis': None, 'intraday': None}
+           'feed': (store.get_state(feed.KEY) or {}).get('items', [])[:40], 'etf': None, 'thesis': None, 'intraday': None,
+           'ownership': ownership.status(store)}
     if e and e.get('last_session'):
         bench = e['ledgers']['equal-hold-v5']
         out['etf'] = {'last_session': e['last_session'], 'updated_at': e['updated_at'], 'since': e['created_at'], 'gaps': e['gaps'],

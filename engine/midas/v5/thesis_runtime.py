@@ -6,7 +6,11 @@ outcomes that journal resolved. Missed sessions are replayed for learning only.
 """
 from datetime import datetime, timedelta, timezone
 import logging
-from . import ledger as book, thesis as model
+import re
+import numpy as np
+from ..alternative_history import price_context
+from ..forward_evidence import HORIZONS, outcome
+from . import ledger as book, ownership, thesis as model
 from .etf_runtime import bar_maps, clean, next_open_deadline
 from .feed import publish
 
@@ -18,6 +22,8 @@ SOURCE_JOURNAL = 'simulation:session:v2:alternative:'
 BOOK = 'thesis-v5'
 BENCHMARK = 'spy-hold-v5'
 KEEP = 160
+MAX_OWNERSHIP_SYMBOLS = 75
+EXPIRE_DAYS = 150
 MAX_REPLAY = 12
 log = logging.getLogger(__name__)
 
@@ -25,7 +31,7 @@ log = logging.getLogger(__name__)
 def initial():
     return {'version': model.VERSION, 'last_session': None, 'created_at': None, 'beliefs': model.initial_beliefs(),
             'ledgers': {BOOK: book.empty(BOOK), BENCHMARK: book.empty(BENCHMARK)}, 'open': {}, 'recent': [],
-            'pending_outcomes': {}, 'tallies': {}, 'learning': [], 'gaps': []}
+            'pending_outcomes': {}, 'tallies': {}, 'learning': [], 'gaps': [], 'ownership_days': [], 'expired': 0}
 
 
 def compact(t):
@@ -47,18 +53,20 @@ def absorb(state, journal, now, historical):
     learned = []
     cards = {c['id']: c for c in state['recent']}
     for r in (journal.get('forward_evidence_delta') or {}).get('resolved', []):
-        saved = state['pending_outcomes'].get(r.get('event_id'))
+        # Source journals carry the raw event id; saved theses are keyed by its public form.
+        key = model.public_id(r.get('event_id'))
+        saved = state['pending_outcomes'].get(key)
         if not saved or type(r.get('excess_return')) not in (int, float):
             continue
         saved['resolved'][str(r['horizon'])] = r['excess_return']
         state['tallies'] = model.score(state['tallies'], saved, r)
-        if r['event_id'] in cards:
-            cards[r['event_id']]['outcomes'][str(r['horizon'])] = r['excess_return']
+        if key in cards:
+            cards[key]['outcomes'][str(r['horizon'])] = r['excess_return']
         if r['horizon'] == model.HORIZON:
-            learned.append({'source': saved['source'], 'decision_session': saved['session'], 'factors': saved['factors'],
+            learned.append({'source': saved['source'], 'symbol': saved['symbol'], 'decision_session': saved['session'], 'factors': saved['factors'],
                             'noise_bp': saved['noise_bp'], 'excess_return': r['excess_return']})
         if '60' in saved['resolved']:
-            state['pending_outcomes'].pop(r['event_id'], None)
+            state['pending_outcomes'].pop(key, None)
     before = model.belief_table(state['beliefs']) if learned else None
     if learned:
         model.learn(state['beliefs'], learned)
@@ -79,6 +87,58 @@ def absorb(state, journal, now, historical):
         for k in sorted(state['pending_outcomes'], key=lambda k: state['pending_outcomes'][k]['session'])[:-4000]:
             del state['pending_outcomes'][k]
     return theses, learned, before
+
+
+def owner_symbols(state, events, session):
+    """New 13D companies first, then those with a return due, least recently tried first."""
+    due = []
+    for p in state['pending_outcomes'].values():
+        left = [h for h in HORIZONS if str(h) not in p['resolved']]
+        # Weekdays never undercount sessions, so nothing due is missed; a holiday only means an early look.
+        if p['source'] == ownership.SOURCE and left and np.busday_count(p['session'], session) >= left[0]:
+            due.append((p.get('tried') or '', p['session'], p['symbol']))
+    names = dict.fromkeys([e['symbol'] for e in events]+[s for _, _, s in sorted(due)])
+    return [s for s in names if re.fullmatch(r'[A-Z]{1,5}(\.[A-Z])?', s)][:MAX_OWNERSHIP_SYMBOLS]
+
+
+def owner_bars(broker, symbols, start, now):
+    """A failed batch leaves its prices missing. It never stops the thesis step."""
+    data = {}
+    for i in range(0, len(symbols), 25):
+        try:
+            data.update(broker.daily_bars(symbols[i:i+25], start=start+'T00:00:00+00:00', now=now, feed='sip'))
+        except Exception as exc:
+            log.warning('v5 ownership prices unavailable: %s', type(exc).__name__)
+    return data
+
+
+def with_ownership(state, journal, days, events, raw, tried, now):
+    """Copy of the newest source journal plus 13D events and their outcomes.
+
+    The live fund does not track these events, so their returns are measured here
+    with the same function, costs and horizons it uses for every other event.
+    """
+    maps = {s: {r['t'][:10]: r for r in rows} for s, rows in raw.items()}
+    spy, session = maps.get('SPY', {}), journal['session']
+    sessions = [s for s in sorted(spy) if s <= session]
+    signals = []
+    for e in events:
+        context, _ = price_context(maps.get(e['symbol'], {}), spy, sessions, session)
+        signals.append({**e, 'market_context': {**context, 'feed': 'SIP adjusted'} if context else None})
+    resolved = []
+    for key, p in state['pending_outcomes'].items():
+        if p['source'] != ownership.SOURCE:
+            continue
+        for h in HORIZONS:
+            if str(h) in p['resolved']:
+                continue
+            row = {'event_id': key, 'symbol': p['symbol'], 'source': p['source'], 'decision_session': p['session'], 'recorded_at': None, 'assessment': None}
+            found = outcome(row, h, sessions, maps, now)
+            if found:
+                resolved.append({k: found[k] for k in ('event_id', 'symbol', 'source', 'decision_session', 'horizon', 'entry_session', 'exit_session', 'excess_return')})
+    delta = journal.get('forward_evidence_delta') or {}
+    return {**journal, 'signals': [*journal.get('signals', []), *signals], 'ownership_days': days, 'ownership_tried': tried, 'ownership_resolved': resolved,
+            'forward_evidence_delta': {**delta, 'resolved': [*delta.get('resolved', []), *resolved]}}
 
 
 def exits(state, journal, session, sessions, bars):
@@ -161,6 +221,15 @@ def step(state, journals, bars_raw, now, calendar):
         fresh, rows, _ = absorb(state, j, now, not live)
         learned += len(rows)
         theses.extend(fresh)
+    state['ownership_days'] = (state.get('ownership_days', [])+latest.get('ownership_days', []))[-60:]
+    for p in state['pending_outcomes'].values():
+        if p['source'] == ownership.SOURCE and p['symbol'] in latest.get('ownership_tried', []):
+            p['tried'] = session
+    cutoff = (datetime.fromisoformat(session)-timedelta(days=EXPIRE_DAYS)).date().isoformat()
+    lapsed = [k for k, p in state['pending_outcomes'].items() if p['session'] < cutoff]
+    for k in lapsed:
+        del state['pending_outcomes'][k]
+    state['expired'] = state.get('expired', 0)+len(lapsed)
     known = [s for s in sessions if s <= session]
     fills_before = {f['id'] for f in state['ledgers'][BOOK]['fills']}
     for name in state['ledgers']:
@@ -224,6 +293,7 @@ def step(state, journals, bars_raw, now, calendar):
               'source_sessions': [j['session'] for j in journals], 'theses': len(theses),
               'candidates': [t['id'] for t in theses if t['verdict'] == 'candidate'], 'ordered': [t['id'] for t in picks.values()],
               'exits': {s: r for s, (r, _) in leaving.items()}, 'learned_events': learned,
+              'ownership_resolved': latest.get('ownership_resolved', []), 'expired_events': lapsed,
               'ledgers': {k: {'equity': v['equity'], 'weights': book.weights(v), 'unpriced': v['unpriced']} for k, v in state['ledgers'].items()}}
     return state, record, theses, events
 
@@ -257,8 +327,12 @@ def run_step(store, broker, calendar, now=None):
         wanted = set(state['open']) | set(state['ledgers'][BOOK]['holdings'])
         ranked = [s['symbol'] for s in journals[-1].get('signals', []) if s.get('source') in model.TRADEABLE and not s.get('research_only') and s.get('symbol')]
         wanted |= set(list(dict.fromkeys(ranked))[:24])
+        days, owners = ownership.unread(store, state.get('ownership_days', []))
         start = (datetime.fromisoformat(session)-timedelta(days=270)).date().isoformat()
         raw = fetch_bars(broker, wanted, [start], now)
+        tried = owner_symbols(state, owners, session)
+        raw.update(owner_bars(broker, [s for s in tried if s not in raw], start, now))
+        journals[-1] = with_ownership(state, journals[-1], days, owners, raw, tried, now)
         fresh, record, theses, events = step(state, journals, raw, now, calendar)
         if not store.commit_v5(STATE, state['last_session'], fresh, JOURNAL+session, record):
             store.complete_job(key, 'completed', {'status': 'already_saved'})

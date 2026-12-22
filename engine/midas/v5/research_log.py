@@ -25,6 +25,16 @@ TRIALS = (
      'data': 'S&P 500 index (198 tests), a momentum ETF (67), one stock (355)',
      'result': 'No. Out-of-sample R-squared was negative each time (-0.22, -0.16, -0.13).',
      'decision': 'Analogues are shown as context with their skill score. They never size a trade.', 'variants': 1},
+    {'id': 'T4', 'date': '2026-12-22', 'subject': 'The frozen v5 model on the five ETFs it trades',
+     'question': 'With every rule fixed beforehand, does timing add anything on the real SPY, QQQ, IWM, TLT and GLD history?',
+     'data': 'Dividend-adjusted daily prices from Yahoo, first scored session 2006-11-20, last 2026-12-21 (5,052 sessions)',
+     'result': 'No. Sharpe 0.93 with timing and 0.93 without it; no rule holds any trust today. Risk balancing had a shallower worst fall than equal-weight hold (-20.6% v -28.6%) but earned less (8.7% v 10.5% a year).',
+     'decision': 'No rule changed. Expect the adaptive and no-timing books to match until a rule earns trust.', 'variants': 1},
+    {'id': 'T5', 'date': '2026-12-22', 'subject': 'analog-v1 on the five ETFs it trades',
+     'question': 'Does the live matching model do better on real ETFs than it did on the indices in T0?',
+     'data': 'Same prices as T4, two 2,600-session windows for each ETF, last 45% of each out of sample',
+     'result': 'No. It trailed buy-and-hold in all ten windows, with costs as charged and with costs only on turnover.',
+     'decision': 'Same as T0: keep it frozen as a control.', 'variants': 1},
 )
 
 

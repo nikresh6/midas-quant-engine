@@ -11,7 +11,7 @@ import os
 import numpy as np
 from midas.storage import Storage
 from midas import experimental_funds as funds, simulation as sim
-from midas.v5 import etf_runtime, thesis_runtime, thesis, intraday, feed
+from midas.v5 import etf_runtime, ownership, thesis_runtime, thesis, intraday, feed
 
 UTC = timezone.utc
 ETFS = ('SPY', 'QQQ', 'IWM', 'TLT', 'GLD')
@@ -97,6 +97,7 @@ def main():
     funds.initialize(store)
     states = {f: funds.initialize_family(store, f) for f in funds.FAMILY_KEYS}
     waiting = []
+    owners = np.random.default_rng(29)
     for i in range(SESSIONS-LIVE, SESSIONS):
         day, previous = days[i], days[i-1]
         now = datetime.fromisoformat(day).replace(hour=22, tzinfo=UTC)
@@ -130,6 +131,15 @@ def main():
             store.set_state(etf_runtime.REPORT, {'model_id': etf_runtime.engine.config_id(), 'generated_at': now.isoformat()})
         else:
             store.set_state(etf_runtime.REPORT, {})
+        found = []
+        if owners.random() < .3:
+            s, stake = COMPANIES[int(owners.integers(len(COMPANIES)))], round(float(owners.uniform(5.1, 14)), 1)
+            found = [{'signal_id': f'13d:demo-{previous}', 'symbol': s, 'source': ownership.SOURCE, 'title': f'New owner of {s} above 5%', 'stake_percent': stake,
+                      'owners': ['Synthetic Capital LP'], 'excerpt': 'Synthetic text. The owner may speak with the board about strategy and capital allocation.',
+                      'transaction_dates': [days[i-4]], 'publication_date': previous, 'observed_at': day+'T14:30:00+00:00', 'research_only': True}]
+        store.state_once(ownership.DAY+previous, {'day': previous, 'version': ownership.VERSION, 'recorded_at': now.isoformat(), 'initial_filings': 4+len(found),
+                                                 'amendments_not_read': 9, 'listed_filings': len(found), 'events': found, 'skipped': {}})
+        store.set_state(ownership.STATE, {'status': 'ok', 'checked_at': now.isoformat(), 'day': previous, 'finished': True})
         for name, result in (('etf', etf_runtime.run_step(store, tape, calendar, now, tape.cut(ETFS, i))), ('thesis', thesis_runtime.run_step(store, tape, calendar, now))):
             if result['status'] != 'completed':
                 raise RuntimeError(f'{name} {day}: {result}')

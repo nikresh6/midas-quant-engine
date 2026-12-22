@@ -1,6 +1,6 @@
 # What the v5 audit found
 
-Date: 22 December 2026. Method: reading the code, running the v4 engine and testing its rules on real index history (S&P 500 and Nasdaq Composite, 1999 to 2018). Production data and the live Alpaca account were not inspected.
+Date: 22 December 2026. Method: reading the code, running the v4 engine and testing its rules on real history (S&P 500 and Nasdaq Composite, 1999 to 2018, then the five ETFs, 2006 to 2026). Production data and the live Alpaca account were not inspected.
 
 ## Working, and kept
 
@@ -21,6 +21,8 @@ Date: 22 December 2026. Method: reading the code, running the v4 engine and test
 | Nasdaq, `analog-v1` | -0.18 | -0.74 | -0.75 | -0.03 |
 | Nasdaq, buy and hold | 0.31 | -0.27 | 1.34 | 0.72 |
 
+Later the same day the model was run on the five ETFs it really trades, in two ten-year windows each. It trailed buy-and-hold in all ten.
+
 **Similar history did not predict the next month.** Tested alone, the ten nearest past states forecast worse than a plain average (out-of-sample R² of -0.22, -0.16 and -0.13).
 
 **The company fund could hardly buy.** Its 75-point gate was nearly unreachable. A contract worth 10% of a company's revenue scored 76 only on the first day with no price move, and 74 two days later. An empty portfolio looked like discipline but was mostly arithmetic.
@@ -29,6 +31,7 @@ Date: 22 December 2026. Method: reading the code, running the v4 engine and test
 
 **Other gaps**
 
+- No institutional ownership data of any kind. v5 adds new 5% owners from Schedule 13D.
 - Old ledgers use raw prices, so they miss dividends and splits.
 - The pool of historical analogues stops at the first 55% of history.
 - No price charts, trade markers or intraday research.

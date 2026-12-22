@@ -52,6 +52,13 @@ FACTORS = {
         ('base', 0., 'A lawmaker reported buying', 'No assumed edge. Disclosures can lag trades by 45 days.'),
         ('size', 0., 'Reported size', 'Lower bound of the reported range.'),
         ('delay', 0., 'Disclosure lag', 'Days from trade to disclosure, against 45.')),
+    'SEC 13D': (
+        # The price jump around a 13D averages about 7%, but starts before the filing, and there is
+        # no clear drift afterwards (Brav, Jiang, Partnoy and Thomas 2008). We see it a day late, so start at zero.
+        ('base', 0., 'A large owner appeared', 'No assumed edge: the usual jump comes before or on the filing day.'),
+        ('stake', 20., 'Size of the stake', 'From 5% of the company to 20%.'),
+        ('delay', -20., 'Slow disclosure', 'Days since the owner passed 5%, against ten.'),
+        ('priced_in', -40., 'Already moved', 'Recent gain over SPY measured against the stock\'s own normal noise.')),
     'SEC 8-K': (
         ('base', 0., 'A material event was filed', 'No assumed direction.'),
         ('distress', -100., 'Distress item', 'Bankruptcy, acceleration, delisting or unreliable financials.'),
@@ -63,6 +70,7 @@ SKEPTICISM = {
     'SEC Form 4': 'Insiders buy for reasons other than value, and small filings are widely followed within hours.',
     'USAspending': 'An obligation is not revenue, may have been announced earlier, and may already be in guidance.',
     'Congressional disclosures': 'The trade is old by the time it is public and the reason for it is unknown.',
+    'SEC 13D': 'The filing is public to everyone at once, and many of these owners never change anything.',
     'SEC 8-K': 'The filing category does not say whether the news is good.'}
 
 
@@ -133,6 +141,12 @@ def factors(signal, session):
                 'cluster': clip(others/3) if finite(others) and others > 0 else 0. if others == 0 else None,
                 'delay': clip(max(trades)/10) if trades else clip(age/10) if age is not None and age >= 0 else None,
                 'priced_in': priced}
+    if source == 'SEC 13D':
+        stake = signal.get('stake_percent')
+        crossed = [days(session, d) for d in signal.get('transaction_dates') or []]
+        crossed = [d for d in crossed if d is not None and d >= 0]
+        return {'base': 1., 'stake': clip((stake-5)/15) if finite(stake) else None,
+                'delay': clip(max(crossed)/10) if crossed else None, 'priced_in': priced}
     if source == 'USAspending':
         revenue = (((signal.get('fundamentals') or {}).get('facts') or {}).get('revenue') or {}).get('value')
         ratio = amount/revenue if finite(amount) and finite(revenue) and revenue > 0 else None
@@ -168,19 +182,34 @@ def vector(source, values):
     return np.array([values.get(r[0]) if values.get(r[0]) is not None else 0. for r in FACTORS[source]])
 
 
+def fresh_share(previous, session):
+    """Share of a 20-session outcome not already covered by the company's last one."""
+    try:
+        return clip(np.busday_count(previous, session)/HORIZON) if previous else 1.
+    except ValueError:
+        return 1.
+
+
 def learn(beliefs, rows):
-    """Exact conjugate update. Rows decided the same day on the same source share
-    one shock, so a crowd of k events counts as sqrt(k), not k."""
+    """Exact conjugate update, discounted for shared outcomes.
+
+    Companies decided the same day on the same source share one market shock, so k
+    of them count as sqrt(k). Filings about one company within 20 sessions share
+    most of the same return, so together they count only for the new part of it.
+    """
     crowd = {}
     for r in rows:
-        crowd.setdefault((r['source'], r['decision_session']), []).append(r)
-    for (source, _), group in crowd.items():
+        crowd.setdefault((r['decision_session'], r['source']), []).append(r)
+    for (session, source), group in sorted(crowd.items()):
         if source not in beliefs:
             continue
         b = beliefs[source]
-        weight = 1/sqrt(len(group))
+        last = b.setdefault('last', {})
+        names = [r.get('symbol') or f'event-{i}' for i, r in enumerate(group)]
+        shares = {n: fresh_share(last.get(n), session) for n in names}
         precision, shift = np.array(b['precision']), np.array(b['shift'])
-        for r in group:
+        for name, r in zip(names, group):
+            weight = shares[name]/names.count(name)/sqrt(len(shares))
             x = vector(source, r['factors'])
             noise = max(RESIDUAL_BP*.5, r.get('noise_bp') or RESIDUAL_BP)
             y = max(-3*noise, min(3*noise, r['excess_return']*1e4))
@@ -189,6 +218,8 @@ def learn(beliefs, rows):
             b['events'] += 1
             b['effective'] += weight
         b['precision'], b['shift'] = precision.tolist(), shift.tolist()
+        last.update({r['symbol']: session for r in group if r.get('symbol')})
+        b['last'] = {k: v for k, v in last.items() if fresh_share(v, session) < 1}
     return beliefs
 
 
@@ -268,6 +299,9 @@ def headline(signal, a):
         if finite(revenue) and revenue > 0 and finite(amount):
             ratio = amount/revenue
         return f'{s} received {money} in federal funding'+(f', {ratio:.1%} of annual revenue' if ratio else '')
+    if source == 'SEC 13D':
+        stake = signal.get('stake_percent')
+        return f'New owner disclosed {stake:.1f}% of {s}' if finite(stake) else f'New owner disclosed a stake above 5% in {s}'
     if source == 'SEC 8-K':
         found = sorted(set(signal.get('items') or []) & set(DISTRESS))
         return f'{s} disclosed '+(DISTRESS[found[0]] if found else 'a material event')
@@ -316,7 +350,7 @@ def build(signal, session, now, beliefs, historical=False):
     title = headline(signal, a)
     timeline = []
     for d in signal.get('transaction_dates') or []:
-        timeline.append({'date': d[:10], 'label': 'Trade or action'})
+        timeline.append({'date': d[:10], 'label': 'Passed 5%' if signal.get('source') == 'SEC 13D' else 'Trade or action'})
     if signal.get('source') == 'USAspending' and signal.get('event_date'):
         timeline.append({'date': signal['event_date'][:10], 'label': 'Contract action'})
     if signal.get('publication_date'):
@@ -329,6 +363,7 @@ def build(signal, session, now, beliefs, historical=False):
             'recorded_at': now.isoformat(), 'assessment': a, 'support': support, 'against': against, 'pricing': pricing,
             'invalidation': invalidation(a), 'timeline': [t for i, t in sorted(enumerate(timeline), key=lambda x: (x[1]['date'], x[0])) if t not in timeline[:i]],
             'historical': historical, 'market': signal.get('market_context'),
+            'excerpt': signal.get('excerpt'), 'owners': signal.get('owners'),
             'verdict': 'candidate' if a['qualified'] else 'rejected' if signal['source'] in TRADEABLE and not signal.get('research_only') else 'watching',
             'why_not': [g['text'] for g in failed]}
     body['digest'] = sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()[:20]

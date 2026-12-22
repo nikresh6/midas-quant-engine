@@ -184,3 +184,4 @@ dialog { color: inherit; border: 0; padding: 0; } dialog::backdrop { background:
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; } }
 @media print { .rail, .top { display: none; } .terminal { display: block; } }
+.excerpt { margin: 14px 0; padding-left: 16px; border-left: 2px solid var(--emerald); } .excerpt p { font: 400 17px/1.5 var(--serif); max-width: 58ch; overflow-wrap: anywhere; } .excerpt cite { display: block; margin-top: 6px; font: 400 13px var(--sans); color: var(--ivory-3); }

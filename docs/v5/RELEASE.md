@@ -28,6 +28,7 @@ One merge, one engine deploy, one site deploy. No new service, secret, migration
 - ETF and company models record their first close after 4:30 PM Eastern. The existing cron window ends at 3:55 PM Central (4:55 PM Eastern), which leaves about five ticks. Optional and free: extend the cron job to 5 PM Central for more retries.
 - If every tick is missed, the next morning records the close and catches up values. It does not invent a decision that should have been made before the open.
 - Open **System** and confirm `ETF model` and `Company theses` say Done. Charts and the replay report appear then.
+- The next morning, check that **SEC 13D** appears under **Data sources** in System. It needs `MIDAS_SEC_USER_AGENT`, which the live fund already uses.
 - Watch Render memory. The local demo peaked near 81 MB for the whole engine, but the real v4 engine averaged 255 to 299 MB of 512 MB in December.
 
 ## Stop or undo
@@ -43,5 +44,5 @@ One merge, one engine deploy, one site deploy. No new service, secret, migration
 
 ## Not verified before release
 
-- v5 on the real SPY, QQQ, IWM, TLT and GLD history.
+- The Schedule 13D reader against live EDGAR. Its field names come from a public parser, and its tests use hand-made filings. If the format differs, filings are counted as skipped and nothing else is affected.
 - v5 against live Alpaca responses, live TiDB and Render's memory limit. Tests use recorded shapes, SQLite and synthetic prices.

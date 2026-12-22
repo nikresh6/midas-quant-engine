@@ -25,6 +25,8 @@ function Thesis({id}) {
     <p className="thesis-meta"><button className="symbol" onClick={() => go("markets", t.symbol)}>{t.symbol}</button><span>{t.source}</span><span>{day(t.session, true)}</span><b>{label(t)}</b></p>
     <h2 className="thesis-title">{t.title}</h2>
     <p className="thesis-verdict">{t.verdict === "candidate" ? t.decision && t.decision !== "buy_planned" ? `The evidence cleared the bar, but MiDAS did not buy. ${DECISION[t.decision] || ""}` : `MiDAS sees a ${share(a.probability)} chance that this covers its costs, enough for a ${share(a.size, 1)} position.` : t.verdict === "watching" ? "MiDAS records this kind of event to learn from it, but does not trade on it." : `MiDAS passed. ${t.why_not[0] || ""}`}</p>
+    {t.owners?.length > 0 && <p className="note">Filed by {t.owners.join(", ")}.</p>}
+    {t.excerpt && <blockquote className="excerpt"><p>{t.excerpt}</p><cite>The owner’s stated purpose, from the filing</cite></blockquote>}
     <h3>Does the likely gain cover the cost?</h3><EdgeDistribution edge={a.edge_bp} sd={a.uncertainty_bp} cost={a.cost_bp} probability={a.probability} needed={.7} />
     <p className="note">The shaded area is the chance of beating costs, {share(a.probability)}. It must reach 70%. 100 bp is 1%.</p>
     <h3>Where the estimate comes from</h3><Contributions rows={a.contributions} edge={a.edge_bp} />
