@@ -131,6 +131,7 @@ def advance(ledger, sessions, bars, recorded_at):
         invested = sum(h['value'] for h in out['holdings'].values())
         out['equity'] = out['cash']+invested
         out['peak'] = max(out['peak'], out['equity'])
+        out['deepest'] = min(out.get('deepest', 0.), out['equity']/out['peak']-1)
         out['last_session'] = session
         out['history'].append({'session': session, 'equity': out['equity'], 'invested': invested/out['equity'],
                                **({'incomplete': True} if out['unpriced'] else {})})
@@ -171,9 +172,13 @@ def summary(ledger, benchmark=None):
     rows = ledger['history']
     returns = [b['equity']/a['equity']-1 for a, b in zip(rows, rows[1:])]
     from .stats import performance
+    peak, deepest = ledger['capital'], ledger.get('deepest', 0.)
+    for r in rows:
+        peak = max(peak, r['equity'])
+        deepest = min(deepest, r['equity']/peak-1)
     out = {'strategy_id': ledger['strategy_id'], 'equity': ledger['equity'], 'cash': ledger['cash'],
            'capital': ledger['capital'], 'total_return': ledger['equity']/ledger['capital']-1,
-           'drawdown': ledger['equity']/ledger['peak']-1, 'realized': ledger['realized'], 'costs': ledger['costs'],
+           'drawdown': ledger['equity']/ledger['peak']-1, 'max_drawdown': deepest, 'realized': ledger['realized'], 'costs': ledger['costs'],
            'sessions': max(0, len(rows)-1), 'performance': performance(returns) if len(returns) >= 20 else None,
            'since': rows[0]['session'] if rows else None, 'last_session': ledger['last_session'], 'unpriced': ledger['unpriced']}
     if benchmark:

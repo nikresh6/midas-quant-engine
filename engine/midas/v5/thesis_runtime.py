@@ -99,11 +99,11 @@ def exits(state, journal, session, sessions, bars):
         item['sessions_held'] = held
         rules = {r['key']: r for r in item['invalidation']}
         if relative is not None and relative <= rules['lag']['threshold']:
-            out[symbol] = ('lag', rules['lag']['text'])
+            out[symbol] = ('lag', rules['lag']['closed'])
         elif symbol in distressed:
-            out[symbol] = ('distress', rules['distress']['text'])
+            out[symbol] = ('distress', rules['distress']['closed'])
         elif held >= rules['time']['sessions']:
-            out[symbol] = ('time', rules['time']['text'])
+            out[symbol] = ('time', rules['time']['closed'])
     return out
 
 

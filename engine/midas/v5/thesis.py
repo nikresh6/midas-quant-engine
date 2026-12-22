@@ -33,7 +33,9 @@ DISTRESS = {'1.03': 'bankruptcy or receivership', '2.04': 'accelerated debt obli
 # (key, prior mean in bp when the factor is fully present, label, meaning)
 FACTORS = {
     'SEC Form 4': (
-        ('base', 40., 'An insider bought', 'Open-market purchases have carried more information than sales, mostly when they are not routine.'),
+        # Published opportunistic trades earned about 82 bp a month and routine ones about zero
+        # (Cohen, Malloy and Pomorski 2012). We cannot tell them apart up front, so start near a third.
+        ('base', 25., 'An insider bought', 'Open-market purchases have carried more information than sales, mostly when they are not routine.'),
         ('size', 40., 'Size of the purchase', 'Log scale from $25 thousand to $10 million.'),
         ('seniority', 20., 'Who bought', 'Chief executive or finance chief 1.0, other officers 0.7, directors 0.5, large owners 0.2.'),
         ('cluster', 60., 'Several insiders buying', 'Distinct other reporting owners with verified purchases in 14 days.'),
@@ -266,14 +268,15 @@ def headline(signal, a):
 def narrative(signal, a):
     """Sentences built only from recorded numbers."""
     support, against = [], []
+    points = lambda v: f'{v:+.0f} bp'.replace('-', '\u2212')
     for c in a['contributions']:
         if c['value'] is None:
             against.append(f"{c['label']}: not measured, so it earned nothing.")
         elif c['key'] == 'base':
             if abs(c['belief_bp']) >= 1:
-                (support if c['belief_bp'] > 0 else against).append(f"{c['label']}: worth {c['belief_bp']:+.0f} bp before any detail.")
+                (support if c['belief_bp'] > 0 else against).append(f"{c['label']}: worth {points(c['belief_bp'])} before any detail.")
         elif abs(c['contribution_bp']) >= 1:
-            (support if c['contribution_bp'] > 0 else against).append(f"{c['label']}: {c['contribution_bp']:+.0f} bp. {c['meaning']}")
+            (support if c['contribution_bp'] > 0 else against).append(f"{c['label']}: {points(c['contribution_bp'])}. {c['meaning']}")
     r = a['reaction']
     if r:
         text = f"The stock moved {r['relative_move']:+.1%} against SPY in five sessions; {r['normal_move']:.1%} is normal noise for it."
@@ -287,9 +290,12 @@ def narrative(signal, a):
 
 def invalidation(a, entry=None):
     stop = 2*(a['noise_bp'] or RESIDUAL_BP)/1e4
-    return [{'key': 'lag', 'threshold': -stop, 'text': f'It trails SPY by more than {stop:.0%} after entry, twice its normal {HORIZON}-session noise.'},
-            {'key': 'distress', 'text': 'The company files an 8-K for bankruptcy, debt acceleration, delisting or unreliable financials.'},
-            {'key': 'time', 'sessions': HORIZON, 'text': f'{HORIZON} sessions pass. The thesis was about this window, so the position closes either way.'}]
+    return [{'key': 'lag', 'threshold': -stop, 'text': f'It trails SPY by more than {stop:.0%} after entry, twice its normal {HORIZON}-session noise.',
+             'closed': f'Closed after trailing SPY by more than {stop:.0%}, the limit written at entry.'},
+            {'key': 'distress', 'text': 'The company files an 8-K for bankruptcy, debt acceleration, delisting or unreliable financials.',
+             'closed': 'Closed because the company reported a distress event.'},
+            {'key': 'time', 'sessions': HORIZON, 'text': f'{HORIZON} sessions pass. The thesis was about this window, so the position closes either way.',
+             'closed': f'Closed on schedule after {HORIZON} sessions.'}]
 
 
 def build(signal, session, now, beliefs, historical=False):
@@ -312,11 +318,10 @@ def build(signal, session, now, beliefs, historical=False):
     body = {'id': signal['signal_id'], 'version': VERSION, 'symbol': signal['symbol'], 'source': signal['source'],
             'title': title, 'original_title': signal.get('title'), 'url': signal.get('url'), 'session': session,
             'recorded_at': now.isoformat(), 'assessment': a, 'support': support, 'against': against, 'pricing': pricing,
-            'invalidation': invalidation(a), 'timeline': sorted({(t['date'], t['label']) for t in timeline}),
+            'invalidation': invalidation(a), 'timeline': [t for i, t in sorted(enumerate(timeline), key=lambda x: (x[1]['date'], x[0])) if t not in timeline[:i]],
             'historical': historical, 'market': signal.get('market_context'),
             'verdict': 'candidate' if a['qualified'] else 'rejected' if signal['source'] in TRADEABLE and not signal.get('research_only') else 'watching',
             'why_not': [g['text'] for g in failed]}
-    body['timeline'] = [{'date': d, 'label': l} for d, l in body['timeline']]
     body['digest'] = sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()[:20]
     return body
 

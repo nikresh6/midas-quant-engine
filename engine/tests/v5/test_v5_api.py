@@ -53,3 +53,28 @@ def test_v5_package_cannot_reach_order_functions():
         names = {n.attr for n in ast.walk(ast.parse(f.read_text())) if isinstance(n, ast.Attribute)} | {
             a.name for n in ast.walk(ast.parse(f.read_text())) if isinstance(n, ast.ImportFrom) for a in n.names}
         assert not names & banned, f.name
+
+
+def test_exposure_matching_removes_the_credit_for_holding_cash():
+    from midas.v5.presentation import exposure_matched
+    days = ['a', 'b', 'c']
+    spy = {'history': [{'session': d, 'equity': e} for d, e in zip(days, (100, 90, 81))]}
+    fund = {'history': [{'session': d, 'equity': e, 'invested': .2} for d, e in zip(days, (100, 98, 96.04))]}
+    x = exposure_matched(fund, spy)
+    assert x['return'] == pytest.approx(-.0396) and x['excess'] == pytest.approx(0)
+
+
+def test_a_recovered_crash_still_fails_the_drawdown_check():
+    from midas.v5 import ledger as book
+    from midas.v5.presentation import promotion
+    def made(name, path):
+        l = book.empty(name, 10_000.)
+        l['history'] = [{'session': f'2026-01-{i:03}', 'equity': e} for i, e in enumerate(path)]
+        l['equity'], l['peak'] = path[-1], max(path)
+        return l
+    flat = made('control', [10_000.]*70)
+    crash = made('model', [10_000.]*30+[7_500.]*10+[11_000.]*30)
+    x = promotion(crash, flat)
+    assert [c['passed'] for c in x['checks']] == [True, True, False] and not x['eligible_for_review']
+    tiny = promotion(made('model', [10_000.]*69+[10_000.0001]), flat)
+    assert tiny['checks'][1]['passed'] is False

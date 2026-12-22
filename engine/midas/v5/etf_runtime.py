@@ -152,7 +152,8 @@ def step(state, data, now, calendar):
                                         engine.CONFIG['no_trade_band'])
         out['ledgers'][name] = fresh
     out.update(last_session=session, updated_at=stamp, created_at=state['created_at'] or stamp,
-               regimes={r['symbol']: r['regime'] for r in decision['assets']}, model_id=decision['model_id'])
+               regimes={r['symbol']: r['regime'] for r in decision['assets']}, model_id=decision['model_id'],
+               trails={s: clean(list(result['prices']['close'][a, -90:]), 2) for a, s in enumerate(result['symbols'])})
     journal = {'session': session, 'recorded_at': stamp, 'model_id': decision['model_id'], 'prospective': prospective,
                'decision': decision, 'plans': plans, 'skipped_sessions': skipped,
                'ledgers': {k: {'equity': v['equity'], 'cash': v['cash'], 'weights': book.weights(v),

@@ -10,13 +10,35 @@ def curve(ledger):
             'invested': [round(r.get('invested', 0.), 4) for r in ledger['history']]}
 
 
+def exposure_matched(ledger, benchmark):
+    """The benchmark held only as much as the book was invested the night before.
+
+    A book that is 80% cash beats a falling index without any skill; this removes
+    that part. It ignores cash interest and rebalancing costs, and says so.
+    """
+    theirs = {r['session']: r['equity'] for r in benchmark['history']}
+    rows = [r for r in ledger['history'] if r['session'] in theirs]
+    if len(rows) < 2:
+        return None
+    grown = 1.
+    for a, b in zip(rows, rows[1:]):
+        grown *= 1+a.get('invested', 0.)*(theirs[b['session']]/theirs[a['session']]-1)
+    mine = rows[-1]['equity']/rows[0]['equity']-1
+    return {'return': grown-1, 'excess': mine-(grown-1), 'average_invested': sum(r.get('invested', 0.) for r in rows[:-1])/(len(rows)-1),
+            'method': 'Benchmark return scaled by the share invested at the previous close. No cash interest or rebalancing cost.'}
+
+
 def portfolio(ledger, benchmark, info):
     pending = ledger['pending']
-    return {**info, **book.summary(ledger, benchmark), 'curve': curve(ledger),
+    return {**info, **book.summary(ledger, benchmark), 'matched': exposure_matched(ledger, benchmark) if benchmark else None, 'curve': curve(ledger),
             'holdings': [{'symbol': s, 'value': h['value'], 'weight': h['value']/ledger['equity'], 'basis': h['basis'],
                           'return': h['value']/h['basis']-1, 'opened': h['opened'], 'entry_price': h.get('entry_price'),
                           'price': h.get('price'), 'reason': h.get('reason')} for s, h in sorted(ledger['holdings'].items(), key=lambda x: -x[1]['value'])],
             'pending': pending, 'fills': ledger['fills'][-40:][::-1]}
+
+
+# A lead smaller than one basis point is rounding, not a result.
+MIN_LEAD = .0001
 
 
 def promotion(ledger, control):
@@ -25,8 +47,8 @@ def promotion(ledger, control):
     n = s['sessions']
     c = s.get('comparison') or {}
     checks = [{'label': f'{MIN_FORWARD} forward sessions recorded', 'value': n, 'target': MIN_FORWARD, 'passed': n >= MIN_FORWARD},
-              {'label': 'Ahead of its no-timing control', 'value': c.get('excess'), 'target': 0., 'passed': (c.get('excess') or 0) > 0},
-              {'label': 'Drawdown shallower than 15%', 'value': s['drawdown'], 'target': -.15, 'passed': s['drawdown'] > -.15}]
+              {'label': 'Ahead of its no-timing control', 'value': c.get('excess'), 'target': 0., 'passed': (c.get('excess') or 0) >= MIN_LEAD},
+              {'label': 'Deepest drawdown shallower than 15%', 'value': s['max_drawdown'], 'target': -.15, 'passed': s['max_drawdown'] > -.15}]
     return {'eligible_for_review': all(x['passed'] for x in checks), 'checks': checks,
             'note': 'Passing opens a human review. It does not prove skill and never changes a fund by itself.'}
 
@@ -40,7 +62,7 @@ def overview(store, now=None):
     if e and e.get('last_session'):
         bench = e['ledgers']['equal-hold-v5']
         out['etf'] = {'last_session': e['last_session'], 'updated_at': e['updated_at'], 'since': e['created_at'], 'gaps': e['gaps'],
-                      'decision': (journal or {}).get('decision'), 'plans': (journal or {}).get('plans'),
+                      'decision': (journal or {}).get('decision'), 'trails': e.get('trails', {}), 'plans': (journal or {}).get('plans'),
                       'portfolios': {k: portfolio(l, bench if k != 'equal-hold-v5' else None, etf.PORTFOLIOS[k]) for k, l in e['ledgers'].items()},
                       'promotion': promotion(e['ledgers']['adaptive-etf-v5'], e['ledgers']['risk-balanced-v5'])}
     if t and t.get('last_session'):

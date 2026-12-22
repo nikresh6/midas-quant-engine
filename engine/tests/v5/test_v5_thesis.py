@@ -28,6 +28,17 @@ def test_strong_cluster_qualifies_and_numbers_add_up():
     assert t['invalidation'][0]['threshold'] == pytest.approx(-2*.25*np.sqrt(20/252))
 
 
+def test_small_lone_purchase_is_not_enough():
+    s = insider(amount=62_000, others=0)
+    s['reporting_owners'] = [{'owner_cik': '1', 'director': True}]
+    assert judge(s)['verdict'] == 'rejected'
+
+
+def test_timeline_keeps_the_real_order_within_a_day():
+    labels = [t['label'] for t in judge(insider())['timeline']]
+    assert labels == ['Trade or action', 'Made public', 'MiDAS saw it', 'Decision']
+
+
 def test_priced_in_move_lowers_the_edge_and_can_block():
     calm, moved = judge(insider()), judge(insider(move=.09))
     assert moved['assessment']['edge_bp'] < calm['assessment']['edge_bp']
