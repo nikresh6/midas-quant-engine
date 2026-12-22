@@ -459,6 +459,14 @@ def tick(now=None):
                     outcomes.append({'job':'early-contract-score',**result})
         except Exception as exc:
             outcomes.append({'job':'early-contract-score','status':'failed','error_type':type(exc).__name__})
+    # v5 shadow research: isolated keys, leases and ledgers; no broker orders.
+    # Runs after the committed fund sessions it reads. Dated replay never enters.
+    if supplied_now is None:
+        try:
+            from .v5.jobs import tick as v5_tick
+            outcomes.extend(v5_tick(store,Alpaca(),calendar))
+        except Exception as exc:
+            outcomes.append({'job':'v5','status':'failed','error_type':type(exc).__name__})
     # Bounded archive research, after primary fund work, separately leased.
     # No synthetic historical events enter prospective ledgers.
     if plan['daily']:

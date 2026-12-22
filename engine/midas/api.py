@@ -1,6 +1,7 @@
 """FastAPI backend for the Vercel dashboard. Read-only endpoints by default."""
 from datetime import datetime, timezone
 import os
+import re
 import secrets
 import logging
 from fastapi import FastAPI, Header, HTTPException, BackgroundTasks
@@ -16,7 +17,7 @@ from .storage import Storage
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title='Midas Engine API', version='4.0.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
+app = FastAPI(title='Midas Engine API', version='5.0.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
 # No wildcard CORS. Netlify proxies these requests server-to-server.
 
 def require_token(token: str | None):
@@ -27,7 +28,7 @@ def require_token(token: str | None):
 @app.get('/health')
 def health():
     # Only operational metadata is public, never account or strategy results.
-    result = {'service':'midas-engine','version':'4.0.0','release':'4.0-data-reliability','status':'up',
+    result = {'service':'midas-engine','version':'5.0.0','release':'5.0-adaptive-research','status':'up',
               'checked_at':datetime.now(timezone.utc).isoformat(),
               'commit':os.getenv('RENDER_GIT_COMMIT')}
     try:
@@ -198,6 +199,46 @@ def etf_ensemble_audit(symbol: str, x_midas_token: str | None = Header(default=N
     if model is None:raise HTTPException(404,'No frozen ensemble model')
     return {'model':{k:v for k,v in model.items() if k not in ('normalized_training_prices','training_dates')},
             'latest':latest,'research_only':True}
+
+
+@app.get('/v1/v5/overview')
+def v5_overview(x_midas_token: str | None = Header(default=None)):
+    """Recorded v5 shadow portfolios, decisions and activity. Read-only."""
+    require_token(x_midas_token)
+    from .v5.presentation import overview as project
+    storage=Storage()
+    with storage.read_snapshot():return project(storage)
+
+
+@app.get('/v1/v5/laboratory')
+def v5_laboratory(x_midas_token: str | None = Header(default=None)):
+    require_token(x_midas_token)
+    from .v5.presentation import laboratory
+    storage=Storage()
+    with storage.read_snapshot():return laboratory(storage)
+
+
+@app.get('/v1/v5/market/{symbol}')
+def v5_market(symbol: str, x_midas_token: str | None = Header(default=None)):
+    """Bars and engine values saved by the daily job; never triggers a data request."""
+    require_token(x_midas_token)
+    if not re.fullmatch(r'[A-Z]{1,5}(-[A-Z])?',symbol):raise HTTPException(400,'Invalid symbol')
+    from .v5.presentation import market
+    storage=Storage()
+    with storage.read_snapshot():row=market(storage,symbol)
+    if row is None:raise HTTPException(404,'No recorded chart for this symbol')
+    return row
+
+
+@app.get('/v1/v5/thesis/{identity}')
+def v5_thesis(identity: str, x_midas_token: str | None = Header(default=None)):
+    require_token(x_midas_token)
+    if not re.fullmatch(r'[A-Za-z0-9:._-]{1,120}',identity):raise HTTPException(400,'Invalid thesis')
+    from .v5.presentation import thesis_item
+    storage=Storage()
+    with storage.read_snapshot():row=thesis_item(storage,identity)
+    if row is None:raise HTTPException(404,'Thesis not recorded')
+    return row
 
 
 @app.post('/v1/jobs/tick', status_code=202)
