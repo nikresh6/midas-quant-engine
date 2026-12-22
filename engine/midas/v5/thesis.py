@@ -14,6 +14,7 @@ from datetime import date, datetime
 from hashlib import sha256
 from math import isfinite, log10, sqrt
 import json
+import re
 import numpy as np
 from .stats import phi
 
@@ -63,6 +64,14 @@ SKEPTICISM = {
     'USAspending': 'An obligation is not revenue, may have been announced earlier, and may already be in guidance.',
     'Congressional disclosures': 'The trade is old by the time it is public and the reason for it is unknown.',
     'SEC 8-K': 'The filing category does not say whether the news is good.'}
+
+
+def public_id(signal_id):
+    """Short id safe for storage keys and links. Long ids differ only at the end, so they are hashed, never cut."""
+    text = str(signal_id)
+    if re.fullmatch(r'[A-Za-z0-9:._-]{1,90}', text) and text.strip('.'):
+        return text
+    return re.sub(r'[^A-Za-z0-9:._-]', '-', text)[:60]+'-'+sha256(text.encode()).hexdigest()[:20]
 
 
 def finite(x):
@@ -315,7 +324,7 @@ def build(signal, session, now, beliefs, historical=False):
     if signal.get('observed_at'):
         timeline.append({'date': signal['observed_at'][:10], 'label': 'MiDAS saw it'})
     timeline.append({'date': session, 'label': 'Decision'})
-    body = {'id': signal['signal_id'], 'version': VERSION, 'symbol': signal['symbol'], 'source': signal['source'],
+    body = {'id': public_id(signal['signal_id']), 'signal_id': signal['signal_id'], 'version': VERSION, 'symbol': signal['symbol'], 'source': signal['source'],
             'title': title, 'original_title': signal.get('title'), 'url': signal.get('url'), 'session': session,
             'recorded_at': now.isoformat(), 'assessment': a, 'support': support, 'against': against, 'pricing': pricing,
             'invalidation': invalidation(a), 'timeline': [t for i, t in sorted(enumerate(timeline), key=lambda x: (x[1]['date'], x[0])) if t not in timeline[:i]],

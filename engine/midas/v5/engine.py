@@ -540,4 +540,4 @@ def explain(result):
     return {'model_id': config_id(cfg), 'version': VERSION, 'session': result['dates'][-1], 'assets': out,
             'invested': float(w.sum()), 'cash': float(1-w.sum()),
             'expected_volatility': float(sqrt(max(0., w@d['covariance']@w))),
-            'formula': 'target = equal-risk base weight x (1 - share of trusted sleeves standing aside x confidence in them)'}
+            'formula': 'target = equal-risk base weight × (1 − share of trusted rules standing aside × confidence in them)'}

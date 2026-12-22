@@ -114,7 +114,7 @@ def market(store, symbol):
 
 
 def thesis_item(store, identity):
-    t = store.get_state(alt.RECORD+identity[:90])
+    t = store.get_state(alt.RECORD+identity)
     if t is None:
         return None
     state = store.get_state(alt.STATE) or {}

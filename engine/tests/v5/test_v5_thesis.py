@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import re
 import numpy as np
 import pytest
 from midas.v5 import thesis as m, thesis_runtime as rt, ledger as book
@@ -192,3 +193,13 @@ def test_rejected_events_are_scored_and_learned(store):
     assert view['verdict:rejected']['20']['events'] == 1 and view['blocked:market_agrees']['20']['mean_excess'] == pytest.approx(.06)
     assert s['beliefs']['SEC Form 4']['events'] == 1
     assert rt.run_step(store, broker, cal(27), at(DATES[27]))['status'] == 'waiting_for_source_session'
+
+
+def test_long_event_ids_stay_distinct_and_fit_the_key_column():
+    from midas.v5 import thesis
+    from midas.v5.thesis_runtime import RECORD
+    award = 'transaction:CONT_AWD_'+'N0001923C0012_9700_'*5
+    ids = [thesis.public_id(award+m) for m in (':P00001:2026-10-01', ':P00002:2026-10-01', ' odd/id?')]
+    assert len(set(ids)) == 3
+    assert all(re.fullmatch(r'[A-Za-z0-9:._-]{1,120}', RECORD+i) for i in ids)
+    assert thesis.public_id('form4:0001-26-000123') == 'form4:0001-26-000123'

@@ -1,5 +1,7 @@
 # Cron-job.org setup for Midas
 
+> Current hosting: the site runs on Netlify, not Vercel. For the v5 release see [v5/RELEASE.md](v5/RELEASE.md).
+
 The website and the Alpaca paper account are already connected. Scheduled research needs a separate credential and cron trigger. Times here are America/Chicago.
 
 1. In Render service Environment add MIDAS_CRON_TOKEN with a long new random secret DIFFERENT from MIDAS_API_TOKEN and MIDAS_DASHBOARD_PASSWORD. Save; Render must redeploy. Never place it in URLs, GitHub or chats.

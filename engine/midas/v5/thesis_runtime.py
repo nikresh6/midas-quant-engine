@@ -68,7 +68,7 @@ def absorb(state, journal, now, historical):
         state['learning'] = state['learning'][-260:]
     theses = []
     for signal in journal.get('signals', []):
-        if not signal.get('signal_id') or not signal.get('symbol') or signal['signal_id'] in state['pending_outcomes']:
+        if not signal.get('signal_id') or not signal.get('symbol') or model.public_id(signal['signal_id']) in state['pending_outcomes']:
             continue
         t = model.build(signal, session, now, state['beliefs'], historical)
         if t:
@@ -264,7 +264,7 @@ def run_step(store, broker, calendar, now=None):
             store.complete_job(key, 'completed', {'status': 'already_saved'})
             return {'status': 'already_saved'}
         for t in theses:
-            store.state_once(RECORD+t['id'][:90], t)
+            store.state_once(RECORD+t['id'], t)
         for s in sorted({t['symbol'] for t in theses if t['verdict'] == 'candidate'} | set(fresh['open'])):
             if raw.get(s):
                 store.set_state(CHART+s, chart(s, raw[s]))

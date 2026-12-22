@@ -2,7 +2,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {flushSync} from "react-dom";
 import "./terminal/terminal.css";
-import {ETFS, ETF_NAMES, PAGES, parseRoute, routeHash, stamp} from "../lib/v5.mjs";
+import {ETFS, ETF_NAMES, PAGES, day, parseRoute, routeHash, stamp} from "../lib/v5.mjs";
 import {App, Drawer, Icon, Segments, transition, useResource} from "./terminal/ui";
 import Today from "./terminal/today";
 import Funds from "./terminal/funds";
@@ -18,7 +18,7 @@ function Palette({open, onClose, go, v5, setTheme, theme}) {
   const ref = useRef(null), [query, setQuery] = useState(""), [index, setIndex] = useState(0);
   useEffect(() => { const d = ref.current; if (open && !d.open) { setQuery(""); setIndex(0); d.showModal(); } if (!open && d.open) d.close(); }, [open]);
   const items = useMemo(() => [...PAGES.map(p => ({label: NAMES[p], hint: "Page", run: () => go(p)})), ...ETFS.map(s => ({label: `${s} ${ETF_NAMES[s]}`, hint: "Market", run: () => go("markets", s)})),
-    ...(v5?.thesis?.recent || []).slice(0, 80).map(c => ({label: c.title, hint: c.session, run: () => go("ideas", c.id)})), {label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", hint: "Setting", run: () => setTheme(theme === "dark" ? "light" : "dark")}]
+    ...(v5?.thesis?.recent || []).slice(0, 80).map(c => ({label: c.title, hint: day(c.session), run: () => go("ideas", c.id)})), {label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", hint: "Setting", run: () => setTheme(theme === "dark" ? "light" : "dark")}]
     .filter(i => i.label.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 9), [query, v5, go, theme, setTheme]);
   const pick = i => { if (!items[i]) return; ref.current.close(); items[i].run(); };
   return <dialog ref={ref} className="palette" onClose={onClose} onClick={e => e.target === ref.current && ref.current.close()} aria-label="Go to">
@@ -69,7 +69,7 @@ export default function Terminal() {
         <button className={`icon-button ${busy ? "busy" : ""}`} onClick={refresh} disabled={busy} aria-label="Refresh"><Icon name="refresh" /></button></header>
       <main id="content" tabIndex={-1}>
         {v5.data?.fixture?.synthetic && <p className="banner" role="note"><b>Demonstration data.</b> Prices, companies' events and results on this page are invented for testing. None of it is market evidence.</p>}
-        {v5.error && <p className="banner warn" role="status">{v5.data ? `Could not refresh. Showing values fetched ${stamp(v5.at)}.` : `The engine did not answer. ${v5.error}. Nothing is estimated while it is away.`} <button className="text-button" onClick={refresh}>Try again</button></p>}
+        {v5.error && <p className="banner warn" role="status">{v5.data ? `Could not refresh. Showing values fetched ${stamp(v5.at)}.` : v5.error === "Not recorded yet" ? "The engine is running an older version without the v5 models. The original funds still work." : `The engine did not answer. ${v5.error}. Nothing is estimated while it is away.`} <button className="text-button" onClick={refresh}>Try again</button></p>}
         {!v5.data && !v5.error ? <div className="waking"><span className="pulse">Reading the saved research</span><p>The free server sleeps between jobs. The first visit can take up to a minute.</p></div> : <div className="page" data-page={page}>
           {page === "today" ? <Today {...shared} /> : page === "funds" ? <Funds {...shared} /> : page === "markets" ? <Markets {...shared} /> : page === "ideas" ? <Ideas {...shared} /> : page === "evidence" ? <EvidencePage {...shared} error={lab.error} /> : <System {...shared} error={legacy.error} />}</div>}
         <footer>{v5.data?.etf?.last_session ? `Last recorded close ${v5.data.etf.last_session}. ` : ""}Research, not investment advice.</footer>

@@ -1,6 +1,6 @@
 "use client";
 import {useState} from "react";
-import {PORTFOLIO_NAMES, clock, day, finite, pct, plural, rebase, share, stamp, usd} from "../../lib/v5.mjs";
+import {PORTFOLIO_NAMES, REGIMES, clock, day, finite, pct, plural, rebase, share, stamp, usd} from "../../lib/v5.mjs";
 import {Lines} from "./charts";
 import {Change, Check, Depth, Evidence, Quiet, Roll, Section, Segments, Table, useApp} from "./ui";
 import {Planned, fundSeries} from "./today";
@@ -13,7 +13,7 @@ export function FillDetail({fill, portfolio}) {
     <h3>Why</h3><p>{r.title || "The old record did not store a reason."}</p>{r.thesis_id && <button className="button" onClick={() => go("ideas", r.thesis_id)}>Read the full thesis</button>}
     {finite(fill.realized) && <><h3>Result</h3><p><Change value={fill.realized}>{fill.realized < 0 ? "Lost" : "Made"} {usd(Math.abs(fill.realized))}</Change> after costs on the part that was sold.</p></>}
     <h3>How it is judged</h3><p>{r.thesis_id ? "Against SPY over the same days, whether or not the price rose." : portfolio?.includes("etf") || portfolio === "risk-balanced-v5" ? "The whole book is compared with the same portfolio without timing. One trade says very little on its own." : "As part of its portfolio against a passive benchmark."}</p>
-    {!legacy && <Depth from="math"><h3>The arithmetic</h3><p className="formula">change = target weight × equity − current value</p><p className="formula">cost = {usd(fill.dollars)} × 0.10% = {usd(fill.cost ?? fill.dollars * .001)}</p>{r.model_id && <p className="note">Model {r.model_id}, regime {r.regime?.replaceAll("_", " ")}.</p>}<p className="note">Fill {fill.id}{fill.decision_recorded_at ? `, decision stored ${stamp(fill.decision_recorded_at)}` : ""}.</p></Depth>}
+    {!legacy && <Depth from="math"><h3>The arithmetic</h3><p className="formula">change = target weight × equity − current value</p><p className="formula">cost = {usd(fill.dollars)} × 0.10% = {usd(fill.cost ?? fill.dollars * .001)}</p>{r.model_id && <p className="note">Model {r.model_id}, market state {(REGIMES[r.regime]?.label || "not recorded").toLowerCase()}.</p>}<p className="note">Fill {fill.id}{fill.decision_recorded_at ? `, decision stored ${stamp(fill.decision_recorded_at)}` : ""}.</p></Depth>}
   </>;
 }
 export function Fills({fills, portfolio}) {
@@ -93,7 +93,7 @@ function Intraday({data}) {
 }
 export function Conditions({rows, compact}) {
   const show = v => Math.abs(v) >= 100 ? v.toLocaleString("en-US", {maximumFractionDigits: 2}) : v.toFixed(Math.abs(v) < 1 ? 3 : 2);
-  return <ul className="conditions">{rows.map((c, i) => <li key={c.condition}><Check passed={c.passed} delay={i * 60} /><span>{c.condition}</span>{!compact && <Depth from="analyst"><code>{show(c.left)} {c.operator} {show(c.right)}</code></Depth>}</li>)}</ul>;
+  return <ul className="conditions">{rows.map((c, i) => <li key={c.condition}><Check passed={c.passed} delay={i * 60} /><span>{c.condition}</span>{!compact && <Depth from="analyst"><code>{c.passed ? `${show(c.left)} ${c.operator} ${show(c.right)}` : `${show(c.left)}, needs ${c.operator} ${show(c.right)}`}</code></Depth>}</li>)}</ul>;
 }
 export default function Funds({id, v5, legacy}) {
   const {go} = useApp(), view = ["etf", "company", "intraday"].includes(id) ? id : "etf";

@@ -1,5 +1,7 @@
 # Midas production environment
 
+> Current hosting: the site runs on Netlify, not Vercel. For the v5 release see [v5/RELEASE.md](v5/RELEASE.md).
+
 Oracle and Google VM instructions are obsolete. The existing project uses Vercel root web/ and Render Free root engine/ with Python build pip install -r requirements.txt, start uvicorn midas.api:app --host 0.0.0.0 --port $PORT.
 
 Vercel Production:

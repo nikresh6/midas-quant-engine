@@ -34,7 +34,8 @@ export function Lines({dates, series, height = 260, format = v => num(v, 1), bas
   const all = series.flatMap(s => s.values).filter(finite);
   if (all.length < 2) return <div ref={ref} className="chart-empty">The line starts once two closes are recorded.</div>;
   let low = Math.min(...all, baseline ?? Infinity), high = Math.max(...all, baseline ?? -Infinity);
-  const room = (high - low || Math.abs(high) * .01 || 1) * .08; low -= room; high += room;
+  const least = Math.abs(high) * .02 || 1; if (high - low < least) { const middle = (high + low) / 2; low = middle - least / 2; high = middle + least / 2; }
+  const room = (high - low) * .08; low -= room; high += room;
   if (finite(floor)) low = floor; if (finite(ceiling)) high = Math.max(high, ceiling);
   const years = new Date(dates.at(-1)) - new Date(dates[0]) > 300 * 864e5;
   const right = 56, bottom = 24, top = 8, w = width - right, h = height - bottom;
@@ -42,7 +43,7 @@ export function Lines({dates, series, height = 260, format = v => num(v, 1), bas
   const move = e => { const box = e.currentTarget.getBoundingClientRect(); setAt(Math.max(0, Math.min(dates.length - 1, Math.round((e.clientX - box.left - 2) / (w - 6) * (dates.length - 1))))); };
   const key = e => { const step = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (step) { e.preventDefault(); setAt(i => Math.max(0, Math.min(dates.length - 1, (i ?? dates.length - 1) + step))); } if (e.key === "Escape") setAt(null); };
   const shown = at ?? dates.length - 1;
-  const marks = [0, .33, .66].map(f => Math.round(f * (dates.length - 1)));
+  const marks = dates.length > 8 ? [0, .33, .66].map(f => Math.round(f * (dates.length - 1))) : [0];
   return <figure className="lines" ref={ref}>
     <figcaption>
       <span className="lines-date">{day(dates[shown], true)}</span>
