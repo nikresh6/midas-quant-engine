@@ -55,7 +55,7 @@ MIDAS_ENV=development MIDAS_LOCAL_VALIDATION=true MIDAS_SQLITE_PATH=/tmp/v5-demo
 In a second terminal:
 
 ```bash
-cd web && npm ci && npm run build && MIDAS_API_URL=http://127.0.0.1:8000 MIDAS_API_TOKEN=local MIDAS_DASHBOARD_PASSWORD=local npm start
+cd web && npm ci && npm run build && MIDAS_LOCAL_VALIDATION=true MIDAS_API_URL=http://127.0.0.1:8000 MIDAS_API_TOKEN=local MIDAS_DASHBOARD_PASSWORD=local npm start
 ```
 
 Open http://localhost:3000 with any username and the password `local`.
