@@ -141,7 +141,7 @@ def test_event_is_watched_measured_and_learned_without_a_trade(store, edgar):
         assert rt.run_step(store, broker, cal(i), at(DATES[i]))['status'] == 'completed'
     s, saved = store.get_state(rt.STATE), store.get_state(rt.RECORD+'13d:'+acc(1))
     assert saved['verdict'] == 'watching' and saved['title'] == 'New owner disclosed 9.9% of ABC' and saved['market']['liquidity_proxy_passed']
-    assert not s['ledgers'][rt.BOOK]['fills'] and s['beliefs'][own.SOURCE]['events'] == 1
+    assert not s['ledgers'][rt.BOOK]['fills'] and s['beliefs']['by_source'][own.SOURCE]['events'] == 1
     done = s['pending_outcomes']['13d:'+acc(1)]['resolved']
     assert set(done) == {'1', '5', '10', '20'}
     # Bought at the next open and sold at the 20th close, with the live fund's costs on both legs.
@@ -172,7 +172,7 @@ def test_long_event_ids_are_learned_from(store):
     rt.run_step(store, broker, cal(5), at(DATES[5]))
     source_journal(store, DATES[27], [], [{'event_id': raw, 'horizon': 20, 'excess_return': .06, 'decision_session': DATES[5]}])
     rt.run_step(store, broker, cal(27), at(DATES[27]))
-    assert store.get_state(rt.STATE)['beliefs']['SEC Form 4']['events'] == 1
+    assert store.get_state(rt.STATE)['beliefs']['by_source']['SEC Form 4']['events'] == 1
 
 
 def test_unresolvable_events_expire_and_are_counted(store):

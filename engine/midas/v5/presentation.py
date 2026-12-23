@@ -1,6 +1,6 @@
 """Bounded read models for the dashboard. Reads recorded state; computes no signals."""
 from datetime import datetime, timezone
-from . import engine, etf_runtime as etf, thesis as model, thesis_runtime as alt, intraday, ownership, feed, research_log, ledger as book
+from . import engine, relations, etf_runtime as etf, thesis as model, thesis_runtime as alt, intraday, ownership, feed, research_log, ledger as book
 
 MIN_FORWARD = 60
 
@@ -72,7 +72,8 @@ def overview(store, now=None):
                          'portfolio': portfolio(t['ledgers'][alt.BOOK], bench, {'label': 'Thesis book', 'role': 'challenger',
                                                 'policy': 'Buys only when the estimated edge probably covers costs. Every position carries a written exit.'}),
                          'benchmark': portfolio(bench, None, {'label': 'SPY hold', 'role': 'benchmark', 'policy': 'Bought once, never traded.'}),
-                         'open': list(t['open'].values()), 'recent': t['recent'], 'pending_outcomes': len(t['pending_outcomes'])}
+                         'open': [{k: v for k, v in o.items() if k != 'entry_case'} for o in t['open'].values()], 'discoveries': t['discoveries'][-20:][::-1],
+                         'main': [{k: v for k, v in o.items() if k != 'entry_case'} for o in t.get('main', {}).values()], 'recent': t['recent'], 'pending_outcomes': len(t['pending_outcomes'])}
     if i:
         out['intraday'] = {k: i.get(k) for k in ('equity', 'capital', 'session', 'updated_at', 'missed', 'orders')} | {
             'positions': [{'symbol': s, **p} for s, p in i['positions'].items()], 'trades': i['trades'][-30:][::-1],
@@ -85,8 +86,27 @@ def laboratory(store):
     return {'report': store.get_state(etf.REPORT), 'sleeves': engine.SLEEVE_INFO, 'regimes': engine.REGIME_INFO,
             'trials': list(research_log.TRIALS), 'legacy_trials': research_log.legacy_trials(), 'total_trials': research_log.total_trials(),
             'beliefs': model.belief_table(t['beliefs']) if t else model.belief_table(model.initial_beliefs()),
-            'outcomes': model.tally_view(t['tallies']) if t else {}, 'learning': (t or {}).get('learning', [])[-120:],
+            'outcomes': model.tally_view(t['tallies']) if t else {},
             'horizon': model.HORIZON}
+
+
+def relationships(store):
+    """What MiDAS has worked out about signals and each other, with every test it is running."""
+    t = store.get_state(alt.STATE)
+    beliefs = t['beliefs'] if t else model.initial_beliefs()
+    rows = relations.table(beliefs)
+    score, h = beliefs['scores'], relations.history()
+    tiers = {}
+    for r in rows.values():
+        tiers[r['tier']] = tiers.get(r['tier'], 0)+1
+    return {'rows': list(rows.values()), 'tiers': tiers, 'tested': len(rows), 'false_discovery_limit': relations.FALSE_DISCOVERY,
+            'needs': {'cases': relations.MIN_CASES, 'companies': relations.MIN_COMPANIES, 'days': relations.MIN_DAYS},
+            'live': {'events': beliefs['events'], 'effective': beliefs['effective'], 'scores': score, 'by_source': beliefs['by_source'],
+                     'first_threshold': len(rows)/relations.FALSE_DISCOVERY,
+                     'pending': len(t['pending_outcomes']) if t else 0, 'since': t['created_at'] if t else None},
+            'history': {k: v for k, v in h.items() if k not in ('precision', 'shift', 'seen')} if h else None, 'history_weight': relations.HISTORY_WEIGHT,
+            'learning': (t or {}).get('learning', [])[-260:], 'discoveries': (t or {}).get('discoveries', [])[::-1],
+            'outcomes': model.tally_view(t['tallies']) if t else {}, 'horizon': model.HORIZON, 'version': model.VERSION}
 
 
 def markers(store, symbol):
@@ -114,11 +134,39 @@ def market(store, symbol):
     return None if row is None else {**row, 'markers': markers(store, symbol)}
 
 
+def main_trade(store, identity, symbol):
+    """What the main alternative-data fund itself did on this event, by its own rules."""
+    from ..experimental_funds import FAMILY_KEYS
+    fund = (store.get_state(FAMILY_KEYS['alternative']) or {}).get('primary') or {}
+    mine = lambda reason: reason and model.public_id(reason.get('id')) == identity
+    p = (fund.get('positions') or {}).get(symbol)
+    buy = next((x for x in fund.get('trades', []) if x['symbol'] == symbol and x['side'] == 'buy' and mine(x.get('reason'))), None)
+    if not buy:
+        return None
+    sell = next((x for x in fund['trades'] if x['symbol'] == symbol and x['side'] == 'sell' and x['session'] > buy['session']), None)
+    a = (buy['reason'].get('assessment') or {})
+    out = {'entry_session': buy['session'], 'entry_price': buy['price'], 'cost': buy['notional'], 'score': a.get('score'), 'exit': None,
+           'rule': 'Your fund holds for 28 days, then sells.'}
+    if sell:
+        out['exit'] = {'session': sell['session'], 'price': sell['price'], 'value': sell['notional'], 'reason': (sell.get('reason') or {}).get('title')}
+    elif p and mine(p.get('reason')):
+        out.update(value=p['qty']*p.get('mark', p['entry']), price=p.get('mark'), as_of=p.get('mark_session'))
+    return out
+
+
 def thesis_item(store, identity):
     t = store.get_state(alt.RECORD+identity)
     if t is None:
         return None
     state = store.get_state(alt.STATE) or {}
     current = next((c for c in state.get('recent', []) if c['id'] == identity), {})
-    return {**t, 'status': current.get('status'), 'outcomes': current.get('outcomes', {}), 'closed_because': current.get('closed_because'),
+    held = next((o for o in (state.get('open') or {}).values() if o['id'] == identity), {})
+    watched = next((o for o in [*(state.get('main') or {}).values(), *(state.get('main_closed') or [])] if o['id'] == identity), {})
+    ledger = (state.get('ledgers') or {}).get(alt.BOOK) or {'holdings': {}, 'fills': []}
+    holding = ledger['holdings'].get(t['symbol']) if held else None
+    follow = held or watched
+    return {**t, 'updates': follow.get('updates') or current.get('updates') or [], 'now': follow.get('now'), 'main': main_trade(store, identity, t['symbol']), 'sessions_held': held.get('sessions_held'),
+            'position': {k: holding.get(k) for k in ('value', 'basis', 'opened', 'entry_price', 'price')} if holding else None,
+            'fills': [{k: f[k] for k in ('side', 'session', 'price', 'dollars', 'reason', 'realized')} for f in ledger['fills'] if f['symbol'] == t['symbol'] and (f['reason'] or {}).get('thesis_id') == identity],
+            'status': current.get('status'), 'outcomes': current.get('outcomes', {}), 'closed_because': current.get('closed_because'),
             'relative_return': current.get('relative_return'), 'has_chart': store.get_state(alt.CHART+t['symbol']) is not None}

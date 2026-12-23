@@ -10,20 +10,21 @@ import re
 import numpy as np
 from ..alternative_history import price_context
 from ..forward_evidence import HORIZONS, outcome
-from . import ledger as book, ownership, thesis as model
+from . import ledger as book, ownership, relations, thesis as model
 from .etf_runtime import bar_maps, clean, next_open_deadline
 from .feed import publish
 
-STATE = 'v5:thesis:state'
-JOURNAL = 'v5:thesis:session:'
+STATE = 'v5:thesis:state:v6'
+JOURNAL = 'v5:thesis:session:v6:'
 RECORD = 'v5:thesis:item:'
 CHART = 'v5:thesis:chart:'
 SOURCE_JOURNAL = 'simulation:session:v2:alternative:'
-BOOK = 'thesis-v5'
+BOOK = 'thesis-v6'
 BENCHMARK = 'spy-hold-v5'
 KEEP = 160
 MAX_OWNERSHIP_SYMBOLS = 75
 EXPIRE_DAYS = 150
+MAX_PENDING = 3000
 MAX_REPLAY = 12
 log = logging.getLogger(__name__)
 
@@ -31,23 +32,68 @@ log = logging.getLogger(__name__)
 def initial():
     return {'version': model.VERSION, 'last_session': None, 'created_at': None, 'beliefs': model.initial_beliefs(),
             'ledgers': {BOOK: book.empty(BOOK), BENCHMARK: book.empty(BENCHMARK)}, 'open': {}, 'recent': [],
-            'pending_outcomes': {}, 'tallies': {}, 'learning': [], 'gaps': [], 'ownership_days': [], 'expired': 0}
+            'pending_outcomes': {}, 'tallies': {}, 'learning': [], 'gaps': [], 'ownership_days': [], 'expired': 0,
+            'companies': {}, 'tiers': {}, 'discoveries': [], 'main': {}, 'main_closed': []}
 
 
 def compact(t):
     a = t['assessment']
-    return {'source': t['source'], 'symbol': t['symbol'], 'session': t['session'], 'verdict': t['verdict'], 'factors': a['factors'],
-            'noise_bp': a['noise_bp'], 'gates': [{'key': g['key'], 'passed': g['passed']} for g in a['gates']], 'edge_bp': a['edge_bp']}
+    return {'source': t['source'], 'symbol': t['symbol'], 'session': t['session'], 'verdict': t['verdict'], 'columns': clean(a['columns'], 4),
+            'noise_bp': a['noise_bp'], 'gates': [{'key': g['key'], 'passed': False} for g in a['gates'] if not g['passed']], 'edge_bp': a['edge_bp']}
 
 
 def card(t):
     a = t['assessment']
     return {k: t[k] for k in ('id', 'symbol', 'source', 'title', 'session', 'verdict', 'why_not', 'historical')} | {
         'edge_bp': a['edge_bp'], 'uncertainty_bp': a['uncertainty_bp'], 'probability': a['probability'], 'size': a['size'],
+        'story': t['story'], 'partners': sorted({x['source'] for x in t['links'] if x['kind'] == 'separate'}), 'held_back_bp': a['held_back_bp'],
         'outcomes': {}, 'status': 'watching' if t['verdict'] != 'candidate' else 'candidate'}
 
 
-def absorb(state, journal, now, historical):
+def remember(state, signals, session):
+    """Recent events by company, so later ones can be compared with them."""
+    for s in signals:
+        if s.get('source') in model.FACTORS and s.get('signal_id') and s.get('symbol'):
+            rows = state['companies'].setdefault(s['symbol'], [])
+            record = clean(model.event_record(s, session))
+            if record['id'] not in {x['id'] for x in rows}:
+                rows.append(record)
+    oldest = (datetime.fromisoformat(session)-timedelta(days=relations.WINDOW_DAYS+5)).date().isoformat()
+    kept = {k: [x for x in v if max(x['public'], x['session']) >= oldest][-20:] for k, v in state['companies'].items()}
+    state['companies'] = {k: v for k, v in kept.items() if v}
+
+
+def turbulence(spy, session):
+    """Where today's 20-session swing size ranks within the past year. None when history is short."""
+    closes = [spy[d]['close'] for d in sorted(spy) if d <= session][-273:]
+    if len(closes) < 126:
+        return None
+    moves = np.diff(np.log(closes))
+    spread = np.array([moves[i-20:i].std() for i in range(20, len(moves)+1)])
+    return float((spread < spread[-1]).mean())
+
+
+def note_discoveries(state, view, session):
+    """Record every change of status, in both directions. A withdrawn finding is news too."""
+    events = []
+    for key, row in view['table'].items():
+        old, new = state['tiers'].get(key, 'unproven'), row['tier']
+        if old == new:
+            continue
+        if new == 'unproven':
+            state['tiers'].pop(key, None)
+        else:
+            state['tiers'][key] = new
+        state['discoveries'].append({'session': session, 'key': key, 'label': row['label'], 'from': old, 'to': new,
+                                     'effect_bp': row['effect_bp'], 'sd_bp': row['sd_bp'], 'cases': row['forward']['cases']})
+        if 'supported' in (old, new):
+            events.append({'kind': 'discovery', 'title': ('Now supported: ' if new == 'supported' else 'No longer supported: ')+row['label'],
+                           'detail': f"{row['effect_bp']:+.0f} bp, from {row['forward']['cases']} live cases", 'ref': key})
+    state['discoveries'] = state['discoveries'][-120:]
+    return events
+
+
+def absorb(state, journal, now, historical, spy=None):
     """Learn from newly resolved outcomes, then judge the session's new events."""
     session = journal['session']
     learned = []
@@ -63,30 +109,38 @@ def absorb(state, journal, now, historical):
         if key in cards:
             cards[key]['outcomes'][str(r['horizon'])] = r['excess_return']
         if r['horizon'] == model.HORIZON:
-            learned.append({'source': saved['source'], 'symbol': saved['symbol'], 'decision_session': saved['session'], 'factors': saved['factors'],
+            learned.append({'source': saved['source'], 'symbol': saved['symbol'], 'decision_session': saved['session'], 'columns': saved['columns'],
                             'noise_bp': saved['noise_bp'], 'excess_return': r['excess_return']})
         if '60' in saved['resolved']:
             state['pending_outcomes'].pop(key, None)
-    before = model.belief_table(state['beliefs']) if learned else None
+    notes = []
     if learned:
         model.learn(state['beliefs'], learned)
-        after = model.belief_table(state['beliefs'])
-        state['learning'].append({'session': session, 'events': len(learned), 'beliefs': {
-            s: {f['key']: [f['belief_bp'], f['uncertainty_bp']] for f in row['factors']} for s, row in after.items()}})
+    view = model.prepare(state['beliefs'])
+    if learned:
+        notes = note_discoveries(state, view, session)
+        score = state['beliefs']['scores']
+        state['learning'].append({'session': session, 'events': len(learned), 'scores': {k: round(v, 4) for k, v in score.items()},
+                                  # Signals only: 260 sessions of every relationship would not stay small.
+                                  'beliefs': {k: [round(v['effect_bp'], 2), round(v['sd_bp'], 2)] for k, v in view['table'].items() if v['kind'] in ('signal', 'pair')}})
         state['learning'] = state['learning'][-260:]
+    signals = [s for s in journal.get('signals', []) if s.get('signal_id') and s.get('symbol')]
+    remember(state, signals, session)
+    market = {'turbulent': turbulence(spy or {}, session)}
     theses = []
-    for signal in journal.get('signals', []):
-        if not signal.get('signal_id') or not signal.get('symbol') or model.public_id(signal['signal_id']) in state['pending_outcomes']:
+    for signal in signals:
+        if model.public_id(signal['signal_id']) in state['pending_outcomes']:
             continue
-        t = model.build(signal, session, now, state['beliefs'], historical)
+        t = model.build(signal, session, now, state['beliefs'], historical, market, state['companies'].get(signal['symbol'], ()), view)
         if t:
             theses.append(clean(t))
     for t in theses:
         state['pending_outcomes'][t['id']] = {**compact(t), 'resolved': {}}
-    if len(state['pending_outcomes']) > 4000:
-        for k in sorted(state['pending_outcomes'], key=lambda k: state['pending_outcomes'][k]['session'])[:-4000]:
+    # One stored value must stay well under the database's 6 MB limit.
+    if len(state['pending_outcomes']) > MAX_PENDING:
+        for k in sorted(state['pending_outcomes'], key=lambda k: state['pending_outcomes'][k]['session'])[:-MAX_PENDING]:
             del state['pending_outcomes'][k]
-    return theses, learned, before
+    return theses, learned, view, notes
 
 
 def owner_symbols(state, events, session):
@@ -141,6 +195,54 @@ def with_ownership(state, journal, days, events, raw, tried, now):
             'forward_evidence_delta': {**delta, 'resolved': [*delta.get('resolved', []), *resolved]}}
 
 
+MAIN = 'alternative-primary'
+
+
+def case(t, state):
+    """The facts a thesis was judged on, frozen so it can be judged again later."""
+    return {'source': t['source'], 'factors': t['assessment']['factors'], 'context': t['assessment']['context'], 'links': t['links'],
+            'record': next(x for x in state['companies'][t['symbol']] if x['id'] == t['id'])}
+
+
+def follow_main(state, journal, theses):
+    """Attach a living thesis to each main-fund position. The main fund decides by its own rules; this only watches."""
+    ledger = (journal.get('ledgers') or {}).get(MAIN) or {}
+    known = {t['id']: t for t in theses}
+    for symbol, intent in (ledger.get('pending') or {}).items():
+        t = known.get(model.public_id((intent.get('reason') or {}).get('id')))
+        if intent.get('side') == 'buy' and t:
+            state['main'][symbol] = {'id': t['id'], 'symbol': symbol, 'title': t['title'], 'story': t['story'], 'decided': journal['session'], 'probability': t['assessment']['probability'],
+                                     'edge_bp': t['assessment']['edge_bp'], 'uncertainty_bp': t['assessment']['uncertainty_bp'], 'entry_session': None, 'updates': [], 'entry_case': case(t, state)}
+    for symbol, item in list(state['main'].items()):
+        held = (ledger.get('positions') or {}).get(symbol)
+        if held and model.public_id((held.get('reason') or {}).get('id')) == item['id']:
+            item['entry_session'] = held.get('entry_session')
+        elif symbol not in (ledger.get('pending') or {}) and journal['session'] > item['decided']:
+            closed = state['main'].pop(symbol)
+            if closed['entry_session']:
+                state['main_closed'] = [*state['main_closed'], {k: v for k, v in closed.items() if k != 'entry_case'} | {'closed': journal['session']}][-40:]
+
+
+def follow(state, session, view, book_='open'):
+    """Judge every held thesis again with today's records and today's beliefs, and keep the trail."""
+    events = []
+    for symbol, item in state[book_].items():
+        if not item.get('entry_session'):
+            continue
+        now_ = clean(model.reassess(item, session, state['companies'].get(symbol, ()), view))
+        known = {n['other'] for u in item['updates'] for n in u['new']}
+        now_['new'] = [n for n in now_['new'] if n['other'] not in known]
+        last = item['updates'][-1]['probability'] if item['updates'] else item['probability']
+        item['now'] = {k: v for k, v in now_.items() if k != 'new'}
+        # Every development is kept; quiet days are only kept when the number moved.
+        if now_['new'] or abs(now_['probability']-last) >= .01:
+            item['updates'] = [*item['updates'], now_][-40:]
+        for n in now_['new']:
+            # Held context for later days: a record found while holding stays part of the case.
+            events.append({'kind': 'development', 'symbol': symbol, 'title': f"New on {symbol}: {n['text']}", 'detail': n['effect'], 'ref': item['id']})
+    return events
+
+
 def exits(state, journal, session, sessions, bars):
     """Evaluate the written invalidation rules, never new ones."""
     out = {}
@@ -162,6 +264,8 @@ def exits(state, journal, session, sessions, bars):
             out[symbol] = ('lag', rules['lag']['closed'])
         elif symbol in distressed:
             out[symbol] = ('distress', rules['distress']['closed'])
+        elif item.get('now') and item['now']['probability'] < rules['reasoning']['threshold']:
+            out[symbol] = ('reasoning', rules['reasoning']['closed'])
         elif held >= rules['time']['sessions']:
             out[symbol] = ('time', rules['time']['closed'])
     return out
@@ -214,11 +318,13 @@ def step(state, journals, bars_raw, now, calendar):
     if session not in sessions:
         raise ValueError('SPY history does not reach the decision session')
     prospective = next_open_deadline(calendar, session, now)
-    theses = []
+    theses, discoveries = [], []
     learned = 0
     for j in journals:
         live = j is latest and prospective
-        fresh, rows, _ = absorb(state, j, now, not live)
+        fresh, rows, view, notes = absorb(state, j, now, not live, bars['SPY'])
+        discoveries.extend(notes)
+        follow_main(state, j, fresh)
         learned += len(rows)
         theses.extend(fresh)
     state['ownership_days'] = (state.get('ownership_days', [])+latest.get('ownership_days', []))[-60:]
@@ -248,11 +354,13 @@ def step(state, journals, bars_raw, now, calendar):
         else:
             closed = state['open'].pop(f['symbol'], None)
             if closed and closed['id'] in cards:
-                cards[closed['id']].update(status='closed', closed_because=(f['reason'] or {}).get('title'), relative_return=closed.get('relative_return'))
+                cards[closed['id']].update(updates=closed['updates'], status='closed', closed_because=(f['reason'] or {}).get('title'), relative_return=closed.get('relative_return'))
         events.append({'kind': 'fill', 'symbol': f['symbol'], 'title': f"Thesis book {'bought' if f['side'] == 'buy' else 'sold'} ${f['dollars']:,.0f} of {f['symbol']}",
                        'detail': (f['reason'] or {}).get('title'), 'ref': ref})
     # An unfilled buy leaves no open thesis behind.
     state['open'] = {s: v for s, v in state['open'].items() if s in ledger['holdings']}
+    news = follow(state, session, view)+follow(state, session, view, 'main')
+    events += discoveries+list({(e['ref'], e['title']): e for e in news}.values())
     leaving = exits(state, latest, session, known, bars)
     picks = {}
     if prospective:
@@ -268,7 +376,8 @@ def step(state, journals, bars_raw, now, calendar):
     for s, t in picks.items():
         state['open'][s] = {'id': t['id'], 'symbol': s, 'title': t['title'], 'decided': session, 'status': 'ordered', 'size': t['assessment']['size'],
                             'edge_bp': t['assessment']['edge_bp'], 'uncertainty_bp': t['assessment']['uncertainty_bp'],
-                            'probability': t['assessment']['probability'], 'invalidation': t['invalidation'], 'entry_session': None}
+                            'probability': t['assessment']['probability'], 'invalidation': t['invalidation'], 'entry_session': None, 'story': t['story'],
+                            'updates': [], 'entry_case': case(t, state)}
         events.append({'kind': 'thesis', 'symbol': s, 'title': t['title'], 'detail': f"Planned {t['assessment']['size']:.1%} position for the next open.", 'ref': t['id']})
     fresh_cards = []
     for t in theses:
@@ -293,6 +402,7 @@ def step(state, journals, bars_raw, now, calendar):
               'source_sessions': [j['session'] for j in journals], 'theses': len(theses),
               'candidates': [t['id'] for t in theses if t['verdict'] == 'candidate'], 'ordered': [t['id'] for t in picks.values()],
               'exits': {s: r for s, (r, _) in leaving.items()}, 'learned_events': learned,
+              'reassessed': {s: v['now']['probability'] for s, v in state['open'].items() if v.get('now')}, 'discoveries': [e['title'] for e in discoveries],
               'ownership_resolved': latest.get('ownership_resolved', []), 'expired_events': lapsed,
               'ledgers': {k: {'equity': v['equity'], 'weights': book.weights(v), 'unpriced': v['unpriced']} for k, v in state['ledgers'].items()}}
     return state, record, theses, events
@@ -327,9 +437,14 @@ def run_step(store, broker, calendar, now=None):
         wanted = set(state['open']) | set(state['ledgers'][BOOK]['holdings'])
         ranked = [s['symbol'] for s in journals[-1].get('signals', []) if s.get('source') in model.TRADEABLE and not s.get('research_only') and s.get('symbol')]
         wanted |= set(list(dict.fromkeys(ranked))[:24])
+        ledger = (journals[-1].get('ledgers') or {}).get(MAIN) or {}
+        wanted |= set(ledger.get('positions') or {}) | set(ledger.get('pending') or {}) | set(state['main'])
         days, owners = ownership.unread(store, state.get('ownership_days', []))
         start = (datetime.fromisoformat(session)-timedelta(days=270)).date().isoformat()
         raw = fetch_bars(broker, wanted, [start], now)
+        # Ranking today's turbulence needs a year of SPY; other symbols do not.
+        year = (datetime.fromisoformat(session)-timedelta(days=420)).date().isoformat()
+        raw['SPY'] = fetch_bars(broker, set(), [year], now)['SPY']
         tried = owner_symbols(state, owners, session)
         raw.update(owner_bars(broker, [s for s in tried if s not in raw], start, now))
         journals[-1] = with_ownership(state, journals[-1], days, owners, raw, tried, now)
@@ -339,7 +454,7 @@ def run_step(store, broker, calendar, now=None):
             return {'status': 'already_saved'}
         for t in theses:
             store.state_once(RECORD+t['id'], t)
-        for s in sorted({t['symbol'] for t in theses if t['verdict'] == 'candidate'} | set(fresh['open'])):
+        for s in sorted({t['symbol'] for t in theses if t['verdict'] == 'candidate'} | set(fresh['open']) | set(fresh['main'])):
             if raw.get(s):
                 store.set_state(CHART+s, chart(s, raw[s]))
         publish(store, session, now, events)

@@ -83,6 +83,49 @@ def market_view(result, data, symbol, sessions=CHART_SESSIONS):
             'model_weight': clean(list(result['target'][a, cut]), 4), 'base_weight': clean(list(result['static'][a, cut]), 4)}
 
 
+def main_fund_view(store, symbol, dates, close, sessions, after=21):
+    """The main ETF fund's own saved decision, with the prices that followed each market it matched.
+
+    Read-only. It explains analog-v1 and changes nothing about it. Paths use this
+    chart's prices; a match older than those prices is listed without a path.
+    """
+    from ..matching import RULES
+    report = store.get_state('analog-latest:'+symbol) or {}
+    latest = report.get('latest') or {}
+    if not latest.get('date') or latest['date'] not in dates:
+        return None
+    where = {d: i for i, d in enumerate(dates)}
+    matches = []
+    for m in latest.get('matches', []):
+        i = where.get(m['date'])
+        end = where.get(m.get('label_end'))
+        path = [close[j]/close[i]-1 for j in range(i, i+after+1)] if i is not None and i+after < len(dates) and dates[i+after] <= latest['date'] else None
+        matches.append({'date': m['date'], 'distance': m.get('distance'), 'path': path,
+                        'five_day': close[end]/close[i+1]-1 if i is not None and end is not None else None})
+    n, series = min(sessions, len(dates)), {}
+    rule = next((r for r in RULES if r.family == latest.get('selected_rule')), None)
+    def average(k):
+        total = np.cumsum(np.r_[0., close])
+        return [None if i+1 < k else (total[i+1]-total[i+1-k])/k for i in range(len(close)-n, len(close))]
+    def high(k):
+        return [None if i < k else max(close[i-k:i]) for i in range(len(close)-n, len(close))]
+    if rule:
+        kind = rule.family
+        if kind in ('trend', 'reversion'):
+            series = {f'{rule.fast}-day average': average(rule.fast), f'{rule.slow}-day average': average(rule.slow)}
+        elif kind == 'breakout':
+            series = {f'Highest close in {rule.fast} days': high(rule.fast), f'{rule.slow}-day average': average(rule.slow)}
+        elif kind == 'volatility':
+            series = {f'Highest close in {rule.fast} days': high(rule.fast)}
+        elif kind == 'momentum':
+            back = lambda k: [None if i < k else close[i-k] for i in range(len(close)-n, len(close))]
+            series = {f'Price {rule.fast} days earlier': back(rule.fast), f'Price {rule.slow-1} days earlier': back(rule.slow-1)}
+    tested = {k: (report.get(k) or {}).get('total_return') for k in ('historical', 'buy_hold')}
+    return clean({'session': latest['date'], 'signal': latest.get('signal'), 'rule': latest.get('selected_rule'), 'reason': latest.get('reason'),
+                  'condition': latest.get('rule_condition'), 'scores': latest.get('scores', []), 'matches': matches, 'wanted_matches': 12, 'score_sessions': 5,
+                  'series': series, 'tested': {**tested, 'since': report.get('holdout_start')}, 'model_id': latest.get('model_id')}, 5)
+
+
 def build_report(result, now):
     trials = research_log.total_trials()
     walk, series = engine.evaluate(result, trials=trials)
@@ -204,7 +247,9 @@ def run_step(store, broker, calendar, now=None, history=None):
             store.complete_job(key, 'completed', {'status': 'already_saved'})
             return {'status': 'already_saved'}
         for symbol in result['symbols']:
-            store.set_state(MARKET+symbol, market_view(result, history, symbol))
+            view = market_view(result, history, symbol)
+            closes = [float(v) for v in result['prices']['close'][result['symbols'].index(symbol)]]
+            store.set_state(MARKET+symbol, {**view, 'main': main_fund_view(store, symbol, list(result['dates']), closes, len(view['dates']))})
         publish(store, expected, now, changes(state, fresh, journal))
         old = store.get_state(REPORT) or {}
         stale = old.get('model_id') != decision['model_id'] or not old.get('generated_at') or (

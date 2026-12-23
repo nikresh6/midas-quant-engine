@@ -218,6 +218,15 @@ def v5_laboratory(x_midas_token: str | None = Header(default=None)):
     with storage.read_snapshot():return laboratory(storage)
 
 
+@app.get('/v1/v5/relationships')
+def v5_relationships(x_midas_token: str | None = Header(default=None)):
+    """Every signal relationship under test, with its evidence. Read-only."""
+    require_token(x_midas_token)
+    from .v5.presentation import relationships
+    storage=Storage()
+    with storage.read_snapshot():return relationships(storage)
+
+
 @app.get('/v1/v5/market/{symbol}')
 def v5_market(symbol: str, x_midas_token: str | None = Header(default=None)):
     """Bars and engine values saved by the daily job; never triggers a data request."""

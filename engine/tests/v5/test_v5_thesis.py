@@ -43,7 +43,7 @@ def test_timeline_keeps_the_real_order_within_a_day():
 def test_priced_in_move_lowers_the_edge_and_can_block():
     calm, moved = judge(insider()), judge(insider(move=.09))
     assert moved['assessment']['edge_bp'] < calm['assessment']['edge_bp']
-    assert 'may already be in the price' in moved['pricing']
+    assert 'may be in the price' in moved['story']
 
 
 def test_sharp_fall_contradicts_a_positive_thesis():
@@ -83,12 +83,12 @@ def test_learning_recovers_a_planted_effect_and_ignores_acceptance():
     for i in range(6000):
         size = rng.random()
         rows.append({'source': 'USAspending', 'decision_session': str(i), 'noise_bp': 900,
-                     'factors': {'base': 1., 'materiality': size, 'corroboration': 0., 'delay': 0., 'priced_in': 0.},
+                     'factors': {'base': 1., 'materiality': size, 'delay': 0., 'priced_in': 0.},
                      'excess_return': (200*size+rng.normal(0, 900))/1e4})
     b = m.learn(m.initial_beliefs(), rows)
     f = {x['key']: x for x in m.belief_table(b)['USAspending']['factors']}
     assert f['materiality']['belief_bp'] == pytest.approx(170, abs=70)
-    assert f['materiality']['learned_share'] > .3 and f['corroboration']['learned_share'] == pytest.approx(0, abs=1e-9)
+    assert f['materiality']['learned_share'] > .3 and f['materiality']['tier'] in ('possible', 'supported')
 
 
 def test_few_events_barely_move_beliefs():
@@ -98,18 +98,22 @@ def test_few_events_barely_move_beliefs():
     assert 0 < after['belief_bp']-before < 25
 
 
-def test_same_day_crowd_counts_less_than_separate_days():
-    row = {'source': 'SEC Form 4', 'noise_bp': 900, 'factors': {'base': 1.}, 'excess_return': .05}
-    crowd = m.learn(m.initial_beliefs(), [{**row, 'decision_session': 'x'} for _ in range(25)])
-    spread = m.learn(m.initial_beliefs(), [{**row, 'decision_session': str(i)} for i in range(25)])
-    assert crowd['SEC Form 4']['effective'] == pytest.approx(5) and spread['SEC Form 4']['effective'] == pytest.approx(25)
+def test_same_day_crowd_says_little_about_the_level_but_still_teaches_differences():
+    def fitted(rows):
+        t = m.belief_table(m.learn(m.initial_beliefs(), rows))['SEC Form 4']['factors']
+        return {f['key']: f['learned_share'] for f in t}
+    row = {'source': 'SEC Form 4', 'noise_bp': 900, 'excess_return': .05}
+    make = lambda i, day: {**row, 'symbol': f'S{i}', 'decision_session': day, 'factors': {'base': 1., 'size': float(i % 2)}}
+    crowd, spread = fitted([make(i, 'x') for i in range(200)]), fitted([make(i, str(i)) for i in range(200)])
+    assert crowd['base'] < .02 < spread['base']
+    assert crowd['size'] > spread['size'] > 0
 
 
 def test_overlapping_filings_on_one_company_are_mostly_one_piece_of_evidence():
     def count(symbols, gap):
         rows = [{'source': 'SEC Form 4', 'symbol': s, 'noise_bp': 900, 'factors': {'base': 1.}, 'excess_return': .05,
                  'decision_session': DATES[i*gap]} for i, s in enumerate(symbols)]
-        return m.learn(m.initial_beliefs(), rows)['SEC Form 4']['effective']
+        return m.learn(m.initial_beliefs(), rows)['effective']
     assert count('AAAAA', 0) == pytest.approx(1)
     assert count('AAAAA', 1) == pytest.approx(1.2)
     assert count('ABCDE', 1) == pytest.approx(5)
@@ -120,9 +124,9 @@ def test_overlap_is_remembered_between_updates_and_stays_small():
     b, row = m.initial_beliefs(), {'source': 'SEC Form 4', 'noise_bp': 900, 'factors': {'base': 1.}, 'excess_return': .05}
     for i in range(45):
         m.learn(b, [{**row, 'symbol': 'A', 'decision_session': DATES[i]}, {**row, 'symbol': f'S{i}', 'decision_session': DATES[i]}])
-    # Same company daily: one window plus 44 new days out of 20. The others are new each time. Two companies a day share a shock.
-    assert b['SEC Form 4']['effective'] == pytest.approx((1+44/20+45)/2**.5)
-    assert len(b['SEC Form 4']['last']) <= 21
+    # Same company daily: one window plus 44 new days out of 20. The others are new each time.
+    assert b['effective'] == pytest.approx(1+44/20+45)
+    assert len(b['last']) <= 21
 
 
 # ---------- runtime ----------
@@ -211,8 +215,39 @@ def test_rejected_events_are_scored_and_learned(store):
     s = store.get_state(rt.STATE)
     view = m.tally_view(s['tallies'])
     assert view['verdict:rejected']['20']['events'] == 1 and view['blocked:market_agrees']['20']['mean_excess'] == pytest.approx(.06)
-    assert s['beliefs']['SEC Form 4']['events'] == 1
+    assert s['beliefs']['by_source']['SEC Form 4']['events'] == 1 and s['learning'][-1]['scores']['days'] == 1
     assert rt.run_step(store, broker, cal(27), at(DATES[27]))['status'] == 'waiting_for_source_session'
+
+
+def test_held_thesis_is_judged_again_when_something_new_arrives(store):
+    broker = Broker(lambda s, i: 100.)
+    lawmaker = {'signal_id': 'g1', 'symbol': 'LMT', 'source': 'Congressional disclosures', 'amount': 15001., 'transaction_dates': [DATES[2]],
+                'publication_date': DATES[8], 'observed_at': at(DATES[8]).isoformat(), 'research_only': True, 'market_context': insider()['market_context']}
+    trouble = {**lawmaker, 'signal_id': 'k1', 'source': 'SEC 8-K', 'items': ['2.04'], 'transaction_dates': [], 'event_date': DATES[10], 'publication_date': DATES[10]}
+    for i in range(5, 13):
+        source_journal(store, DATES[i], [live(i)] if i == 5 else [lawmaker] if i == 8 else [trouble] if i == 10 else [])
+        rt.run_step(store, broker, cal(i), at(DATES[i]))
+        s = store.get_state(rt.STATE)
+        if i == 8:
+            item = s['open']['LMT']
+            # A second positive record adds no conviction by itself.
+            assert item['now']['probability'] <= item['probability']+1e-6 and abs(item['now']['from_developments']) < .03
+            assert item['updates'][-1]['new'][0]['source'] == 'Congressional disclosures' and 'cannot yet say' in item['updates'][-1]['new'][0]['effect']
+        if i == 10:
+            assert s['open']['LMT']['now']['from_developments'] < -.2
+    assert not s['open'] and s['ledgers'][rt.BOOK]['fills'][-1]['reason']['rule'] in ('distress', 'reasoning')
+    closed = next(c for c in s['recent'] if c['id'] == 'e1')
+    assert [n['other'] for u in closed['updates'] for n in u['new']] == ['g1', 'k1']
+
+
+def test_turbulence_needs_history_and_uses_nothing_later():
+    from midas.v5.thesis_runtime import turbulence
+    days = sessions(300)
+    calm = {d: {'close': 100*(1+.001*(-1)**i)} for i, d in enumerate(days)}
+    wild = {**calm, **{d: {'close': 100*(1+.03*(-1)**i)} for i, d in enumerate(days) if i >= 280}}
+    assert turbulence({d: calm[d] for d in days[:60]}, days[59]) is None
+    assert turbulence(wild, days[-1]) > .9
+    assert turbulence(wild, days[270]) == turbulence(calm, days[270])
 
 
 def test_long_event_ids_stay_distinct_and_fit_the_key_column():
