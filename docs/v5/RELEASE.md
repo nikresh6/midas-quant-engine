@@ -42,8 +42,11 @@ One merge, one engine deploy, one site deploy. No new service, secret, migration
 
 1. **Release.** Merging is a production deploy.
 2. **The ETF main fund.** It still runs `analog-v1`, which the audit found trails buy-and-hold. Recommended: leave it as a control and review `adaptive-etf-v5` after 60 forward sessions.
+3. **Two faults in the alt data main fund.** It cannot read the SEC's daily index, and it misses almost every defence contract. Details are in the [audit](AUDIT.md). Recommended: fix both together under a new rules version, so the old record stays clean.
+
+Expect the new company experiment to buy rarely. The historical study found nothing that beats costs, so the model now asks for more.
 
 ## Not verified before release
 
-- The Schedule 13D reader against live EDGAR. Its field names come from a public parser, and its tests use hand-made filings. If the format differs, filings are counted as skipped and nothing else is affected.
+- The Schedule 13D reader inside the running engine. By hand it read 17 of 27 real filings from six days in December 2026 and refused the rest with a reason.
 - v5 against live Alpaca responses, live TiDB and Render's memory limit. Tests use recorded shapes, SQLite and synthetic prices.

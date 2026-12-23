@@ -105,7 +105,7 @@ def relationships(store):
             'live': {'events': beliefs['events'], 'effective': beliefs['effective'], 'scores': score, 'by_source': beliefs['by_source'],
                      'first_threshold': len(rows)/relations.FALSE_DISCOVERY,
                      'pending': len(t['pending_outcomes']) if t else 0, 'since': t['created_at'] if t else None},
-            'history': {k: v for k, v in h.items() if k not in ('precision', 'shift', 'seen')} if h else None, 'history_weight': relations.HISTORY_WEIGHT,
+            'history': {k: v for k, v in h.items() if k not in ('precision', 'shift', 'seen', 'placebo')} if h else None, 'history_weight': relations.HISTORY_WEIGHT,
             'learning': (t or {}).get('learning', [])[-260:], 'discoveries': (t or {}).get('discoveries', [])[::-1],
             'outcomes': model.tally_view(t['tallies']) if t else {}, 'horizon': model.HORIZON, 'version': model.VERSION}
 

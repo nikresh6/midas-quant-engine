@@ -31,8 +31,9 @@ exists, and 13D and 8-K details are not in bulk form, so 56 relationships stay u
     MIDAS_SEC_USER_AGENT="name contact" PYTHONPATH=engine python engine/scripts/build_relationship_history.py CACHE fetch
     PYTHONPATH=engine MIDAS_ENV=development python engine/scripts/build_relationship_history.py CACHE build [--write]
 """
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -308,6 +309,9 @@ def cases(cache, shift=0):
                 near = [{o['owner_cik'] for o in t['reporting_owners']} for _, t in signals if t['source'] == 'SEC Form 4' and t is not s and start <= t['publication_date'] < sessions[i]]
                 s['source_assessment'] = {'context': {'distinct_other_owners': len(set().union(*[n for n in near if n and not n & own]))}}
             records.append(model.event_record(s, sessions[i]))
+        # Same answer as searching every record, without sorting thousands for each event.
+        by_public = sorted(records, key=lambda r: r['public'])
+        publics = [r['public'] for r in by_public]
         for (i, s), record in zip(signals, records):
             j = i+shift
             if not FIRST <= sessions[i] <= LAST or j >= len(sessions):
@@ -327,14 +331,15 @@ def cases(cache, shift=0):
             move = model.reaction(s)
             if 'priced_in' in values:
                 values['priced_in'] = model.clip(move['z']/2) if move else None
-            found = relations.links(record, records)
+            oldest = (date.fromisoformat(record['session'])-timedelta(days=relations.WINDOW_DAYS+1)).isoformat()
+            found = relations.links(record, by_public[bisect_left(publics, oldest):bisect_right(publics, record['session'])])
             out.append({'symbol': symbol, 'source': s['source'], 'decision_session': session, 'noise_bp': m['annualized_volatility_20']*np.sqrt(HORIZON/252)*1e4,
                         'columns': relations.columns(s['source'], values, model.setting(s, {'turbulent': turbulent[session]}), found), 'excess_return': r})
     return out, dropped
 
 
 def shared_shock(rows):
-    """Common move per decision day, by the method of moments, on the scale of the fixed 900 bp. None without crowded days."""
+    """Common move per decision day, by the method of moments, on the scale of ``relations.SHARED_BP``. None without crowded days."""
     days = defaultdict(list)
     for r in rows:
         days[r['decision_session']].append(r['excess_return']*1e4)
@@ -343,6 +348,27 @@ def shared_shock(rows):
         return None
     common = sum((d.sum()**2-(d*d).sum())/(len(d)-1) for d in crowded)/sum(len(d) for d in crowded)
     return float(np.sign(common)*np.sqrt(abs(common)*HORIZON))
+
+
+def averages(rows):
+    """Plain average results, as a description. Overlapping events count once and the range treats each 20 sessions as one draw."""
+    last, groups, order = {}, defaultdict(list), sorted({r['decision_session'] for r in rows})
+    block = {d: i//HORIZON for i, d in enumerate(order)}
+    by_case = defaultdict(list)
+    for r in rows:
+        by_case[r['decision_session'], r['symbol']].append(r)
+    for (day, symbol), found in sorted(by_case.items()):
+        weight = model.fresh_share(last.get(symbol), day)
+        last[symbol] = day
+        both = any(k == 'pair:contract+insider' for r in found for k in r['columns']) or len({r['source'] for r in found}) > 1
+        groups['both' if both else relations.SHORT[found[0]['source']]].append((weight, found[0]['excess_return'], block[day]))
+    out = {}
+    for name, g in groups.items():
+        w, y, b = (np.array(x, dtype=float) for x in zip(*g))
+        mean = float((w*y).sum()/w.sum())
+        se = float(np.sqrt(sum((w[b == k]*(y[b == k]-mean)).sum()**2 for k in np.unique(b)))/w.sum())
+        out[name] = {'cases': float(w.sum()), 'mean_excess': mean, 'low': mean-1.96*se, 'high': mean+1.96*se}
+    return out
 
 
 def report(name, evidence, rows):
@@ -356,24 +382,29 @@ def report(name, evidence, rows):
         n = evidence['seen'].get(key)
         if n:
             print(f"  {'PASS' if key in passed and relations.enough(n) else '    '} {key:38}{v['effect_bp']:8.1f} ± {v['sd_bp']:5.1f} bp  e={v['e']:<10.3g} cases {n['effective']:7.1f} days {n['days']:5} companies {len(n['companies'])}")
-    return sorted(k for k in passed if relations.enough(evidence['seen'].get(k)))
+    return sorted(k for k in passed if relations.enough(evidence['seen'].get(k))), {k: [round(v['effect_bp'], 2), round(v['sd_bp'], 2)] for k, v in table.items() if k in evidence['seen']}
 
 
 def build(cache, write):
     # Learn from the priors alone, never on top of an earlier version of this study.
     target, relations.HISTORY_FILE = relations.HISTORY_FILE, cache/'none.json'
     relations.history.cache_clear()
-    rows, dropped = cases(cache)
+    with ProcessPoolExecutor(2) as pool:
+        placebo = pool.submit(cases, cache, PLACEBO)
+        rows, dropped = cases(cache)
+        fake = placebo.result()[0]
     print('Left out:', dict(dropped))
     evidence = model.learn(model.initial_beliefs(), rows)
-    passed = report('Study', evidence, rows)
-    fake, _ = cases(cache, PLACEBO)
-    report('Placebo, 126 sessions later', model.learn(model.initial_beliefs(), fake), fake)
+    passed, _ = report('Study', evidence, rows)
+    _, echo = report('Placebo, 126 sessions later', model.learn(model.initial_beliefs(), fake), fake)
+    plain, chance = averages(rows), averages(fake)
+    for name in plain:
+        print(f"  {name:10}", *(f"{x['mean_excess']:+.2%} ({x['low']:+.2%} to {x['high']:+.2%}, {x['cases']:.0f} cases)" for x in (plain[name], chance[name])))
     if write:
         seen = {k: {**v, 'companies': v['companies'][:40]} for k, v in evidence['seen'].items()}
         target.write_text(json.dumps({'design': evidence['design'], 'built': date.today().isoformat(), 'first': FIRST, 'last': LAST, 'events': evidence['events'], 'effective': evidence['effective'],
                                       'companies': len({r['symbol'] for r in rows}), 'by_source': evidence['by_source'], 'left_out': dict(dropped), 'scores': evidence['scores'], 'passed': passed,
-                                      'shared_shock_bp': shared_shock(rows), 'seen': seen, 'precision': evidence['precision'], 'shift': evidence['shift']}, separators=(',', ':'), sort_keys=True))
+                                      'shared_shock_bp': shared_shock(rows), 'averages': plain, 'placebo_averages': chance, 'placebo': echo, 'seen': seen, 'precision': evidence['precision'], 'shift': evidence['shift']}, separators=(',', ':'), sort_keys=True))
         print('Wrote', target, target.stat().st_size//1024, 'KB')
 
 

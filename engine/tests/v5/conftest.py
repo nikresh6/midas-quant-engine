@@ -24,6 +24,21 @@ def make_market(n=900, seed=3, symbols=('SPY', 'QQQ', 'IWM', 'TLT', 'GLD'), star
     return out
 
 
+def pytest_configure(config):
+    config.addinivalue_line('markers', 'with_history: load the frozen historical study')
+
+
+@pytest.fixture(autouse=True)
+def no_past_study(request, monkeypatch, tmp_path):
+    """Mechanics are tested without the frozen study, so new history cannot change them. Mark ``with_history`` to load it."""
+    from midas.v5 import relations
+    if 'with_history' not in request.keywords:
+        monkeypatch.setattr(relations, 'HISTORY_FILE', tmp_path/'none.json')
+    relations.history.cache_clear()
+    yield
+    relations.history.cache_clear()
+
+
 @pytest.fixture(scope='session')
 def market():
     return make_market()

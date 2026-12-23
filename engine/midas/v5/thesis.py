@@ -420,6 +420,16 @@ def points(v):
     return f'{v:+.0f} bp'.replace('-', '\u2212')
 
 
+def research_note(row):
+    """What MiDAS's own checks say about a starting belief taken from published research."""
+    past = row['historical'] or {}
+    if past.get('echo'):
+        return "Based on published research. MiDAS saw the same lean in past events, but also six months after them, so it may describe the company more than the news"
+    if past.get('effective', 0) >= relations.MIN_CASES:
+        return f"Based on published research. MiDAS's own check of {round(past['effective']):,} past cases did not confirm it"
+    return 'Based on published research. MiDAS has not confirmed it yet'
+
+
 def evidence(signal, a, found, view):
     """Sort everything known into five honest groups. Nothing appears without a recorded number or link."""
     out = {'facts': facts(signal, a, found), 'supported': [], 'possible': [], 'against': [], 'unproven': []}
@@ -431,24 +441,28 @@ def evidence(signal, a, found, view):
         if abs(bp) < 1:
             continue
         basis = ('Confirmed by ' + ' and '.join({'forward': "MiDAS's own live record", 'historical': 'past events'}.get(b, b) for b in c['basis'])) if c['tier'] == 'supported' else \
-            'Based on published research. MiDAS has not confirmed it yet' if 'published research' in c['basis'] else 'The early record leans this way'
+            research_note(view['table'][f"signal:{relations.SHORT[signal['source']]}:{c['key']}"]) if 'published research' in c['basis'] else 'The early record leans this way'
         item = {'key': c['key'], 'label': c['label'], 'text': f"{c['meaning']} {basis}.", 'bp': bp, 'counted': True, 'tier': c['tier']}
         out['against' if bp < 0 else 'supported' if c['tier'] == 'supported' else 'possible'].append(item)
     for p in a['relations']:
         r = view['table'][p['key']]
-        cases = r['forward']['cases']+((r['historical'] or {}).get('cases') or 0)
-        seen = f"{cases:,} past case{'s' if cases != 1 else ''}" if cases else 'no past cases'
+        cases = round(r['forward']['effective']+((r['historical'] or {}).get('effective') or 0))
+        seen = f"{cases:,} independent past case{'s' if cases != 1 else ''}" if cases else 'no past cases'
         if p['kind'] in ('context', 'condition') and p['tier'] == 'unproven':
             continue
         item = {'key': p['key'], 'label': p['label'], 'bp': p['counted_bp'], 'estimate_bp': p['estimate_bp'], 'counted': not p['held_back'], 'tier': p['tier'], 'cases': cases}
         if p['tier'] == 'no_effect':
             out['unproven'].append({**item, 'text': f'Tested on {seen}. No useful extra information was found.'})
+        elif p['estimate_bp'] <= -1 and p['tier'] == 'unproven':
+            out['against'].append({**item, 'text': f'Together these have done slightly worse so far ({seen}). That could be luck, but MiDAS subtracts it to be careful.'})
         elif p['estimate_bp'] <= -1:
             out['against'].append({**item, 'text': f"{p['meaning']} The record so far lowers the estimate ({seen})."})
         elif p['tier'] == 'supported':
             out['supported'].append({**item, 'text': f"{p['meaning']} This held up across {seen}."})
         elif p['tier'] == 'possible':
             out['possible'].append({**item, 'text': f'Early signs are positive from {seen}, but it has not passed the test, so it adds nothing to the decision.'})
+        elif cases >= relations.MIN_CASES:
+            out['unproven'].append({**item, 'text': f'Tested on {seen}, with no clear answer. It adds nothing to the decision.'})
         else:
             out['unproven'].append({**item, 'text': f'MiDAS has {seen} to judge this from. It adds nothing until that is enough.'})
     for x in found:
@@ -480,10 +494,13 @@ def story(signal, a, found, view):
         verdicts.setdefault((r['tier'], r['effect_bp'] > 0), []).append(x)
     for (tier, positive), group in verdicts.items():
         many = len(group) > 1
+        old, new = (view['table']['pair:'+group[0]['pair']][k] or {} for k in ('historical', 'forward'))
+        studied = old.get('effective', 0)+new.get('effective', 0) >= relations.MIN_CASES
         text.append({'supported': 'Past cases show the two together '+('say more than one alone.' if positive else 'are a worse sign than one alone.'),
                      'possible': 'Together they look promising, but that is not proven, so it adds nothing yet.' if positive else 'Early cases suggest the combination is a worse sign.',
                      'no_effect': 'Past cases show this adds nothing useful.',
-                     'unproven': f"MiDAS does not yet know whether {'these are' if many else 'the two are'} related, so {'they add' if many else 'the second adds'} nothing."}[tier])
+                     'unproven': 'Past cases gave no clear answer about the combination, so the second record does not help.' if studied and not many else
+                                 f"MiDAS does not yet know whether {'these are' if many else 'the two are'} related, so {'they add' if many else 'the second adds'} nothing."}[tier])
     if any(x['kind'] == 'same_information' and x['pair'] for x in found):
         text.append('A second record seems to describe the same news, so it counts once.')
     r = a['reaction']

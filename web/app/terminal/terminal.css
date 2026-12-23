@@ -228,3 +228,8 @@ dialog { color: inherit; border: 0; padding: 0; } dialog::backdrop { background:
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; } }
 @media print { .top { display: none; } }
+
+.past-line { color: var(--ivory-2); font-size: 14px; } .past-line .evidence { margin-inline-end: 6px; }
+.past-study { max-width: 720px; margin: 14px 0 28px; } .past-study .past-head { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; margin-bottom: 14px; } .past-study > p { margin-top: 12px; }
+.past-study .outcome-bars li { grid-template-columns: minmax(0, 1fr) minmax(120px, 280px) 62px; }
+@media (max-width: 640px) { .past-study .outcome-bars li { grid-template-columns: minmax(0, 1fr) 62px; } }

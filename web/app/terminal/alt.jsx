@@ -18,8 +18,8 @@ function relation(t, link) {
   const r = t.assessment.relations?.find(x => x.key === "pair:" + link.pair), seen = Object.values(t.evidence).flat().find(x => x.key === "pair:" + link.pair);
   const tier = r?.tier || "unproven", cases = seen?.cases ?? null, on = r && !r.held_back;
   if (!finite(cases)) return {tier, why: link.why, line: link.effect || "", estimate: r?.estimate_bp, counted: r ? r.counted_bp : 0, on};
-  const past = cases ? `MiDAS has followed ${plural(cases, "past case")} where these appeared together.` : "MiDAS has never followed a case where these appeared together.";
-  return {tier, why: link.why, line: `${past} ${{supported: "The combination held up, so it counts.", possible: "It leans one way, but that could still be luck.", no_effect: "Together they told it nothing extra.", unproven: cases ? "That is too few to say anything." : ""}[tier]}`, estimate: r?.estimate_bp, counted: r ? r.counted_bp : 0, on};
+  const past = cases ? `MiDAS has followed ${cases === 1 ? "one past case" : `${cases.toLocaleString("en-US")} past cases`} where these appeared together.` : "MiDAS has never followed a case where these appeared together.";
+  return {tier, why: link.why, line: `${past} ${{supported: "The combination held up, so it counts.", possible: "It leans one way, but that could still be luck.", no_effect: "Together they told it nothing extra.", unproven: !cases ? "" : cases < 30 ? "That is too few to say anything." : "They gave no clear answer."}[tier]}`, estimate: r?.estimate_bp, counted: r ? r.counted_bp : 0, on};
 }
 function Connections({t}) {
   const [ref, width] = useWidth(720), wide = width > 560;
@@ -51,7 +51,7 @@ function Groups({t}) {
 // ---------- the story on the chart ----------
 function story(t, m) {
   const at = d => { const i = m.dates.findIndex(x => x >= d); return i < 0 ? m.dates.length - 1 : i; }, rows = [];
-  const push = (date, title, text, more = "", kind = "event") => { if (date && date >= m.dates[0]) rows.push({date, i: at(date), title, text, more, kind}); };
+  const push = (date, title, text, more = "", kind = "event") => { if (date && date >= m.dates[0]) rows.push({date, i: at(date), late: date > m.dates.at(-1), title, text, more, kind}); };
   for (const l of t.links || []) push(l.public || l.acted, SOURCE[l.source], t.evidence.facts.find(f => f.source === l.source && f.public === l.public)?.text || `${SOURCE[l.source]} recorded.`, l.why);
   const known = t.timeline.find(e => e.label === "Made public")?.date || t.timeline.find(e => e.label === "MiDAS saw it")?.date || t.session;
   push(known, SOURCE[t.source], t.title + ".", "This is the event the idea is built on.");
@@ -60,9 +60,9 @@ function story(t, m) {
   if (own) push(own.session, "Bought", `${own.who} bought at ${usd(own.price)}, the next morning's price.`, "It always buys the day after deciding, so it never uses a price it could not have had.", "buy");
   for (const u of t.updates || []) if (u.new.length) push(u.session, u.new[0].distress ? "Bad news" : "New information", u.new.map(n => n.text).join(" "), u.new[0].effect + ` The chance is now ${share(u.probability)}.`, "news");
   if (own?.exit) push(own.exit.session, "Sold", `${own.who} sold at ${usd(own.exit.price)}.`, own.exit.reason || "", "sell");
-  push(m.dates.at(-1), "Latest", own?.exit ? "The idea is closed." : t.now ? `MiDAS would give the same idea a ${share(t.now.probability)} chance today.` : "The latest recorded close.", own?.exit ? `MiDAS stopped re-judging it when it was sold.${t.now ? ` Its last estimate was ${share(t.now.probability)}.` : ""} The price is still shown so the sale can be judged too.` : "", "now");
+  if (!rows.some(r => r.late)) push(m.dates.at(-1), "Latest", own?.exit ? "The idea is closed." : t.now ? `MiDAS would give the same idea a ${share(t.now.probability)} chance today.` : "The latest recorded close.", own?.exit ? `MiDAS stopped re-judging it when it was sold.${t.now ? ` Its last estimate was ${share(t.now.probability)}.` : ""} The price is still shown so the sale can be judged too.` : "", "now");
   const order = {event: 0, judge: 1, buy: 2, news: 3, sell: 4, now: 5};
-  return {own, rows: rows.sort((a, b) => a.i - b.i || order[a.kind] - order[b.kind]).filter((r, i, all) => i === 0 || r.title !== all[i - 1].title || r.i !== all[i - 1].i || r.text !== all[i - 1].text)};
+  return {own, rows: rows.sort((a, b) => a.i - b.i || a.late - b.late || (a.late ? a.date.localeCompare(b.date) : 0) || order[a.kind] - order[b.kind]).filter((r, i, all) => i === 0 || r.title !== all[i - 1].title || r.i !== all[i - 1].i || r.text !== all[i - 1].text)};
 }
 function Timeline({t, m, spy}) {
   const {own, rows} = useMemo(() => story(t, m), [t, m]), [step, go] = useStep(rows.length, rows.length - 1), [playing, setPlaying] = useState(false), chart = useRef(null), stop = useRef(null), rail = useRef(null);
@@ -70,6 +70,7 @@ function Timeline({t, m, spy}) {
   const same = useMemo(() => { const s = entry >= 0 ? spyAt.get(m.dates[entry]) : undefined; return s === undefined ? null : m.dates.map((d, i) => { const k = spyAt.get(d); return i < entry || k === undefined ? null : m.open[entry] * spy.close[k] / spy.open[s]; }); }, [m, spy, entry, spyAt]);
   const e = rows[step], end = m.dates.length - 1, from = Math.max(0, narrow() ? Math.min(Math.max(rows[0].i - 4, end - 55), (entry >= 0 ? entry : rows[0].i) - 12) : Math.min(rows[0].i - 8, end - 40));
   useEffect(() => { const c = chart.current; if (!c) return; stop.current?.(); const a = c.cut ?? end; stop.current = ease(650, v => { c.cut = a + (e.i - a) * v; c.draw(); }); const r = rail.current, b = r?.children[step]; if (b) r.scrollTo({left: b.offsetLeft - r.clientWidth / 2 + 60, behavior: still() ? "auto" : "smooth"}); }, [step, e.i, end]);
+  const stops = rows.some(r => r.late) ? day(m.dates[end]) : null;
   useEffect(() => { if (!playing) return; if (step >= rows.length - 1) { setPlaying(false); return; } const id = setTimeout(() => go(step + 1), 2800); return () => clearTimeout(id); }, [playing, step, rows.length, go]);
   const options = {dates: m.dates, future: 1, top: 46, pan: true, format: v => usd(v, 0), range: (a, b) => [...m.low.slice(a, b + 1), ...m.high.slice(a, b + 1).map(v => v * 1.01), ...(same?.slice(a, b + 1) || [])],
     paint(c, g, C) {
@@ -78,7 +79,7 @@ function Timeline({t, m, spy}) {
       c.candles(m, cut);
       const stack = {};
       rows.forEach((r, k) => {
-        if (r.i > cut + .01 || r.kind === "now") return;
+        if (r.late || r.i > cut + .01 || r.kind === "now") return;
         if (r.kind === "buy") { c.arrow(r.i, m.low[r.i], true, "Bought", C.gold); return; } if (r.kind === "sell") { c.arrow(r.i, m.high[r.i], false, "Sold", C.gold); return; }
         const near = Object.keys(stack).find(i => Math.abs(c.X(i) - c.X(r.i)) < 24), key = near ?? r.i, n = stack[key] = (stack[key] || 0) + 1, on = k === step, X = c.X(r.i), base = c.Y(m.high[r.i]), y = Math.max(16, base - 6 - n * 26);
         g.strokeStyle = on ? C.gold : C.edge; g.lineWidth = 1.4; if (n === 1) { g.beginPath(); g.moveTo(X, base - 4); g.lineTo(X, y + 11); g.stroke(); }
@@ -87,11 +88,11 @@ function Timeline({t, m, spy}) {
     }, onClick(i) { if (i === null) return; const k = rows.reduce((b, r, k) => Math.abs(r.i - i) < Math.abs(rows[b].i - i) ? k : b, 0); if (Math.abs(rows[k].i - i) <= 2) { setPlaying(false); go(k); } }};
   // What the stock and SPY did after this moment, from recorded closes.
   const out = own?.exit ? m.dates.indexOf(own.exit.session) : -1, sinceSale = out >= 0 && e.kind === "now" ? {i: out, v: m.open[out], s: spy?.open[spyAt.get(m.dates[out])], to: end, label: "Since it was sold"} : null;
-  const base = sinceSale || (["buy", "sell", "now"].includes(e.kind) && entry >= 0 ? {i: entry, v: m.open[entry], s: spy?.open[spyAt.get(m.dates[entry])], to: out >= 0 ? out : end, close: out < 0, label: out >= 0 ? "While it was held" : "Since it was bought"} : e.i > 0 && e.kind !== "now" ? {i: e.i - 1, v: m.close[e.i - 1], s: spy?.close[spyAt.get(m.dates[e.i - 1])], to: Math.min(end, e.i + 4), label: e.i + 4 <= end ? "The five days that followed" : "Since then"} : null);
+  const base = sinceSale || (e.late ? null : ["buy", "sell", "now"].includes(e.kind) && entry >= 0 ? {i: entry, v: m.open[entry], s: spy?.open[spyAt.get(m.dates[entry])], to: out >= 0 ? out : end, close: out < 0, label: out >= 0 ? "While it was held" : "Since it was bought"} : e.i > 0 && e.kind !== "now" ? {i: e.i - 1, v: m.close[e.i - 1], s: spy?.close[spyAt.get(m.dates[e.i - 1])], to: Math.min(end, e.i + 4), label: e.i + 4 <= end ? "The five days that followed" : "Since then"} : null);
   const at = base?.close === false ? "open" : "close", mine = base ? m[at][base.to] / base.v - 1 : null, theirs = base && base.s ? spy[at][spyAt.get(m.dates[base.to])] / base.s - 1 : null;
   return <><div className="stage-top"><span className="legend"><i className="swatch dash" style={{color: "var(--spy)"}} />Same money in SPY</span><button className="button quiet-button" onClick={() => { if (playing) { setPlaying(false); return; } if (step === rows.length - 1) go(0); setPlaying(true); }}>{playing ? "Pause" : "Play the story"}</button></div>
     <Stage handle={chart} options={options} from={from} className="story-chart" label={`${t.symbol} daily prices with ${rows.length} numbered moments.`} />
-    <div className="step"><div aria-live="polite" key={step}><h3>{e.text}</h3><p>{e.more}</p></div>
+    <div className="step"><div aria-live="polite" key={step}><h3>{e.text}</h3><p>{e.more}</p>{e.late && <p className="hint">Recorded prices for {t.symbol} stop on {stops}, before this happened, so it is not on the chart.</p>}</div>
       {base && finite(mine) ? <Versus title={base.label} rows={[{key: "own", label: t.symbol, value: mine, token: "--gold"}, {key: "spy", label: "SPY", value: theirs, token: "--spy"}]} /> : <span />}
       <div className="step-buttons"><button className="button quiet-button" disabled={step === 0} onClick={() => { setPlaying(false); go(step - 1); }}>Back</button><button className="button" disabled={step === rows.length - 1} onClick={() => { setPlaying(false); go(step + 1); }}>Next event</button></div></div>
     <ol className="rail-steps" ref={rail}>{rows.map((r, k) => <li key={k} className={k < step ? "past" : ""}><button aria-current={k === step ? "step" : undefined} onClick={() => { setPlaying(false); go(k); }}>{r.title}<small>{day(r.date)}</small></button></li>)}</ol></>;
@@ -170,7 +171,7 @@ export default function Alt({id, v5, legacy}) {
   if (id) return <Thesis key={id} id={id} />;
   const gain = fund ? fund.equity / fund.capital - 1 : null, market = spy ? spy.equity / spy.capital - 1 : null, recent = v5?.thesis?.recent || [];
   return <div className="deck"><section className="hero fund-hero"><div><p className="ticker">Alt data fund</p><h1>{fund ? `${usd(fund.equity, 0)}, ${gain < 0 ? "down" : "up"} ${share(Math.abs(gain), 1)}.` : "The fund record could not be read."} {finite(market) && <span>SPY is {market < 0 ? "down" : "up"} {share(Math.abs(market), 1)}.</span>}</h1><p className="lead">It reads insider purchases, government contracts, lawmakers' trades and company reports, then backs a few companies for about a month.</p></div>
-      {r && <button className="learn-line" onClick={() => go("learn", "found")}><b>{r.tested - (r.tiers.supported || 0)} open questions</b><span>MiDAS is testing {r.tested} patterns, such as whether an insider purchase means more after a contract. {r.tiers.supported ? `${r.tiers.supported} ${r.tiers.supported === 1 ? "has" : "have"} held up.` : "None has enough cases to count yet."}</span></button>}</section>
+      {r && <button className="learn-line" onClick={() => go("learn", "found")}><b>{r.tested - (r.tiers.supported || 0)} open questions</b><span>MiDAS is testing {r.tested} patterns, such as whether an insider purchase means more after a contract. {r.tiers.supported ? `${r.tiers.supported} ${r.tiers.supported === 1 ? "has" : "have"} held up.` : "None has held up yet."}</span></button>}</section>
     <div className="cells two"><Cell title="What it owns">{rows.length ? <ul className="holdings">{rows.map(p => { const t = living.get(`${p.symbol}:${p.since}`), now = t?.now?.probability ?? t?.probability; return <Holding key={p.symbol} symbol={p.symbol} why={<>{t ? about(p.symbol, t.title) : p.reason.title || "No reason was stored"}.{finite(now) && <span className="was-now"><Chance value={now} small />{share(t.probability)} at the start, {share(now)} now</span>}</>} {...p} page={t ? "alt" : null} id={t?.id} />; })}</ul> : <Quiet>{fund ? "Nothing right now." : "What it owns cannot be shown until the fund record can be read."}</Quiet>}</Cell>
       <Cell title="What changed lately">{moves.length ? <Moves rows={moves.slice(0, 8)} /> : <Quiet>{fund ? "No trades recorded yet." : "Not available right now."}</Quiet>}</Cell></div>
     <Cell title="Everything it read" note="Your fund buys by its original points rule. The newer relationship model scores the same events beside it, and that score is shown here." action={<CheckNow />}>{recent.length ? <Feed rows={recent} mine={new Set((v5.thesis.main || []).map(t => t.id))} /> : <Quiet>Events appear after the first daily session following release.</Quiet>}</Cell>

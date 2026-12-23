@@ -81,15 +81,46 @@ An e-value measures evidence against zero and stays valid when it is checked eve
 - Events on one day share the market. They are fitted together with one unknown shock, so a hundred filings on one day say little about the general level.
 - Records about one company within 20 sessions share most of the same return, so only the new part counts.
 - Every day is predicted before it is learned from, three ways: no effect, signals alone, and signals with relationships. The site shows which predicts best. If relationships never help, that will be visible.
-- Historical evidence, if a study is added, keeps a quarter of its weight and is always shown apart from live evidence.
+- Historical evidence keeps a quarter of its weight and is always shown apart from live evidence.
 
 **Can it be fooled?** `engine/scripts/validate_relations.py` runs it on simulated worlds where the truth is known. These are tests of the method, not market evidence.
 
-- It announced nothing false in 240 worlds. Ordinary regression announced about 15 false relationships in each large one.
-- A true effect of 250 bp for one pair was found in 55% of worlds, after about 460 cases.
+- It announced nothing false in 240 worlds. Ordinary regression announced about 17 false relationships in each large one.
+- A true effect of 250 bp for one pair was found in 55% of worlds, after about 470 cases.
 - A true effect of 100 bp was never found.
 
 So the price of not being fooled is patience. Live data alone will probably support nothing in its first year.
+
+### The historical study
+
+`engine/scripts/build_relationship_history.py` replays 16 years of official records through the same model. Its design was [committed](https://github.com/nikresh6/midas-quant-engine/commit/366e8ec) before any outcome was computed. The result is frozen in `engine/midas/v5/relationship_history.json`.
+
+- **Records:** 74,303 events at 1,923 companies, January 2010 to September 2026. Insider purchases come from the SEC's bulk Form 4 data. Contracts come from USAspending.
+- **Timing:** each record counts from the session after it was public. Contracts count 30 days after the action, or 90 for defence, because that is when the site shows them.
+- **Placebo:** the same events moved 126 sessions later. Old news should predict nothing.
+
+| Average against SPY, 20 sessions, after costs | Independent cases | Result | 95% range | Placebo |
+|---|---|---|---|---|
+| Insider purchase | 13,115 | +0.07% | -0.58% to +0.71% | -0.32% |
+| Contract | 7,910 | +0.28% | -0.02% to +0.58% | +0.21% |
+| Both within 45 days | 563 | +0.16% | -0.39% to +0.71% | -0.09% |
+
+**Nothing passed.** None of the 20 relationships it could test held up. An insider purchase and a contract together were no better than either alone. Predictions from signals scored slightly worse than assuming no effect (log score -4.1), and adding relationships did not help (-4.8).
+
+**A trap it caught.** Contracts that are large for the company leaned positive, +72 bp. The same companies leaned +60 bp six months later. That describes the kind of company, not the news. When the placebo shows at least half of a past lean, history can no longer make that pattern "possible" or "supported".
+
+**What it changed**
+
+- The assumed common daily shock was too small: 900 against 1,317 measured. It is now 1,300, which makes the model slower to believe. The study and the simulations were rerun with it, and the conclusions held.
+- The model is harder to convince. A strong insider cluster used to have an 81% chance of covering its costs and now has 65%. The bar is 70%, so expect the company experiment to buy rarely. It still learns from everything it turns down.
+
+**What it cannot say**
+
+- A modest effect could still hide. The simulations found a 250 bp pair only about half the time with this many cases.
+- Companies that no longer trade have no prices here, which flatters every result.
+- Contracts are matched by the parent company's full legal name. 56 of 172 target companies had no match, some because their federal business is registered under another name.
+- The contract signal and its disclosure delay cannot be told apart, because delay is nearly constant.
+- Lawmakers' trades, new large owners and company reports have no reliable bulk record that was within reach. Those 56 relationships can only be learned live.
 
 ### How each fact is measured
 

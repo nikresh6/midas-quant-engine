@@ -66,8 +66,34 @@ def test_company_names_match_in_full():
 def test_study_is_learned_from_the_priors_and_written_apart(cache, monkeypatch, capsys):
     target = cache/'out.json'
     monkeypatch.setattr(relations, 'HISTORY_FILE', target)
+    monkeypatch.setattr(study, 'ProcessPoolExecutor', study.ThreadPoolExecutor)
     study.build(cache, True)
     saved = json.loads(target.read_text())
     assert saved['design'] == relations.design()['id'] and saved['events'] == 3 and saved['passed'] == []
     assert 'Placebo' in capsys.readouterr().out
     relations.history.cache_clear()
+
+
+@pytest.mark.with_history
+def test_shipped_study_matches_the_model_and_claims_nothing_it_did_not_find():
+    from midas.v5 import thesis as model
+    h = relations.history()
+    assert h['design'] == relations.design()['id'] and h['events'] == 74303 and h['passed'] == []
+    assert relations.SHARED_BP == pytest.approx(h['shared_shock_bp'], rel=.05)
+    table = relations.table(model.initial_beliefs())
+    assert not [k for k, r in table.items() if r['tier'] in ('supported', 'possible')]
+    pair = table['pair:contract+insider']
+    assert pair['historical']['effective'] > 500 and pair['forward']['cases'] == 0
+    # A large contract leaned positive, but so did the same companies six months later.
+    assert table['signal:contract:materiality']['historical']['echo']
+    # Lawmakers' trades have no reliable bulk record, so nothing may be claimed about them.
+    assert table['pair:congress+contract']['historical']['cases'] == 0
+
+
+@pytest.mark.with_history
+def test_history_lowers_confidence_but_is_never_counted_as_live_evidence():
+    from midas.v5 import thesis as model
+    b = model.initial_beliefs()
+    now = relations.estimates(b, True)['signal:insider:base']['effect_bp']
+    alone = relations.estimates(b, False)['signal:insider:base']['effect_bp']
+    assert now < alone and b['events'] == 0 and b['scores']['cases'] == 0

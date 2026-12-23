@@ -38,8 +38,13 @@ TRIALS = (
     {'id': 'M1', 'date': '2026-12-23', 'subject': 'Can the relationship learner be fooled? (simulated events, not market data)',
      'question': 'When the truth is known, how often does it announce a relationship that does not exist, and how many cases does it need to find a real one?',
      'data': 'Six simulated settings, 40 worlds each, up to 16,000 events a world, fat tails and shared market shocks',
-     'result': 'It announced nothing false in 240 worlds. Ordinary regression announced about 15 false relationships in each large world. The price is patience: a planted 250 bp pair was found in 55% of worlds, after about 460 cases, and a planted 100 bp pair was never found.',
+     'result': 'It announced nothing false in 240 worlds. Ordinary regression announced about 17 false relationships in each large world. The price is patience: a planted 250 bp pair was found in 55% of worlds, after about 470 cases, and a planted 100 bp pair was never found. Rerun with the larger shared shock measured in H1.',
      'decision': 'Adopted. Earlier drafts were rejected here: a fixed bonus for a second signal, and a same-day discount that found nothing at all. Expect live data alone to need years.', 'variants': 0},
+    {'id': 'H1', 'date': '2026-12-23', 'subject': 'Insider purchases and federal contracts, alone and together',
+     'question': 'Do they, their context, or their combination say anything about the next 20 sessions against SPY?',
+     'data': '74,303 real events at 1,923 companies, 2010 to 2026, from SEC and USAspending bulk records, each used only after it was public. Only companies still listed. The design was committed before any outcome was computed',
+     'result': 'Nothing passed, out of 20 relationships it could test. After an insider purchase near a contract, the average was +0.16% (likely range -0.39% to +0.71%). Judging signals predicted slightly worse than assuming no effect. A contract large for the company leaned positive (+72 bp), but so did the same companies six months later (+60 bp).',
+     'decision': 'Kept at a quarter of its weight as a starting point, which makes the company model harder to convince. The shared daily shock was set too small (900 against 1,317 measured), so it was raised to 1,300 and the study rerun, with the same outcome. A past lean that the six-month-later check also shows is no longer called possible.', 'variants': 2},
 )
 
 

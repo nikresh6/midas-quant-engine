@@ -7,6 +7,7 @@ and what a fixed bonus for every second signal would have cost.
     PYTHONPATH=engine MIDAS_ENV=development python engine/scripts/validate_relations.py
 """
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 import json
 import sys
 import numpy as np
@@ -19,6 +20,8 @@ TRUTH = {'signal:insider:base': 25., 'signal:insider:size': 40., 'signal:insider
 
 def world(args):
     seed, days, per_day, planted, tails, shock, pairs = args
+    r.HISTORY_FILE = Path('no-real-history-in-simulated-worlds')
+    r.history.cache_clear()
     rng = np.random.default_rng(seed)
     truth = r.dense({**TRUTH, **planted})
     b = m.initial_beliefs()
@@ -71,7 +74,7 @@ def world(args):
             'possible': [k for k, v in t.items() if v['tier'] == 'possible' and v['kind'] != 'signal']}
 
 
-def run(name, worlds, days, per_day, planted, tails=4, shock=200., pairs=.25, pool=None):
+def run(name, worlds, days, per_day, planted, tails=4, shock=290., pairs=.25, pool=None):
     out = list(pool.map(world, [(1000+i, days, per_day, planted, tails, shock, pairs) for i in range(worlds)]))
     real = {k for k, v in r.registry().items() if any(planted.get(c) for c in v['columns'])}
     wrong = [bool(set(o['ever'])-real) for o in out]

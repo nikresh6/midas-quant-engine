@@ -37,9 +37,10 @@ MIN_CASES_POSSIBLE = 10
 HISTORY_FILE = Path(__file__).with_name('relationship_history.json')
 # Share of its weight that historical evidence keeps in the starting beliefs (a power prior).
 HISTORY_WEIGHT = .25
-# One unknown shock per decision day. Twenty-session outcomes overlap from day to day, so
-# a shock of about 200 bp behaves like one of 200 x sqrt(20) when days are treated separately.
-SHARED_BP = 900.
+# One unknown shock per decision day. Twenty-session outcomes overlap from day to day, so a shock
+# of about 290 bp behaves like one of 290 x sqrt(20) when days are treated separately. The size was
+# measured on 74,303 real events, 2010 to 2026 (trial H1). It began as a guess of 900, which was too small.
+SHARED_BP = 1300.
 
 # Pairs differ more from each other than they share, so one strong pair lifts an unseen one only a little.
 SD_SIGNAL, SD_CONTEXT, SD_ANY_PAIR, SD_PAIR, SD_CONDITION, SD_PAIR_CONDITION, SD_REPEAT = 60., 20., 20., 30., 20., 15., 20.
@@ -355,6 +356,11 @@ def table(evidence):
         x, f, p = now[key], forward[key], past[key] if past else None
         by_forward = key in pass_forward and enough(seen)
         by_past = key in pass_past and enough(old)
+        # The same events moved six months later should show nothing. When they lean the same way at
+        # half the size or more, the past describes the kind of company, not the news.
+        placebo = (h or {}).get('placebo', {}).get(key) if p else None
+        echo = bool(placebo) and abs(p['effect_bp']) >= 10 and placebo[0]*p['effect_bp'] > 0 and abs(placebo[0]) >= .5*abs(p['effect_bp'])
+        by_past = by_past and not echo
         # History cannot stand once live evidence leans clearly the other way.
         if by_past and seen and seen['effective'] >= MIN_CASES_POSSIBLE and f['effect_bp']*p['effect_bp'] < 0 and abs(f['effect_bp']) > 1.28*f['sd_bp']:
             by_past = False
@@ -365,7 +371,7 @@ def table(evidence):
         start_sd = float(sqrt(sum(d['sd'][d['index'][n]]**2 for n in r['columns'])))
         if by_forward or by_past:
             tier = 'supported'
-        elif cases >= MIN_CASES_POSSIBLE and sure >= .90:
+        elif cases-(old or {}).get('effective', 0.)*echo >= MIN_CASES_POSSIBLE and sure >= .90:
             tier = 'possible'
         elif cases >= MIN_CASES and (p or f)['e'] < 1/3 and abs(x['effect_bp']) < 15:
             tier = 'no_effect'
@@ -375,7 +381,7 @@ def table(evidence):
                     'basis': [b for b, on in (('forward', by_forward), ('historical', by_past)) if on] or (['published research'] if start_mean and tier != 'no_effect' else []),
                     'effect_bp': x['effect_bp'], 'sd_bp': x['sd_bp'], 'sign_probability': sure, 'start_bp': start_mean, 'start_sd_bp': start_sd,
                     'forward': {'effect_bp': f['effect_bp'], 'sd_bp': f['sd_bp'], 'e': f['e'], **counts(seen)},
-                    'historical': {'effect_bp': p['effect_bp'], 'sd_bp': p['sd_bp'], 'e': p['e'], **counts(old)} if p else None}
+                    'historical': {'effect_bp': p['effect_bp'], 'sd_bp': p['sd_bp'], 'e': p['e'], 'placebo_bp': placebo and placebo[0], 'echo': echo, **counts(old)} if p else None}
     return out
 
 
