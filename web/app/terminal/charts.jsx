@@ -106,7 +106,7 @@ export function PriceChart({market, overlays, markers, range, onMarker, onHover}
 
   useEffect(() => {
     const line = css("--line"), text = css("--ivory-3");
-    const chart = createChart(host.current, {autoSize: true, layout: {background: {color: "transparent"}, textColor: text, fontFamily: '"IBM Plex Sans", sans-serif', fontSize: 12, panes: {separatorColor: line}},
+    const chart = createChart(host.current, {autoSize: true, layout: {background: {color: "transparent"}, textColor: text, fontFamily: '"Geist Variable", system-ui, sans-serif', fontSize: 12, panes: {separatorColor: line}},
       grid: {vertLines: {visible: false}, horzLines: {color: alpha(line, .6)}}, rightPriceScale: {borderVisible: false, scaleMargins: {top: .08, bottom: .2}}, timeScale: {borderVisible: false, rightOffset: 4, minBarSpacing: 1.2},
       crosshair: {mode: 0, vertLine: {color: css("--ivory-3"), width: 1, style: LineStyle.Solid, labelBackgroundColor: css("--raised-2")}, horzLine: {color: css("--ivory-3"), style: LineStyle.Dotted, labelBackgroundColor: css("--raised-2")}},
       handleScroll: {vertTouchDrag: false}});
@@ -133,7 +133,7 @@ export function PriceChart({market, overlays, markers, range, onMarker, onHover}
   }, [market, overlays, theme]);
 
   useEffect(() => {
-    live.current.plugin?.setMarkers(markers.map(m => ({id: m.id, time: m.session, position: m.side === "buy" ? "belowBar" : "aboveBar", shape: m.side === "buy" ? "arrowUp" : "arrowDown", color: css(m.side === "buy" ? "--emerald" : "--down"), size: 1.4})));
+    live.current.plugin?.setMarkers(markers.map(m => ({id: m.id, time: m.session, position: m.side === "buy" ? "belowBar" : "aboveBar", shape: m.side === "buy" ? "arrowUp" : "arrowDown", color: css(m.side === "buy" ? "--gold" : "--down"), size: 1.4})));
   }, [markers, market, theme]);
 
   useEffect(() => {

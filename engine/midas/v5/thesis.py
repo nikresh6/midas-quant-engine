@@ -42,31 +42,31 @@ FACTORS = {
         # Published opportunistic trades earned about 82 bp a month and routine ones about zero
         # (Cohen, Malloy and Pomorski 2012). We cannot tell them apart up front, so start near a third.
         ('base', 25., 'An insider bought', 'Open-market purchases have carried more information than sales, mostly when they are not routine.'),
-        ('size', 40., 'Size of the purchase', 'Log scale from $25 thousand to $10 million.'),
-        ('seniority', 20., 'Who bought', 'Chief executive or finance chief 1.0, other officers 0.7, directors 0.5, large owners 0.2.'),
-        ('cluster', 60., 'Several insiders buying', 'Distinct other reporting owners with verified purchases in 14 days.'),
-        ('delay', -30., 'Slow disclosure', 'Days from trade to filing plus days since filing, against ten.'),
-        ('priced_in', -60., 'Already moved', 'Recent gain over SPY measured against the stock\'s own normal noise.')),
+        ('size', 40., 'Size of the purchase', 'A bigger cheque from an insider\'s own pocket is a stronger statement.'),
+        ('seniority', 20., 'Who bought', 'The chief executive and finance chief usually know the business best.'),
+        ('cluster', 60., 'Several insiders buying', 'Several people buying within two weeks is rarer than one, and harder to call routine.'),
+        ('delay', -30., 'Slow disclosure', 'The longer the news took to reach MiDAS, the less of it is still new.'),
+        ('priced_in', -60., 'Already moved', 'The price has already risen more than its normal wobble, so less may be left.')),
     'USAspending': (
-        ('base', 0., 'A contract was funded', 'No assumed edge: spending data is public and often lags the announcement.'),
-        ('materiality', 70., 'Size against revenue', 'New obligation divided by filed annual revenue, log scale from 0.1% to 10%.'),
-        ('delay', -20., 'Stale record', 'Days since the contract action, against thirty.'),
-        ('priced_in', -50., 'Already moved', 'Recent gain over SPY measured against the stock\'s own normal noise.')),
+        ('base', 0., 'A contract was funded', 'Contracts are often announced before the spending record appears, so this alone is worth nothing.'),
+        ('materiality', 70., 'Size against revenue', 'A contract worth a tenth of yearly sales matters more than one worth a thousandth.'),
+        ('delay', -20., 'Stale record', 'The contract was signed a while ago, so others may already know.'),
+        ('priced_in', -50., 'Already moved', 'The price has already risen more than its normal wobble, so less may be left.')),
     'Congressional disclosures': (
-        ('base', 0., 'A lawmaker reported buying', 'No assumed edge. Disclosures can lag trades by 45 days.'),
-        ('size', 0., 'Reported size', 'Lower bound of the reported range.'),
-        ('delay', 0., 'Disclosure lag', 'Days from trade to disclosure, against 45.')),
+        ('base', 0., 'A lawmaker reported buying', 'Lawmakers can report a trade up to 45 days late, so this alone is worth nothing.'),
+        ('size', 0., 'Reported size', 'Lawmakers report a range. MiDAS uses the low end.'),
+        ('delay', 0., 'Disclosure lag', 'How long the trade stayed private.')),
     'SEC 13D': (
         # The price jump around a 13D averages about 7%, but starts before the filing, and there is
         # no clear drift afterwards (Brav, Jiang, Partnoy and Thomas 2008). We see it a day late, so start at zero.
-        ('base', 0., 'A large owner appeared', 'No assumed edge: the usual jump comes before or on the filing day.'),
-        ('stake', 20., 'Size of the stake', 'From 5% of the company to 20%.'),
-        ('delay', -20., 'Slow disclosure', 'Days since the owner passed 5%, against ten.'),
-        ('priced_in', -40., 'Already moved', 'Recent gain over SPY measured against the stock\'s own normal noise.')),
+        ('base', 0., 'A large owner appeared', 'The usual jump comes before or on the day of the filing, so this alone is worth nothing.'),
+        ('stake', 20., 'Size of the stake', 'A larger stake gives the owner more say.'),
+        ('delay', -20., 'Slow disclosure', 'The owner has been above 5% for a while, so others may already know.'),
+        ('priced_in', -40., 'Already moved', 'The price has already risen more than its normal wobble, so less may be left.')),
     'SEC 8-K': (
-        ('base', 0., 'A material event was filed', 'No assumed direction.'),
-        ('distress', -100., 'Distress item', 'Bankruptcy, acceleration, delisting or unreliable financials.'),
-        ('priced_in', 0., 'Already moved', 'Recent gain over SPY measured against the stock\'s own normal noise.')),
+        ('base', 0., 'A material event was filed', 'A report can be good or bad news, so this alone is worth nothing.'),
+        ('distress', -100., 'Distress item', 'Bankruptcy, a debt default, delisting or accounts that cannot be relied on.'),
+        ('priced_in', 0., 'Already moved', 'The price has already risen more than its normal wobble, so less may be left.')),
 }
 TRADEABLE = {'SEC Form 4', 'USAspending'}
 REQUIRED = {'SEC Form 4': ('size', 'priced_in'), 'USAspending': ('materiality', 'priced_in')}

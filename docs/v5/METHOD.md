@@ -35,17 +35,87 @@ After adjusting for 237 attempts, the chance that the true Sharpe is above zero 
 
 Prices for the first row came from Yahoo and include dividends. The engine writes its own replay from Alpaca data after release, so its figures will differ a little.
 
-## Company model: `thesis-v5`
+## Company model: `thesis-v6`
 
-Points cannot say what an event might be worth. This model estimates **return against SPY over 20 sessions**, in basis points, with a range.
+Points cannot say what an event might be worth. This model estimates **return against SPY over 20 sessions**, in basis points, with a range. It buys only if the chance of beating a 20 bp cost is at least 70% and every other test passes: timely, liquid, enough measured facts, and a price that does not contradict the thesis. Positions are at most 5%, with ten holdings and 15% in one group.
 
-- `edge = sum(factor × belief)`. Factors include size against revenue, who bought, disclosure delay and how much the price has already moved.
-- Beliefs start small, using published research where it exists, with wide uncertainty.
-- It buys only if the chance of beating a 20 bp cost is at least 70% and every other test passes: timely, liquid, enough measured facts, and a price that does not contradict the thesis.
-- Positions are at most 5%, with ten holdings and 15% in one group.
-- Each thesis records its exits before entry: trailing SPY by about twice normal noise, a distress filing, or 20 sessions passing.
+`thesis-v5` added a fixed bonus for a second positive source. It never ran outside the lab and was replaced, because two good signs are not automatically stronger than one.
 
-**Learning uses every resolved event, including rejections.** Events on the same day share a market, so they count as less than independent. Several filings about one company within 20 sessions share most of the same return, so only the new part counts. Congressional, 13D and general 8-K events cannot open positions.
+### How it learns when a signal matters
+
+One Bayesian regression holds every belief. Its 83 columns form a family tree, so a rare combination borrows from its relatives instead of being judged on five cases.
+
+| Level | Example | Starting belief |
+|---|---|---|
+| Signal | An insider bought; how much; how late | Published research where it exists, else zero |
+| Context | The same purchase in a turbulent market, a small company, or after a fall | Zero |
+| Pair | A lawmaker's purchase and federal funding at one company | Zero |
+| Pair in context | That pair when close in time, both large, or neither could copy the other | Zero |
+| Repeat | The same news recorded twice | Zero |
+
+**Are two events separate news?** This is decided from dates, people and awards, never from the result.
+
+- The same person or award in both records is the same information, and counts once.
+- A company report within five days of a contract action may describe the same news, and counts once.
+- Otherwise they are separate. If someone acted after the other record was public, they may only be reacting, and the model records that.
+
+**Three rules against fooling itself**
+
+1. A second signal starts at exactly zero. Not knowing makes the estimate wider, never higher.
+2. A positive relationship cannot raise a decision until it is supported. A negative one counts at once.
+3. All 76 relationships are fixed in code before any result is seen, and all 76 are judged together.
+
+| Word on the site | Meaning |
+|---|---|
+| Fact | Recorded in a filing or a price |
+| Supported | Passed e-BH across all 76 at a 10% false discovery rate, with at least 30 effective cases, 15 companies and 30 days |
+| Possible | At least 10 cases and 90% sure of the direction, or published research not yet confirmed here |
+| No effect found | At least 30 cases, and the evidence favours zero |
+| Unproven | Anything else |
+
+An e-value measures evidence against zero and stays valid when it is checked every day, which ordinary p-values do not. The e-BH rule holds even when the tests overlap, as these do.
+
+**Counting cases honestly**
+
+- Every resolved event teaches, including the ones it turned down or only watched.
+- Events on one day share the market. They are fitted together with one unknown shock, so a hundred filings on one day say little about the general level.
+- Records about one company within 20 sessions share most of the same return, so only the new part counts.
+- Every day is predicted before it is learned from, three ways: no effect, signals alone, and signals with relationships. The site shows which predicts best. If relationships never help, that will be visible.
+- Historical evidence, if a study is added, keeps a quarter of its weight and is always shown apart from live evidence.
+
+**Can it be fooled?** `engine/scripts/validate_relations.py` runs it on simulated worlds where the truth is known. These are tests of the method, not market evidence.
+
+- It announced nothing false in 240 worlds. Ordinary regression announced about 15 false relationships in each large one.
+- A true effect of 250 bp for one pair was found in 55% of worlds, after about 460 cases.
+- A true effect of 100 bp was never found.
+
+So the price of not being fooled is patience. Live data alone will probably support nothing in its first year.
+
+### How each fact is measured
+
+Each becomes a number from 0 to 1. Unknown stays unknown.
+
+| Fact | 0 | 1 |
+|---|---|---|
+| Insider purchase size, log scale | $25 thousand | $10 million |
+| Who bought | Not an officer or director (0.2) | Chief executive or finance chief |
+| Several insiders | No other within two weeks | Three others |
+| Funding against yearly revenue, log scale | 0.1% | 10% |
+| Lawmaker's purchase, low end of range, log scale | $1 thousand | $1 million |
+| Large owner's stake | 5% | 20% |
+| Slow disclosure | Same day | 10 days (insider, owner), 30 (contract), 45 (lawmaker) |
+| Already moved | No rise against SPY in five sessions | A rise of twice its normal noise |
+| Small company, by daily dollars traded, log scale | $1 billion | $1 million |
+| Close in time | 30 days apart | Same day |
+
+### A thesis stays alive after it is bought
+
+- Each thesis records its exits first: trailing SPY by about twice normal noise, a distress filing, the chance falling below 50%, or 20 sessions passing.
+- Each session, new events at the company are linked in and the chance is recomputed. The record keeps what came from new events apart from what came from learning elsewhere.
+- The original decision is never edited.
+- v5 also follows the main fund's positions this way, but **only watches**. The main fund still buys on its original points and sells after 28 days, and the site says when the new model would have passed.
+
+Congressional, 13D and general 8-K events cannot open positions.
 
 **Large new owners.** Anyone who passes 5% of a company and may seek to influence it must file a Schedule 13D within five business days. MiDAS reads each new one the next morning: the stake, the date it passed 5%, and the stated purpose. It then measures the return against SPY at 1, 5, 10, 20 and 60 sessions.
 
@@ -79,6 +149,10 @@ Sixty sessions is enough to find faults, not to prove skill. For a strategy with
 
 ## Sources
 
+- Wang and Ramdas, [False discovery rate control with e-values](https://arxiv.org/abs/2009.02824)
+- Griffin and Brown, [Hierarchical shrinkage priors for regression](https://discovery.ucl.ac.uk/id/eprint/10068477/1/Griffin_Brown_euclid.ba.1453211963.pdf)
+- Kolari and Pynnönen, [Event studies when outcomes are correlated](https://ideas.repec.org/a/oup/rfinst/v23y2010i11p3996-4025.html)
+- [Lawmakers' trades after the STOCK Act](https://www.nber.org/papers/w26975.pdf) and a [later study of political power and trades](https://cepr.org/voxeu/columns/political-power-and-profitable-trades-us-congress), which disagree with each other. MiDAS therefore starts lawmakers' purchases at zero.
 - Bailey and López de Prado, [The Deflated Sharpe Ratio](https://papers.ssrn.com/abstract=2460551)
 - Cohen, Malloy and Pomorski, [Decoding Inside Information](https://www.nber.org/papers/w16454)
 - Brav, Jiang, Partnoy and Thomas, [Hedge Fund Activism](https://law.duke.edu/sites/default/files/centers/gfmc/session_3/2_brav_et_al-hedge_fund_activism-2008.pdf)

@@ -4,8 +4,9 @@ One merge, one engine deploy, one site deploy. No new service, secret, migration
 
 ## What changes
 
-- **Engine.** Adds v5 jobs after the existing ones, and four read-only endpoints under `/v1/v5/`. All new records use `v5:` keys in the existing table.
-- **Site.** The terminal becomes the home page. The v4 site moves to `/classic`.
+- **Engine.** Adds v5 jobs after the existing ones, and five read-only endpoints under `/v1/v5/`. All new records use `v5:` keys in the existing table.
+- **Site.** Five new pages (Home, Alt data, ETFs, Learn, Lab) become the front of the site. The v4 site moves to `/classic`.
+- **Learning.** The new alt data model reads main-fund positions to follow their theses. It cannot change them.
 - **Not changed.** Main funds, their records, broker switches, cron job and passwords.
 
 ## Before
@@ -20,14 +21,14 @@ One merge, one engine deploy, one site deploy. No new service, secret, migration
 1. Merge to `main` once. Render deploys the engine by itself. Netlify also builds production from `main` if its automatic builds are on.
 2. Open the engine's `/health`. Expect version `5.0.0` and the merged commit.
 3. Publish the site on Netlify if it did not build by itself. If the site goes first, it says the engine is older and still shows the original funds.
-4. Sign in. Expect "MiDAS has not recorded its first v5 session yet." Check that both main fund values match your notes, and open `/classic`.
+4. Sign in. Check that both main fund values match your notes, and open `/classic`.
 
 ## First trading day
 
 - The intraday experiment starts recording about 16 minutes after its first half-hour mark.
 - ETF and company models record their first close after 4:30 PM Eastern. The existing cron window ends at 3:55 PM Central (4:55 PM Eastern), which leaves about five ticks. Optional and free: extend the cron job to 5 PM Central for more retries.
 - If every tick is missed, the next morning records the close and catches up values. It does not invent a decision that should have been made before the open.
-- Open **System** and confirm `ETF model` and `Company theses` say Done. Charts and the replay report appear then.
+- Open **Lab**, then **System**, and confirm `ETF model` and `Alt data events` say Done. Charts and the replay report appear then.
 - The next morning, check that **SEC 13D** appears under **Data sources** in System. It needs `MIDAS_SEC_USER_AGENT`, which the live fund already uses.
 - Watch Render memory. The local demo peaked near 81 MB for the whole engine, but the real v4 engine averaged 255 to 299 MB of 512 MB in December.
 

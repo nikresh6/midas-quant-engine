@@ -1,12 +1,11 @@
 "use client";
 import {ETFS, REGIMES, SLEEVES, bp, day, finite, num, pct, plural, share} from "../../lib/v5.mjs";
 import {Interval, Lines} from "./charts";
-import {Change, Depth, Evidence, Quiet, Regime, Section, Segments, Table, useApp} from "./ui";
+import {Change, Depth, Evidence, Quiet, Regime, Section, Table} from "./ui";
 
-const TABS = [{value: "rules", label: "Rules"}, {value: "learning", label: "Learning"}, {value: "trials", label: "Attempts"}];
 const TOKENS = ["--c1", "--c2", "--c3", "--c4", "--ivory-2"];
 
-function Rules({lab}) {
+export function Rules({lab}) {
   const r = lab.report;
   if (!r) return <Quiet>The first report is written with the first recorded close and refreshed weekly.</Quiet>;
   const w = r.walk_forward, versus = w.versus_risk_matched_static, same = Math.abs(versus.annual_excess) < 5e-5 && Math.abs(versus.high - versus.low) < 1e-6;
@@ -35,7 +34,7 @@ function Rules({lab}) {
 }
 
 const GROUPS = {all: "Every event", "verdict:candidate": "Cleared every test", "verdict:rejected": "Passed on", "verdict:watching": "Watched only", "blocked:edge": "Passed on: edge too uncertain", "blocked:market_agrees": "Passed on: price disagreed", "blocked:evidence": "Passed on: too little measured", "blocked:timely": "Passed on: seen too late", "blocked:liquid": "Passed on: hard to trade"};
-function Learning({lab}) {
+export function Decisions({lab}) {
   const h = String(lab.horizon), rows = Object.keys(GROUPS).filter(k => lab.outcomes[k]?.[h]);
   const scale = Math.max(.03, ...rows.flatMap(k => [Math.abs(lab.outcomes[k][h].low || 0), Math.abs(lab.outcomes[k][h].high || 0)]));
   return <>
@@ -50,12 +49,7 @@ function Learning({lab}) {
     <Depth from="math"><p className="formula">belief ← Bayesian linear regression of {lab.horizon}-session return against SPY on the factors, starting uncertainty ±60 bp each</p></Depth>
   </>;
 }
-function Trials({lab}) {
+export function Trials({lab}) {
   return <><Section title={`${lab.total_trials} attempts and counting`} note={`The more ideas you try on the same history, the better the best one looks by luck. ${lab.legacy_trials} attempts came from the earlier strategy search. All of them count against every new result.`}>
     <ol className="trials">{[...lab.trials].reverse().map(t => <li key={t.id}><time>{day(t.date, true)}</time><div><h3>{t.subject}</h3><p><b>Asked.</b> {t.question}</p><p><b>Found.</b> {t.result}</p><p><b>Decided.</b> {t.decision}</p><Depth from="analyst"><p className="note">Data: {t.data}. {plural(t.variants, "variant")} tried.</p></Depth></div></li>)}</ol></Section></>;
-}
-export default function EvidencePage({id, laboratory, error}) {
-  const {go} = useApp(), view = TABS.some(t => t.value === id) ? id : "rules";
-  return <><div className="page-head"><div><h1>Evidence</h1><p>What the results support, and what they do not.</p></div><Segments label="Evidence view" value={view} onChange={v => go("evidence", v)} options={TABS} /></div>
-    {!laboratory ? <Quiet>{error ? `The evidence record could not be loaded. ${error}.` : <span className="pulse">Loading the evidence record</span>}</Quiet> : view === "learning" ? <Learning lab={laboratory} /> : view === "trials" ? <Trials lab={laboratory} /> : <Rules lab={laboratory} />}</>;
 }

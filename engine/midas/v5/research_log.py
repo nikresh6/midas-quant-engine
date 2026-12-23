@@ -35,6 +35,11 @@ TRIALS = (
      'data': 'Same prices as T4, two 2,600-session windows for each ETF, last 45% of each out of sample',
      'result': 'No. It trailed buy-and-hold in all ten windows, with costs as charged and with costs only on turnover.',
      'decision': 'Same as T0: keep it frozen as a control.', 'variants': 1},
+    {'id': 'M1', 'date': '2026-12-23', 'subject': 'Can the relationship learner be fooled? (simulated events, not market data)',
+     'question': 'When the truth is known, how often does it announce a relationship that does not exist, and how many cases does it need to find a real one?',
+     'data': 'Six simulated settings, 40 worlds each, up to 16,000 events a world, fat tails and shared market shocks',
+     'result': 'It announced nothing false in 240 worlds. Ordinary regression announced about 15 false relationships in each large world. The price is patience: a planted 250 bp pair was found in 55% of worlds, after about 460 cases, and a planted 100 bp pair was never found.',
+     'decision': 'Adopted. Earlier drafts were rejected here: a fixed bonus for a second signal, and a same-day discount that found nothing at all. Expect live data alone to need years.', 'variants': 0},
 )
 
 

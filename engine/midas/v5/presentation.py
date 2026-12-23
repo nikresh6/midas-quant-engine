@@ -73,7 +73,8 @@ def overview(store, now=None):
                                                 'policy': 'Buys only when the estimated edge probably covers costs. Every position carries a written exit.'}),
                          'benchmark': portfolio(bench, None, {'label': 'SPY hold', 'role': 'benchmark', 'policy': 'Bought once, never traded.'}),
                          'open': [{k: v for k, v in o.items() if k != 'entry_case'} for o in t['open'].values()], 'discoveries': t['discoveries'][-20:][::-1],
-                         'main': [{k: v for k, v in o.items() if k != 'entry_case'} for o in t.get('main', {}).values()], 'recent': t['recent'], 'pending_outcomes': len(t['pending_outcomes'])}
+                         'main': [{k: v for k, v in o.items() if k != 'entry_case'} for o in t.get('main', {}).values()],
+                         'main_closed': t.get('main_closed', []), 'recent': t['recent'], 'pending_outcomes': len(t['pending_outcomes'])}
     if i:
         out['intraday'] = {k: i.get(k) for k in ('equity', 'capital', 'session', 'updated_at', 'missed', 'orders')} | {
             'positions': [{'symbol': s, **p} for s, p in i['positions'].items()], 'trades': i['trades'][-30:][::-1],

@@ -4,7 +4,9 @@ An autonomous research laboratory with two $10,000 paper funds. It writes down w
 
 **Paper money only.** No code in MiDAS can place a live order. Broker paper orders are off by default. No strategy here has been shown to beat its benchmark.
 
-![Today](docs/ui/v5-today-dark.png)
+![Home](docs/ui/v5-home-dark.png)
+
+![An investment thesis](docs/ui/v5-thesis-dark.png)
 
 *Screenshots use invented demonstration data.*
 
@@ -13,7 +15,7 @@ An autonomous research laboratory with two $10,000 paper funds. It writes down w
 | | Main fund (unchanged from v4) | v5 models running beside it |
 |---|---|---|
 | **ETF fund** (SPY, QQQ, IWM, TLT, GLD) | Historical matching, `analog-v1` | `adaptive-etf-v5`: a risk-balanced portfolio that timing rules may only reduce after earning trust |
-| **Company fund** | 75-point event score | `thesis-v5`: expected return against SPY, with uncertainty, exit rules and learning from rejections |
+| **Alt data fund** | 75-point event score | `thesis-v6`: expected return against SPY. It learns when signals matter, alone and together, from every event including rejections |
 | **Intraday** | None | `intraday-noise-v1`: SPY and QQQ, separate $10,000, flat every close |
 
 v5 books are shadow portfolios. They never change a main fund. After 60 forward sessions a checklist decides whether a person should review one.
@@ -29,7 +31,7 @@ v5 books are shadow portfolios. They never change a main fund. After 60 forward 
 ```
 engine/midas/        FastAPI engine. v5/ holds the new models, isolated from v1 to v4
 engine/tests/        Regression tests. v5/ holds the new ones
-web/app/page.jsx     The v5 terminal
+web/app/page.jsx     The site: Home, Alt data, ETFs, Learn, Lab
 web/app/classic/     The v4 workspace, still served at /classic
 docs/v5/             Audit, method and release plan
 ```

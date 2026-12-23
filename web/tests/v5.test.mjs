@@ -1,18 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {brief, clock, edgeCurve, enginePath, legacyCurve, parseRoute, pct, rebase, routeHash, share, usd, visibleMarkers} from "../lib/v5.mjs";
+import {about, bp, checksAt, clock, decisions, edgeCurve, enginePath, etfReason, fundRace, legacyCurve, marketPlace, owned, parseRoute, patternName, pct, rebase, routeHash, share, usd, visibleMarkers} from "../lib/v5.mjs";
 
 test("proxy only forwards known resources", () => {
   assert.equal(enginePath(["overview"]), "/v1/v5/overview");
+  assert.equal(enginePath(["relationships"]), "/v1/v5/relationships");
   assert.equal(enginePath(["market", "BRK-B"]), "/v1/v5/market/BRK-B");
   assert.equal(enginePath(["thesis", "form4%3Aabc"]), "/v1/v5/thesis/form4%3Aabc");
   for (const bad of [undefined, [], ["jobs"], ["market", "spy"], ["market", "..%2Fx"], ["thesis", "..%2F..%2Fjobs"], ["thesis", ".."], ["thesis", "%E0%A4%A"], ["overview", "x"], ["market", "SPY", "x"]])
     assert.equal(enginePath(bad), null);
 });
 test("routes round trip and fall back safely", () => {
-  assert.deepEqual(parseRoute(routeHash("ideas", "a:b/c")), {page: "ideas", id: "a:b/c"});
-  assert.deepEqual(parseRoute("#/nope"), {page: "today", id: null});
-  assert.deepEqual(parseRoute("#/ideas/%E0%A4%A"), {page: "ideas", id: null});
+  assert.deepEqual(parseRoute(routeHash("alt", "a:b/c")), {page: "alt", id: "a:b/c"});
+  for (const bad of ["", "#/nope", "#/constructor", "#/__proto__"]) assert.deepEqual(parseRoute(bad), {page: "home", id: null});
+  assert.deepEqual(parseRoute("#/alt/%E0%A4%A"), {page: "alt", id: null});
+});
+test("links saved before the redesign still open the right place", () => {
+  const to = h => { const r = parseRoute(h); return [r.page, r.id]; };
+  assert.deepEqual(to("#/today"), ["home", null]); assert.deepEqual(to("#/ideas/x"), ["alt", "x"]); assert.deepEqual(to("#/markets/GLD"), ["etfs", "GLD"]);
+  assert.deepEqual(to("#/evidence/learning"), ["lab", "decisions"]); assert.deepEqual(to("#/evidence"), ["lab", "rules"]); assert.deepEqual(to("#/system"), ["lab", "system"]);
 });
 test("missing values are said to be missing, never zero", () => {
   for (const f of [usd, pct, share]) { assert.equal(f(null), "Not recorded"); assert.equal(f(NaN), "Not recorded"); }
@@ -36,9 +42,48 @@ test("markers outside the chart are dropped, not moved", () => {
   const m = [{session: "2026-01-02", portfolio: "a"}, {session: "2025-01-02", portfolio: "a"}, {session: "2026-01-02", portfolio: "b"}];
   assert.equal(visibleMarkers(m, ["2026-01-02"], ["a"]).length, 1);
 });
-test("brief states only recorded facts", () => {
-  assert.match(brief(null).headline, /not recorded/);
-  const assets = [{regime: "calm_up", base_weight: .5, target_weight: .5}, {regime: "turbulent_down", base_weight: .5, target_weight: .2}];
-  const b = brief({etf: {decision: {assets}}});
-  assert.equal(b.headline, "One of two markets is in an uptrend."); assert.match(b.lines[0], /100% invested to 70%/);
+const curve = (...values) => ({history: values.map((v, i) => ({session: `2026-01-0${i + 1}`, equity: v, complete: v !== null}))});
+const funds = (alt = {}, etf = {}) => ({experimental_funds: {alternative: {...curve(10000, 10100, null, 10200), ...alt}, quant: {...curve(10000, 9900, 9950, 9900), ...etf}, benchmarks: {"alternative-benchmark-v1": curve(10000, 10000, 10500, 11000)}}});
+
+test("the race compares both funds with the same money in SPY and keeps gaps", () => {
+  const r = fundRace(funds());
+  assert.equal(r.base, "2026-01-01"); assert.equal(r.values.alt[2], null);
+  assert.equal(Math.round(r.funds), 100); assert.equal(Math.round(r.spy), 2000);
+  assert.equal(fundRace(null), null); assert.equal(fundRace({}), null);
+});
+test("a holding without a price has no value and no gain", () => {
+  const position = {qty: 2, entry: 100, entry_session: "2026-01-02", reason: {}}, ledger = {last_session: "2026-01-04", positions: {A: {...position, mark: 110}, B: position}};
+  const [a, b] = owned(ledger, curve(10000, 10000, 10500, 11000));
+  assert.equal(a.value, 220); assert.ok(Math.abs(a.gain - .1) < 1e-9 && Math.abs(a.spy - .1) < 1e-9);
+  assert.equal(b.value, null); assert.equal(b.gain, null);
+});
+test("ETF reasons repeat the stored evidence and admit when there is none", () => {
+  const why = reason => etfReason({title: "raw", math_evidence: {match_count: 12, selected_rule: "reversion", reason}});
+  assert.match(why("Chosen rule is not active"), /buy the dip rule did best, and it says stay out/);
+  assert.match(why("No positive rule"), /no simple rule made money/); assert.match(why("Too few"), /too few to judge/);
+  assert.equal(etfReason({title: "Old title"}), "Old title"); assert.match(etfReason(null), /did not store a reason/);
+});
+test("a sale is judged against SPY over the same days", () => {
+  const trade = (side, session, notional) => ({fill_id: side, side, session, symbol: "A", price: 1, notional, reason: {title: "Why"}});
+  const [sold, bought] = decisions(funds({trades: [trade("buy", "2026-01-02", 500), trade("sell", "2026-01-04", 520)]}), null);
+  assert.equal(sold.verb, "Sold"); assert.match(sold.text, /Made \$20, \$30 less than SPY/); assert.equal(bought.text, "Why");
+  assert.deepEqual(decisions(null, null), []);
+});
+test("news that did not move the estimate says so", () => {
+  const v5 = {thesis: {main: [{id: "t", symbol: "A", entry_session: "2026-01-02", probability: .7, updates: [{session: "2026-01-03", probability: .7, new: [{text: "A report."}]}, {session: "2026-01-04", probability: .6}]}]}};
+  const [weaker, news] = decisions(funds(), v5);
+  assert.equal(weaker.verb, "Weaker"); assert.equal(news.verb, "News"); assert.match(news.text, /did not change the estimate/);
+});
+test("titles do not repeat the ticker, and rounding to zero has no sign", () => {
+  assert.equal(about("PLTR", "PLTR received $1 million"), "received $1 million"); assert.equal(about("PLTR", "Insider bought $2 million of PLTR"), "Insider bought $2 million");
+  assert.equal(bp(-.2), "0 bp"); assert.equal(bp(.6), "+1 bp"); assert.equal(bp(null), "Not recorded");
+  assert.equal(patternName({key: "signal:insider:delay", label: "Slow disclosure"}), "Slow disclosure, for insider purchases");
+  assert.equal(patternName({key: "pair:congress+contract", label: "Both"}), "Both");
+});
+test("market checks never pass or fail on a value that is not known", () => {
+  assert.equal(marketPlace({}), null);
+  assert.deepEqual(marketPlace({regime_probabilities: {calm_up: .5, turbulent_up: .25, calm_down: .25, turbulent_down: 0}}), {up: .75, rough: .25});
+  const early = checksAt("momentum", {close: [1, 2, 3], indicators: {}}, 2);
+  assert.ok(early.length === 4 && early.every(c => c.passed === null)); const slow = checksAt("trend_filter", {close: [5], indicators: {sma_slow: [null], sma_fast: [null]}}, 0);
+  assert.ok(slow.every(c => c.passed === null)); assert.deepEqual(checksAt("nothing", {close: [1]}, 0), []);
 });

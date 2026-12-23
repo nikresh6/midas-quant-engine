@@ -7,7 +7,7 @@ import {Conditions, FillDetail} from "./funds";
 
 const RANGES = [{value: 63, label: "3M"}, {value: 126, label: "6M"}, {value: 252, label: "1Y"}, {value: 0, label: "All"}];
 const OVERLAYS = {averages: ["50 and 200-session averages", "--c3", "--c2"], channel: ["Breakout levels", "--ivory-2"], pullback: ["5-session average", "--c4"]};
-const DEFAULT = ["adaptive-etf-v5", "thesis-v5", "quant-primary", "alternative-primary"];
+const DEFAULT = ["adaptive-etf-v5", "thesis-v6", "quant-primary", "alternative-primary"];
 
 export function MarketChart({symbol, compact}) {
   const {inspect} = useApp(), {data: market, error, loading} = useResource(`/api/v5/market/${symbol}`);
@@ -34,8 +34,8 @@ export default function Markets({id, v5, laboratory}) {
   const {go} = useApp(), symbol = /^[A-Z]{1,5}(-[A-Z])?$/.test(id || "") ? id : "SPY", etf = ETFS.includes(symbol);
   const asset = v5?.etf?.decision?.assets.find(a => a.symbol === symbol), report = laboratory?.report, info = laboratory?.sleeves || {};
   const analogue = report?.analogues?.[symbol], moves = report?.transitions?.[symbol];
-  return <><div className="page-head"><div><h1>{symbol}</h1><p>{etf ? ETF_NAMES[symbol] : "Company in the thesis book"}</p></div>
-      <Segments label="Market" value={symbol} onChange={s => go("markets", s)} options={[...ETFS, ...(etf ? [] : [symbol])].map(s => ({value: s, label: s}))} /></div>
+  return <><div className="model-head"><p><b>{symbol}</b> {etf ? ETF_NAMES[symbol] : "Company in the relationship model"}</p>
+      <Segments label="Market" value={symbol} onChange={s => go("lab", "model/" + s)} options={[...ETFS, ...(etf ? [] : [symbol])].map(s => ({value: s, label: s}))} /></div>
     <MarketChart key={symbol} symbol={symbol} />
     {asset && <Section title={asset.base_weight - asset.target_weight > .002 ? `Cut from ${share(asset.base_weight)} to ${share(asset.target_weight)}` : `Holding the full ${share(asset.target_weight)}`} note={`Decision after the ${day(v5.etf.last_session)} close. The base weight comes from balancing risk: calmer markets get more, wilder ones less.`}>
       <div className="rules">{asset.sleeves.map(s => <article key={s.sleeve}>

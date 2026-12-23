@@ -18,7 +18,7 @@ HEAD = {'x-midas-token': 'secret'}
 
 
 def test_every_v5_route_needs_the_token(client):
-    for path in ('overview', 'laboratory', 'market/SPY', 'thesis/x'):
+    for path in ('overview', 'laboratory', 'relationships', 'market/SPY', 'thesis/x'):
         assert client.get('/v1/v5/'+path).status_code == 401
 
 
@@ -27,6 +27,8 @@ def test_empty_state_is_valid_and_not_invented(client):
     assert x['etf'] is None and x['thesis'] is None and x['feed'] == []
     lab = client.get('/v1/v5/laboratory', headers=HEAD).json()
     assert lab['report'] is None and lab['total_trials'] > 200
+    rel = client.get('/v1/v5/relationships', headers=HEAD).json()
+    assert rel['tested'] == len(rel['rows']) > 50 and not rel['tiers'].get('supported') and rel['discoveries'] == []
     assert client.get('/v1/v5/market/SPY', headers=HEAD).status_code == 404
     assert client.get('/v1/v5/market/../x', headers=HEAD).status_code in (400, 404)
 
