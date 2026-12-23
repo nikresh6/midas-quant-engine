@@ -3,11 +3,12 @@ import {useMemo, useRef, useState} from "react";
 import {ETF_NAMES, about, day, decisions, etfReason, finite, fundRace, owned, pct, share, tone, usd, watched} from "../../lib/v5.mjs";
 import Stage, {fade, narrow} from "./stage";
 import {Cell, Term, Trail} from "./parts";
+import {SinceSwitch} from "./fund";
 import {Quiet, Roll, Segments, useApp} from "./ui";
 
 const LINES = {alt: ["Alt data fund", "gold"], etf: ["ETF fund", "ink"], spy: ["SPY", "spy"]};
 const TOKEN = {alt: "--gold", etf: "--ivory", spy: "--spy"};
-export const VERB = {Bought: "acted", Sold: "acted", Stronger: "up", Weaker: "down", News: ""};
+export const VERB = {Bought: "acted", Sold: "acted", Added: "acted", Trimmed: "acted", Stronger: "up", Weaker: "down", News: ""};
 const cash = l => l && finite(l.cash) && finite(l.equity) ? l.cash / l.equity : null;
 
 function Race({race, moves}) {
@@ -48,7 +49,7 @@ function Race({race, moves}) {
       {n > 30 && <Segments small label="Time range" value={range} onChange={setRange} options={[{value: 21, label: "1 month"}, ...(n > 70 ? [{value: 63, label: "3 months"}] : []), {value: 0, label: "Since start"}]} />}</div>
     <div className="race"><Stage reveal options={options} from={from} label={`Value of the alt data fund, the ETF fund and the same money in SPY since ${day(race.base, true)}. Latest ${usd(race.last.alt, 0)}, ${usd(race.last.etf, 0)} and ${usd(race.last.spy, 0)}.`} />
       {tip && <div className="tip" style={{left: tip.left}} aria-live="polite">{tip.m ? <><b>{tip.m.verb} {tip.m.symbol}</b><p>{tip.m.text}</p><small>{day(tip.m.date)}, {LINES[tip.m.fund][0]}{tip.m.ref ? ". Click to open" : ""}</small></> : <><b>{day(race.dates[tip.i], true)}</b>{Object.keys(LINES).map(k => <span key={k} className="tip-row"><i className={`swatch ${k === "spy" ? "dash" : ""}`} style={{color: `var(${TOKEN[k]})`}} />{LINES[k][0]}<b>{finite(race.values[k][tip.i]) ? usd(race.values[k][tip.i], 0) : "No value"}</b></span>)}</>}</div>}</div>
-    <p className="hint">Dots are trades. Filled is a buy, hollow is a sale. The shading shows the gap between the {focus === "etf" ? "ETF" : "alt data"} fund and SPY.</p></>;
+    <p className="hint">Dots mark a new position or a full sale. Filled is a buy, hollow is a sale. The shading shows the gap between the {focus === "etf" ? "ETF" : "alt data"} fund and SPY.</p></>;
 }
 
 export function Holding({symbol, name, why, value, gain, spy, page, id, trail, stale}) {
@@ -61,7 +62,8 @@ export function Moves({rows}) {
   const {go} = useApp();
   return <ol className="moves">{rows.map(m => { const Tag = m.ref ? "button" : "div"; return <li key={m.key}><Tag onClick={m.ref ? () => go(m.ref.page, m.ref.id) : undefined}><time>{day(m.date)}</time><b className={`verb ${VERB[m.verb]}`}>{m.verb}</b><span><b>{m.symbol}</b> {m.text}</span></Tag></li>; })}</ol>;
 }
-export const etfWhy = p => etfReason(p.reason);
+export const etfWhy = p => finite(p.weight) ? `${share(p.weight)} of the fund. Its share depends on how much its price swings.` : etfReason(p.reason);
+const moving = (v5, k) => !v5?.waiting || !(k in v5.waiting) ? "" : v5.waiting[k] === "waiting_for_complete_prices" ? "Its new strategy waits until every holding has a trusted price." : "It moves to its new strategy at the next completed close.";
 export const planned = l => Object.entries(l?.pending || {});
 
 export default function Home({v5, legacy}) {
@@ -73,17 +75,18 @@ export default function Home({v5, legacy}) {
     <section className="hero">{race ? <><h1>Your two funds are {words(race.funds)}. <span>The same money in <Term name="spy">SPY</Term> would be {words(race.spy)}.</span></h1><Race race={race} moves={moves} /></>
       : <><h1>{f ? "Your two funds have just started." : "The fund record could not be read."}</h1><p className="lead">{f ? "The comparison with SPY appears after two recorded closes." : "Nothing is estimated while it is away. The saved history is not affected."}</p></>}</section>
     <div className="cells two">
-      <Cell title="Alt data fund" note="Reads public filings and contracts, then backs a few companies." action={<button className="more" onClick={() => go("alt")}>Open fund</button>}>
-        {alt.length ? <ul className="holdings">{alt.map(p => { const t = living.get(`${p.symbol}:${p.since}`); return <Holding key={p.symbol} symbol={p.symbol} why={t?.title ? about(p.symbol, t.title) + "." : p.reason.title || "No reason was stored."} {...p} page={t ? "alt" : null} id={t?.id} />; })}</ul> : <Quiet>{f?.alternative ? "It owns nothing. No company has met its rules." : "What it owns cannot be shown until the fund record can be read."}</Quiet>}
+      <Cell title="Alt data fund" note={v5?.funds?.alternative ? "Learns from public filings and contracts. It buys only when the odds clear 70%." : `Reads public filings and contracts, then backs a few companies. ${moving(v5, "alternative")}`} action={<button className="more" onClick={() => go("alt")}>Open fund</button>}>
+        {alt.length ? <ul className="holdings">{alt.map(p => { const t = living.get(`${p.symbol}:${p.since}`); return <Holding key={p.symbol} symbol={p.symbol} why={t?.title ? about(p.symbol, t.title) + "." : p.reason.title || "No reason was stored."} {...p} page={t ? "alt" : null} id={t?.id} />; })}</ul> : <Quiet>{f?.alternative ? v5?.funds?.alternative ? "It owns nothing. No idea has cleared its 70% bar, so it waits in cash." : "It owns nothing. No company has met its rules." : "What it owns cannot be shown until the fund record can be read."}</Quiet>}
         {finite(cash(f?.alternative)) && <p className="cash-line"><span>Cash</span>{share(cash(f.alternative))} of the fund, {usd(f.alternative.cash, 0)}</p>}</Cell>
-      <Cell title="ETF fund" note="Looks for past markets like today's, then follows what worked." action={<button className="more" onClick={() => go("etfs")}>Open fund</button>}>
-        {etf.length ? <ul className="holdings">{etf.map(p => <Holding key={p.symbol} {...p} name={ETF_NAMES[p.symbol]} why={etfWhy(p)} trail={v5?.etf?.trails?.[p.symbol]?.slice(-40)} page="etfs" id={p.symbol} />)}</ul> : <Quiet>{f?.quant ? "It owns nothing. After markets like today's, no simple rule paid enough to act." : "What it owns cannot be shown until the fund record can be read."}</Quiet>}
+      <Cell title="ETF fund" note={v5?.funds?.quant ? "Holds five markets, less of whatever swings more." : `Looks for past markets like today's, then follows what worked. ${moving(v5, "quant")}`} action={<button className="more" onClick={() => go("etfs")}>Open fund</button>}>
+        {etf.length ? <ul className="holdings">{etf.map(p => <Holding key={p.symbol} {...p} name={ETF_NAMES[p.symbol]} why={etfWhy(p)} trail={v5?.etf?.trails?.[p.symbol]?.slice(-40)} page="etfs" id={p.symbol} />)}</ul> : <Quiet>{f?.quant ? v5?.funds?.quant ? "It owns nothing. Its first orders fill at the next open." : "It owns nothing. After markets like today's, no simple rule paid enough to act." : "What it owns cannot be shown until the fund record can be read."}</Quiet>}
         {finite(cash(f?.quant)) && <p className="cash-line"><span>Cash</span>{share(cash(f.quant))} of the fund, {usd(f.quant.cash, 0)}</p>}</Cell>
     </div>
+    <SinceSwitch v5={v5} />
     <div className="cells wide">
-      <Cell title="Recent decisions">{moves.length ? <Moves rows={moves.slice(0, 7)} /> : <Quiet>{f ? "No trades recorded yet." : "Not available right now."}</Quiet>}{waiting.length > 0 && <p className="cash-line"><span>Next open</span>{waiting.map(([s, p]) => `${p.side === "buy" ? "Buy" : "Sell"} ${s}`).join(", ")}</p>}</Cell>
+      <Cell title="Recent decisions">{moves.length ? <Moves rows={moves.slice(0, 7)} /> : <Quiet>{f ? "No trades recorded yet." : "Not available right now."}</Quiet>}{waiting.length > 0 && <p className="cash-line"><span>Next open</span>{waiting.map(([s, p]) => `${p.side === "buy" ? p.now > .0005 ? "Add to" : "Buy" : p.target > .0005 ? "Trim" : "Sell"} ${s}`).join(", ")}</p>}</Cell>
       <Cell title="Worth learning today"><button className="lesson-card" onClick={() => go("learn", "together")}><Two /><b>Do two good signs beat one?</b><p>{latest ? `${latest.symbol} just had new information on ${day(latest.date)}. ` : ""}Sometimes two signs are the same news twice. See how MiDAS tells the difference.</p></button>
-        {adaptive && <button className="lab-line" onClick={() => go("lab", "experiments")}><b>Being tested, not in your funds</b><span>Three newer models run beside your funds, each with its own $10,000. None has earned a place yet.</span></button>}</Cell>
+        {adaptive && <button className="lab-line" onClick={() => go("lab", "experiments")}><b>Running beside your funds</b><span>The old rules, the plain rivals and a same-day trading trial keep their own $10,000. They show whether your funds' strategies are worth it.</span></button>}</Cell>
     </div></div>;
 }
 const Two = () => <svg viewBox="0 0 320 96" aria-hidden="true" className="two-art"><g fill="none" strokeWidth="2"><circle cx="48" cy="48" r="26" stroke="var(--gold)" /><circle cx="78" cy="48" r="26" stroke="var(--ivory-3)" /><path d="M150 20v56" stroke="var(--line)" /><circle cx="210" cy="48" r="26" stroke="var(--gold)" /><circle cx="276" cy="48" r="26" stroke="var(--gold)" strokeDasharray="4 6" /><path d="M236 48h14" stroke="var(--ivory-3)" strokeDasharray="2 5" /></g></svg>;

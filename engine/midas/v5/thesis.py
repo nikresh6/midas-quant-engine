@@ -69,6 +69,9 @@ FACTORS = {
         ('priced_in', 0., 'Already moved', 'The price has already risen more than its normal wobble, so less may be left.')),
 }
 TRADEABLE = {'SEC Form 4', 'USAspending'}
+# Sources recorded only to learn from. Each may open positions once its own
+# starting effect is supported by live evidence, and stops again if that goes.
+LEARNING = {'Congressional disclosures', 'SEC 13D', 'SEC 8-K'}
 REQUIRED = {'SEC Form 4': ('size', 'priced_in'), 'USAspending': ('materiality', 'priced_in')}
 SKEPTICISM = {
     'SEC Form 4': 'Insiders buy for reasons other than value, and small filings are widely followed within hours.',
@@ -300,6 +303,18 @@ def weigh(row, view):
     return out
 
 
+def earned(source, view):
+    """Has this learning-only source proven itself on MiDAS's own live record?"""
+    r = view['table'][f'signal:{relations.SHORT[source]}:base'] if source in LEARNING else None
+    return bool(r and r['tier'] == 'supported' and 'forward' in r['basis'] and r['effect_bp'] > 0)
+
+
+def may_trade(signal, view):
+    if signal.get('revision_detected'):
+        return False
+    return not signal.get('research_only') if signal['source'] in TRADEABLE else earned(signal['source'], view)
+
+
 def assess(signal, session, now, beliefs, historical=False, market=None, found=(), view=None):
     source = signal.get('source')
     if source not in FACTORS:
@@ -325,8 +340,8 @@ def assess(signal, session, now, beliefs, historical=False, market=None, found=(
     gates = []
     def gate(key, passed, text):
         gates.append({'key': key, 'passed': bool(passed), 'text': text})
-    gate('source', source in TRADEABLE and not signal.get('research_only'),
-         'This source may open positions.' if source in TRADEABLE and not signal.get('research_only') else 'Watched for research only; it cannot open a position yet.')
+    allowed = may_trade(signal, view)
+    gate('source', allowed, 'This source may open positions.' if allowed else 'Watched for research only; it cannot open a position yet.')
     missing = [names[k][2].lower() for k in REQUIRED.get(source, ()) if values.get(k) is None]
     gate('evidence', not missing and known >= MIN_OBSERVED_FACTORS,
          f'{known:.0%} of factors were measured.' if not missing else 'Missing '+', '.join(missing)+'.')
@@ -550,7 +565,7 @@ def build(signal, session, now, beliefs, historical=False, market=None, company=
             'invalidation': invalidation(a), 'timeline': [t for i, t in sorted(enumerate(timeline), key=lambda x: (x[1]['date'], x[0])) if t not in timeline[:i]],
             'historical': historical, 'market': signal.get('market_context'),
             'excerpt': signal.get('excerpt'), 'owners': signal.get('owners'),
-            'verdict': 'candidate' if a['qualified'] else 'rejected' if signal['source'] in TRADEABLE and not signal.get('research_only') else 'watching',
+            'verdict': 'candidate' if a['qualified'] else 'rejected' if may_trade(signal, view) else 'watching',
             'why_not': [g['text'] for g in failed]}
     body['digest'] = sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()[:20]
     return body

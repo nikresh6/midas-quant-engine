@@ -11,12 +11,14 @@ import os
 import numpy as np
 from midas.storage import Storage
 from midas import experimental_funds as funds, matching, simulation as sim
-from midas.v5 import etf_runtime, ownership, thesis_runtime, thesis, intraday, feed
+from midas.v5 import etf_runtime, funds as main_funds, ownership, thesis_runtime, thesis, intraday, feed
 
 UTC = timezone.utc
 ETFS = ('SPY', 'QQQ', 'IWM', 'TLT', 'GLD')
 COMPANIES = ('LMT', 'RTX', 'PLTR', 'CACI', 'KBR', 'OSK', 'HII', 'TXT', 'J', 'BAH')
 SESSIONS, LIVE = 1150, int(os.getenv('MIDAS_DEMO_SESSIONS', '75'))
+# The main funds change strategy partway, so the demo shows an old record, a handover and a new one.
+HANDOVER = SESSIONS-int(os.getenv('MIDAS_DEMO_HANDOVER', '30'))
 
 
 def calendar_days(n, end):
@@ -131,7 +133,7 @@ def main():
     funds.initialize(store)
     states = {f: funds.initialize_family(store, f) for f in funds.FAMILY_KEYS}
     waiting, models = [], {}
-    owners = np.random.default_rng(29)
+    owners, nights = np.random.default_rng(29), np.random.default_rng(31)
     for i in range(SESSIONS-LIVE, SESSIONS):
         day, previous = days[i], days[i-1]
         now = datetime.fromisoformat(day).replace(hour=22, tzinfo=UTC)
@@ -183,6 +185,20 @@ def main():
         for name, result in (('etf', etf_runtime.run_step(store, tape, calendar, now, tape.cut(ETFS, i))), ('thesis', thesis_runtime.run_step(store, tape, calendar, now))):
             if result['status'] != 'completed':
                 raise RuntimeError(f'{name} {day}: {result}')
+        if i < HANDOVER:
+            continue
+        for run in (main_funds.run_quant, main_funds.run_alternative):
+            result = run(store, tape, calendar, now)
+            if result['status'] != 'completed':
+                raise RuntimeError(f'{run.__name__} {day}: {result}')
+        # The last evening's news is judged too, so the demo has orders waiting for an open that never comes.
+        tomorrow = days[i+1] if i+1 < SESSIONS else (date.fromisoformat(day)+timedelta(days=3)).isoformat()
+        morning = datetime.fromisoformat(tomorrow).replace(hour=14, tzinfo=UTC)
+        news = [{**event(tape, nights, i, 100+k), 'observed_at': (morning-timedelta(hours=1)).isoformat()} for k in range(int(nights.integers(1, 5)))]
+        store.set_state(funds.OVERNIGHT, {'session': day, 'today': tomorrow, 'recorded_at': morning.isoformat(), 'signals': news})
+        result = main_funds.run_preopen(store, tape, [*calendar, {'date': tomorrow, 'open': '09:30', 'close': '16:00'}], morning)
+        if result['status'] != 'completed':
+            raise RuntimeError(f'overnight {day}: {result}')
     book = intraday.initial()
     for d in days[-30:]:
         for s in intraday.SYMBOLS:

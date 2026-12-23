@@ -1,52 +1,50 @@
 # Releasing v5
 
-One merge, one engine deploy, one site deploy. No new service, secret, migration or cost. Nothing here has been merged or deployed.
+One merge, one engine deploy, one site deploy. No new service, secret, database migration or cost.
 
 ## What changes
 
-- **Engine.** Adds v5 jobs after the existing ones, and five read-only endpoints under `/v1/v5/`. All new records use `v5:` keys in the existing table.
-- **Site.** Five new pages (Home, Alt data, ETFs, Learn, Lab) become the front of the site. The v4 site moves to `/classic`.
-- **Learning.** The new alt data model reads main-fund positions to follow their theses. It cannot change them.
-- **Not changed.** Main funds, their records, broker switches, cron job and passwords.
+- **Main funds.** At the first complete close after release, the ETF fund moves to `adaptive-etf-v5` and the alt data fund to `thesis-v6`. Values carry over to the cent. The old funds keep running as controls, and their records are never written by v5.
+- **Data.** SEC daily files and late defence awards are read again. Sources are also read before the open.
+- **Engine.** v5 jobs run after the existing ones. All new records use `v5:` keys in the existing table.
+- **Site.** Home, Alt data, ETFs, Learn and Lab become the front of the site. The v4 site moves to `/classic` and shows the old rules.
+- **Not changed.** Broker switches, cron job, passwords and environment variables. Fund trades are simulated at real opening prices. No Alpaca order is sent.
 
 ## Before
 
 1. CI green on the exact commit. It runs all tests, the build and both browser checks.
-2. Take a TiDB backup with `engine/scripts/tidb_readonly.py` and check it with `engine/scripts/verify_backup_local.py`.
+2. Optional: take a TiDB backup with `engine/scripts/tidb_readonly.py` and check it with `engine/scripts/verify_backup_local.py`. v5 only adds rows, so nothing old is overwritten.
 3. In Render, confirm `MIDAS_PAPER_ORDERS_ENABLED` and `MIDAS_AUTO_PAPER_ENABLED` are not `true`.
-4. Write down the current Render and Netlify deploy ids, and both main fund values.
+4. Write down both main fund values.
 
 ## Release, outside market hours
 
-1. Merge to `main` once. Render deploys the engine by itself. Netlify also builds production from `main` if its automatic builds are on.
+1. Merge to `main` once. Render deploys the engine by itself.
 2. Open the engine's `/health`. Expect version `5.0.0` and the merged commit.
-3. Publish the site on Netlify if it did not build by itself. If the site goes first, it says the engine is older and still shows the original funds.
-4. Sign in. Check that both main fund values match your notes, and open `/classic`.
+3. Publish the site on Netlify if it did not build by itself.
+4. Sign in and check that both fund values match your notes.
 
-## First trading day
+## First day
 
-- The intraday experiment starts recording about 16 minutes after its first half-hour mark.
-- ETF and company models record their first close after 4:30 PM Eastern. The existing cron window ends at 3:55 PM Central (4:55 PM Eastern), which leaves about five ticks. Optional and free: extend the cron job to 5 PM Central for more retries.
-- If every tick is missed, the next morning records the close and catches up values. It does not invent a decision that should have been made before the open.
-- Open **Lab**, then **System**, and confirm `ETF model` and `Alt data events` say Done. Charts and the replay report appear then.
-- The next morning, check that **SEC 13D** appears under **Data sources** in System. It needs `MIDAS_SEC_USER_AGENT`, which the live fund already uses.
+- If the release lands between a close and the next open, both funds move at that close within a few ticks, and their first orders fill at the next open. Otherwise they move at the next close.
+- **ETFs** shows the same-day replay moving forward overnight. It needs about 100 visits, so roughly a night.
+- Open **Lab**, then **System**, and confirm the jobs say Done and that **SEC 13D** appears under data sources the next morning.
 - Watch Render memory. The local demo peaked near 81 MB for the whole engine, but the real v4 engine averaged 255 to 299 MB of 512 MB in December.
 
 ## Stop or undo
 
-- **Stop v5 only:** set `MIDAS_V5_ENABLED=false` in Render. Main funds continue and v5 records stay.
+- **Stop v5:** set `MIDAS_V5_ENABLED=false` in Render. The old funds never stopped, and v5 records stay.
 - **Undo the site:** republish the previous Netlify deploy.
 - **Undo the engine:** roll back in Render. The old version ignores `v5:` keys. Do not delete them; they are the forward record.
 
-## Decisions kept for the owner
+## Checked before release
 
-1. **Release.** Merging is a production deploy.
-2. **The ETF main fund.** It still runs `analog-v1`, which the audit found trails buy-and-hold. Recommended: leave it as a control and review `adaptive-etf-v5` after 60 forward sessions.
-3. **Two faults in the alt data main fund.** It cannot read the SEC's daily index, and it misses almost every defence contract. Details are in the [audit](AUDIT.md). Recommended: fix both together under a new rules version, so the old record stays clean.
+- The handover and daily run on a real TiDB 7.5 server over TLS, and on SQLite.
+- The overnight scan against live SEC and USAspending: 61 seconds, 49 MB.
+- Every engine and site test, and both browser checks.
 
-Expect the new company experiment to buy rarely. The historical study found nothing that beats costs, so the model now asks for more.
+## Not checked before release
 
-## Not verified before release
-
-- The Schedule 13D reader inside the running engine. By hand it read 17 of 27 real filings from six days in December 2026 and refused the rest with a reason.
-- v5 against live Alpaca responses, live TiDB and Render's memory limit. Tests use recorded shapes, SQLite and synthetic prices.
+- v5 against live Alpaca responses. Tests use recorded shapes and synthetic prices.
+- Render's real memory use with v5.
+- Whether a holding in the real funds is waiting for a trusted price, which would delay that fund's handover. The Home page says so if it happens.

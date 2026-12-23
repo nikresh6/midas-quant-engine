@@ -59,6 +59,10 @@ with sync_playwright() as p:
         page.get_by_role('group', name='Show').get_by_role('button', name='More than one sign').click()
         rows = page.locator('.feed li'); rows.first.wait_for()
         assert all('Seen with' in t for t in rows.all_inner_texts()), 'every row here must name its other evidence'
+        # Each fund says who has run it, what limits it, and how its old rules have done since.
+        for name, text in (('Home', 'Did changing strategy help?'), ('Alt data', 'Who has run it'), ('ETFs', 'Same-day trading, earning its place')):
+            open_page(name); expect(body).to_contain_text(text)
+        assert data.json()['funds']['quant']['strategy']['id'] == 'adaptive-etf-v5' and len(data.json()['funds']['quant']['strategies']) == 2
         # Every market and every strategy draws its own chart, and it answers the pointer and the keyboard.
         open_page('ETFs')
         lenses = page.get_by_role('group', name='Strategy to show').get_by_role('button')

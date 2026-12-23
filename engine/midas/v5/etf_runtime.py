@@ -51,6 +51,11 @@ def next_open_deadline(calendar, session, now):
     return local.date().isoformat() >= session
 
 
+def lease(key, now):
+    """Three attempts an hour, so a long outage cannot use up the night. Saved sessions never rerun."""
+    return f'{key}:{now.astimezone(NY):%d%H}'
+
+
 def clean(x, digits=6):
     if isinstance(x, dict):
         return {k: clean(v, digits) for k, v in x.items()}
@@ -233,7 +238,7 @@ def run_step(store, broker, calendar, now=None, history=None):
         state = store.get_state(STATE)
     if state['last_session'] and state['last_session'] >= expected:
         return {'status': 'already_saved'}
-    key = 'v5:etf:'+expected
+    key = lease('v5:etf:'+expected, now)
     if not store.claim_job(key):
         return {'status': 'already_running_or_complete'}
     try:

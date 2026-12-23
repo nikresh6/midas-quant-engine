@@ -459,7 +459,16 @@ def tick(now=None):
                     outcomes.append({'job':'early-contract-score',**result})
         except Exception as exc:
             outcomes.append({'job':'early-contract-score','status':'failed','error_type':type(exc).__name__})
-    # v5 shadow research: isolated keys, leases and ledgers; no broker orders.
+    # What became public overnight, read before the open. It changes no fund.
+    if supplied_now is None:
+        try:
+            from .experimental_funds import overnight
+            result=overnight(store,Alpaca(),calendar,datetime.now(timezone.utc))
+            if result['status'] not in ('outside_window','already_running_or_complete','already_saved','waiting_for_close'):
+                outcomes.append({'job':'funds:overnight',**result})
+        except Exception as exc:
+            outcomes.append({'job':'funds:overnight','status':'failed','error_type':type(exc).__name__})
+    # v5: isolated keys, leases and ledgers; no broker orders. It runs both main funds.
     # Runs after the committed fund sessions it reads. Dated replay never enters.
     if supplied_now is None:
         try:

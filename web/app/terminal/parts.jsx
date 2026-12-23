@@ -5,10 +5,10 @@ import {finite, pct} from "../../lib/v5.mjs";
 const TERMS = {
   spy: ["SPY, the line to beat", "SPY is one fund that holds 500 of the largest US companies. Anyone can buy it and do nothing. If MiDAS cannot beat it, the cleverness is not paying off."],
   edge: ["Expected gain over SPY", "MiDAS's best guess of how much more the stock will return than SPY over the next 20 trading days, before costs."],
-  chance: ["Chance of beating costs", "How likely it is that the gain over SPY is bigger than the cost of trading. The new model needs 70% before it buys."],
+  chance: ["Chance of beating costs", "How likely it is that the gain over SPY is bigger than the cost of trading. MiDAS needs 70% before it buys."],
   independent: ["Independent evidence", "Two signs are independent when neither could have caused or copied the other. Two reports of the same news are not."],
   history: ["Historical simulation", "A replay on old prices. It is good for rejecting ideas. It cannot prove one, because whoever chose the rules had seen the past."],
-  experiment: ["Experiment", "A model with its own pretend $10,000. It never trades your funds. It must beat a fair rival first, and then you decide."],
+  experiment: ["Experiment", "A model with its own pretend $10,000. To reach a fund it must pass on past prices, then in a live trial, then in a small pilot. A brand-new strategy also needs your approval."],
   similar: ["Similar markets", "MiDAS compares today's trend, swings and recent fall with every past day, keeps the closest twelve, and looks at what each simple rule earned next."],
   swings: ["Price swings", "How much the price usually moves in a day. Bigger swings mean bigger surprises, in both directions."],
   overfit: ["Why MiDAS does not pick the best setting", "Try enough settings and one always looks brilliant by luck. So MiDAS fixes the setting first and tests it afterwards."],

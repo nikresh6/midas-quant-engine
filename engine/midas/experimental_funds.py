@@ -1,7 +1,7 @@
 """Separate forward-only experimental funds. No broker orders or real money.
 Persist actual observations and simulated fills in TiDB; no retrospective signals.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from math import isfinite
 from copy import deepcopy
 from . import simulation as sim
@@ -114,6 +114,68 @@ def discovery(store,now):
         store.complete_job(key,'failed',{'error_type':type(exc).__name__})
         log.exception('midas_funds discovery failed')
         return {'status':'failed'}
+
+
+OVERNIGHT='experimental-funds:overnight:v1'
+
+def preopen_window(calendar,now):
+    """(session just closed, today) from 6:00 until the open on a trading day, else None."""
+    local=now.astimezone(NY);today=local.date().isoformat()
+    row=next((r for r in calendar if r['date']==today),None)
+    previous=max((r['date'] for r in calendar if r['date']<today),default=None)
+    if not row or not previous:return None
+    hour,minute=map(int,row['open'][:5].split(':'))
+    return (previous,today) if 360<=local.hour*60+local.minute<hour*60+minute else None
+
+def overnight(store,broker,calendar,now):
+    """Collect what became public since the last close, with the same context the close uses.
+
+    Changes no fund. The close job still reads every one of these events itself.
+    """
+    window=preopen_window(calendar,now)
+    if not window:return {'status':'outside_window'}
+    session,today=window
+    found=discovery(store,now)
+    local=now.astimezone(NY)
+    if local.hour*60+local.minute<540:return found
+    saved=store.get_state(OVERNIGHT) or {}
+    if saved.get('session')==session and saved.get('today')==today:return {'status':'already_saved'}
+    state=read_funds(store) or {}
+    alt=state.get('alternative') or {}
+    if alt.get('last_session')!=session:return {'status':'waiting_for_close'}
+    key='funds:overnight:'+today+f':{local.hour}'
+    if not store.claim_job(key):return {'status':'already_running_or_complete'}
+    try:
+        from .alternative_ingestion import MAX_CLOSE_EVENTS,fundamentals
+        from . import alternative_alpha as alpha
+        from .event_scoring import recent_moves
+        scan=store.get_state(SCAN_KEY) or {}
+        seen=set(alt.get('seen') or [])
+        events=[deepcopy(e) for e in scan.get('events') or [] if e.get('id') and e['id'] not in seen]
+        events.sort(key=lambda e:(e.get('observed_at',''),e['id']),reverse=True)
+        events=events[:MAX_CLOSE_EVENTS]
+        day=date.fromisoformat(session)
+        context={};symbols={e['symbol'] for e in events}|{'SPY'}
+        moves=recent_moves(broker,symbols,day,now,context)
+        for symbol,c in context.items():
+            if symbol in moves and 'SPY' in moves:c['relative_five_session_move']=moves[symbol]-moves['SPY']
+        facts,_=fundamentals(store,[e for e in events if not e.get('research_only')],COMPANIES,now)
+        history=alpha.context_history([*events,*(state.get('events') or [])],now)
+        signals=[]
+        for e in events:
+            c=context.get(e['symbol'])
+            e['market_context']=c
+            if e['symbol'] not in COMPANIES and not e.get('research_only'):e['expanded_universe_eligible']=bool(c and c.get('liquidity_proxy_passed'))
+            signals.append({'signal_id':e['id'],**{k:e.get(k) for k in ('symbol','source','observed_at','event_date','title','url','amount','amount_kind','publication_date',
+                'transaction_dates','reporting_owners','items','market_context','expanded_universe_eligible','revision_detected')},
+                'fundamentals':facts.get(e['symbol']),'source_assessment':alpha.assessment(e,day,now,history,moves.get(e['symbol'])),'research_only':bool(e.get('research_only'))})
+        store.set_state(OVERNIGHT,{'session':session,'today':today,'recorded_at':now.isoformat(),'signals':signals,'scan_checked_at':scan.get('checked_at')})
+        store.complete_job(key,'completed',{'count':len(signals)})
+        return {'status':'completed','count':len(signals)}
+    except Exception as exc:
+        store.complete_job(key,'failed',{'error_type':type(exc).__name__})
+        log.exception('midas_funds overnight failed')
+        return {'status':'failed','error_type':type(exc).__name__}
 
 
 def prices(broker, symbols, day, now):

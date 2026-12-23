@@ -91,7 +91,7 @@ function Chances() {
   return <><h1>When is a guess worth acting on?</h1><p className="lead">MiDAS never knows what a stock will do. It has a best guess, and it knows how unsure it is. Both matter.</p>
     <EdgeDistribution edge={edge} sd={sd} cost={20} probability={p} needed={.7} />
     <div className="slides"><label className="slide"><span>Best guess: <b>{pct(edge / 1e4)}</b></span><input type="range" min="-50" max="200" step="5" value={edge} onChange={e => setEdge(+e.target.value)} /></label><label className="slide"><span>How unsure: <b>± {(sd / 100).toFixed(2)}%</b></span><input type="range" min="20" max="200" step="5" value={sd} onChange={e => setSd(+e.target.value)} /></label></div>
-    <p className="verdict" aria-live="polite">{share(p)} chance of beating the 0.2% cost. {p >= .7 ? "The new model would buy." : "The new model would pass. It needs 70%."}</p><h2>Notice this</h2><p>A big guess with big doubt can be worse than a small guess you trust. When MiDAS finds a second sign it does not understand, its doubt grows. So an unproven pair can make it less likely to buy, not more.</p></>;
+    <p className="verdict" aria-live="polite">{share(p)} chance of beating the 0.2% cost. {p >= .7 ? "MiDAS would buy." : "MiDAS would pass. It needs 70%."}</p><h2>Notice this</h2><p>A big guess with big doubt can be worse than a small guess you trust. When MiDAS finds a second sign it does not understand, its doubt grows. So an unproven pair can make it less likely to buy, not more.</p></>;
 }
 const PAGE = {found: Found, together: Together, luck: Luck, average: Average, chance: Chances};
 export default function Learn({id}) {

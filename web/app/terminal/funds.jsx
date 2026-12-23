@@ -50,7 +50,7 @@ function Holdings({portfolio}) {
 }
 function legacyPortfolio(old) {
   const holdings = Object.entries(old.positions || {}).map(([symbol, p]) => { const mark = p.mark ?? p.entry, value = p.qty * mark; return {symbol, value, weight: value / old.equity, return: mark / p.entry - 1, opened: p.entry_session}; });
-  return {holdings, fills: [...(old.trades || [])].reverse().map(t => ({...t, id: t.fill_id, decided: t.intent_session, dollars: t.notional, raw_price: true}))};
+  return {holdings, fills: [...(old.trades || [])].reverse().map(t => ({...t, id: t.fill_id, decided: t.intent_session, dollars: t.notional, raw_price: !t.strategy}))};
 }
 
 function Family({family, v5, legacy}) {
@@ -67,16 +67,16 @@ function Family({family, v5, legacy}) {
       {aligned.dates.length > 1 ? <Lines dates={aligned.dates} series={aligned.series} baseline={100} height={320} label="Fund comparison" /> : <Quiet>The comparison starts once every book has two recorded closes.</Quiet>}
     </Section>
     <div className="split even">
-      <Section title={etf ? "Your ETF fund" : "Your alt data fund"} note="It keeps its original rules. No experiment has changed it.">
+      <Section title={etf ? "Your ETF fund" : "Your alt data fund"} note={v5?.funds?.[etf ? "quant" : "alternative"] ? `It now runs ${etf ? "the risk-balanced strategy" : "the relationship learner"}. This is one unbroken account since the start.` : "It moves to its new strategy at the next completed close."}>
         {old ? <><div className="fund-value"><Roll className="value" text={usd(old.equity)} /><Change value={old.equity / old.capital - 1}>{pct(old.equity / old.capital - 1)} since start</Change></div>
           {old.valuation_complete === false && <p className="note warn">One or more prices are missing, so this value is not complete.</p>}
           {legacyBook.holdings.length ? <Table label="Main fund holdings" head={["Holding", {label: "Value", num: true}, {label: "Since entry", num: true}]}>{legacyBook.holdings.map(h => <tr key={h.symbol}><td><b>{h.symbol}</b></td><td className="n">{usd(h.value, 0)}</td><td className="n"><Change value={h.return}>{pct(h.return, 1)}</Change></td></tr>)}</Table> : <Quiet>All cash. No opportunity has met its rules.</Quiet>}
           <h3>Recorded trades</h3><Fills fills={legacyBook.fills} portfolio={etf ? "quant-primary" : "alternative-primary"} />
-          <Depth from="analyst"><p className="note">This older ledger uses raw prices, so it leaves out dividends. The v5 books include them.</p></Depth>
+          <Depth from="analyst"><p className="note">Results from the old rules use raw prices and leave out dividends. Everything since the switch includes them.</p></Depth>
           <p className="actions"><a className="text-button" href="/classic">Open the full v4 records</a></p>
         </> : <Quiet>The main fund record could not be read. Its saved history is not affected.</Quiet>}
       </Section>
-      <Section title={etf ? "The adaptive model's books" : "The relationship model's book"} note="Separate $10,000 books. They start at release and never copy past trades.">
+      <Section title="The clean test books" note="Separate $10,000 books that began with cash. They judge each strategy without your fund's old holdings.">
         {chosen ? <><Segments label="Model book" small value={book} onChange={setBook} options={books.map(([k, p]) => ({value: k, label: p.label}))} />
           <div className="fund-value"><Roll className="value" text={usd(chosen.equity)} /><Change value={chosen.total_return}>{pct(chosen.total_return)} over {plural(chosen.sessions, "session")}</Change></div>
           <p className="note">{chosen.policy}</p><Holdings portfolio={chosen} />
@@ -87,7 +87,7 @@ function Family({family, v5, legacy}) {
           <h3>Recorded trades</h3><Fills fills={chosen.fills} portfolio={book} /></> : <Quiet>The model book starts with the first completed close after release.</Quiet>}
       </Section>
     </div>
-    {etf && state && <Section title="Before anyone considers a change" note={state.promotion.note}><ul className="checks">{state.promotion.checks.map((c, i) => <li key={c.label}><Check passed={c.passed} delay={i * 90} /><span>{c.label}</span><b>{i === 0 ? c.value : pct(c.value, 1)}</b></li>)}</ul></Section>}
+    {etf && state && <Section title="Has timing earned anything?" note={state.promotion.note}><ul className="checks">{state.promotion.checks.map((c, i) => <li key={c.label}><Check passed={c.passed} delay={i * 90} /><span>{c.label}</span><b>{i === 0 ? c.value : pct(c.value, 1)}</b></li>)}</ul></Section>}
     <div className="split even"><Section title="Waiting for the next open"><Planned v5={etf ? {etf: state} : {thesis: state}} /></Section>
       <Section title="Missed closes">{state?.gaps?.length ? <ul className="plain">{state.gaps.slice(-6).reverse().map((g, i) => <li key={i}><b>{g.from ? `${day(g.from)} to ${day(g.to)}` : plural(g.sessions.length, "session")}</b><p>{g.effect}</p></li>)}</ul> : <Quiet>None. Every close since the start was recorded on time.</Quiet>}</Section></div>
     {!etf && <p><button className="text-button" onClick={() => go("alt")}>Browse every idea, including the ones it passed on</button></p>}
@@ -97,7 +97,7 @@ function Family({family, v5, legacy}) {
 function Intraday({data}) {
   if (!data) return <Section title="Intraday experiment"><Quiet>No session recorded yet. It starts on the first trading day after release and waits for 14 prior days of 30-minute prices.</Quiet></Section>;
   const latest = data.marks.at(-1);
-  return <><Section title="Intraday experiment" aside={<Evidence kind="live" />} note="Buys SPY or QQQ only when the price leaves its ordinary range for that time of day. Always in cash overnight. Its own $10,000, never part of a fund.">
+  return <><Section title="Intraday experiment" aside={<Evidence kind="live" />} note="Buys SPY or QQQ only when the price leaves its ordinary range for that time of day. Always in cash overnight. This is its own $10,000. The ETF fund can use it only after it passes each step.">
       <div className="fund-value"><Roll className="value" text={usd(data.equity)} /><Change value={data.equity / data.capital - 1}>{pct(data.equity / data.capital - 1)} over {plural(data.history.length, "session")}</Change></div>
       <Lines dates={data.history.map(h => h.session)} series={[{key: "i", label: "Intraday book", token: "--c1", values: data.history.map(h => h.equity)}]} baseline={data.capital} format={v => usd(v, 0)} label="Intraday book value" height={230} />
       <p className="note">Free market data arrives 15 minutes late, so each half-hour is judged about 16 to 21 minutes afterwards and filled later still. That delay may erase the effect. This book exists to find out.{data.missed ? ` ${plural(data.missed, "session")} had to be closed out late.` : ""}</p>

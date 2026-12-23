@@ -90,6 +90,17 @@ export function visibleMarkers(markers, dates, portfolios) {
 
 // ---------- the two funds, told simply ----------
 
+/** The two main funds as they stand. Once a fund has moved to a new strategy, its unbroken record replaces
+ *  the old one, and the old rules stay available as a control. */
+export function mainFunds(legacy, v5) {
+  const f = legacy?.experimental_funds, moved = v5?.funds || {}, spy = [moved.alternative?.spy, moved.quant?.spy].filter(Boolean).sort((a, b) => a.last_session < b.last_session ? 1 : -1)[0];
+  if (!moved.alternative && !moved.quant) return legacy;
+  return {...legacy, experimental_funds: {...f, alternative: moved.alternative || f?.alternative, quant: moved.quant || f?.quant, controls: {alternative: f?.alternative, quant: f?.quant},
+    benchmarks: {...f?.benchmarks, "alternative-benchmark-v1": spy}}};
+}
+/** What a recorded trade did to the position. Old records traded whole positions only. */
+export const tradeVerb = t => t.side === "buy" ? t.weight_before > .0005 ? "Added" : "Bought" : t.weight_after > .0005 ? "Trimmed" : "Sold";
+
 /** Both funds and SPY from their first shared complete close, each set to $10,000 there. Gaps stay gaps. */
 export function fundRace(legacy) {
   const f = legacy?.experimental_funds;
@@ -106,7 +117,10 @@ export const ruleName = k => RULES[k] || "stay in cash";
 /** Why the ETF fund traded, from the stored evidence. Says so when the record is too old to explain itself. */
 export function etfReason(reason) {
   const m = reason?.math_evidence;
-  if (!m) return reason?.title || "The old record did not store a reason.";
+  if (!m) {
+    const t = reason?.title || "", cut = /^Base weight (\d+%), cut to (\d+%)/.exec(t), set = /^Risk-balanced weight (\d+%)/.exec(t);
+    return cut ? `Its share went from ${cut[1]} to ${cut[2]}, because a timing rule it trusts says step aside.` : set ? `Its share is set at ${set[1]} by how much its price swings.` : t || "The old record did not store a reason.";
+  }
   const n = m.match_count;
   if (/^Too few/.test(m.reason || "")) return `Only ${n} past markets looked like this one, too few to judge.`;
   if (/^No positive/.test(m.reason || "")) return `After ${n} similar past markets, no simple rule made money. So it stays in cash.`;
@@ -125,7 +139,7 @@ export function owned(ledger, benchmark) {
   return Object.entries(ledger?.positions || {}).map(([symbol, p]) => {
     const mark = finite(p.mark) ? p.mark : null, cost = p.qty * p.entry;
     return {symbol, cost, value: mark === null ? null : p.qty * mark, gain: mark === null ? null : mark / p.entry - 1, spy: between(spy, p.entry_session, ledger.last_session),
-      since: p.entry_session, stale: Boolean(p.mark_stale), reason: p.reason || {}};
+      since: p.entry_session, weight: p.weight, stale: Boolean(p.mark_stale), reason: p.reason || {}};
   }).sort((a, b) => (b.value || 0) - (a.value || 0));
 }
 
@@ -147,15 +161,16 @@ export function decisions(legacy, v5, limit = 40) {
   for (const [fund, ledger] of [["alt", f?.alternative], ["etf", f?.quant]]) {
     const cost = {}, spy = legacyCurve(f?.benchmarks?.["alternative-benchmark-v1"]);
     for (const t of ledger?.trades || []) {
-      const row = {key: t.fill_id, fund, date: t.session, symbol: t.symbol, verb: t.side === "buy" ? "Bought" : "Sold", price: t.price, dollars: t.notional};
+      const row = {key: t.fill_id, fund, date: t.session, symbol: t.symbol, verb: tradeVerb(t), price: t.price, dollars: t.notional};
       const story = t.side === "buy" && fund === "alt" ? theses.get(`${t.symbol}:${t.session}`) : null;
       row.ref = fund === "etf" ? {page: "etfs", id: t.symbol} : story ? {page: "alt", id: story.id} : null;
       if (t.side === "buy") { cost[t.symbol] = {paid: t.notional, session: t.session, ref: row.ref}; row.text = fund === "etf" ? etfReason(t.reason) : story?.title ? about(t.symbol, story.title) + "." : (t.reason?.title || "The old record did not store a reason."); }
       else {
-        const b = cost[t.symbol], made = b ? t.notional - b.paid : null, market = b ? between(spy, b.session, t.session) : null;
+        // A partial or carried-over position has its own recorded gain, which a buy-to-sell SPY window would not match.
+        const b = cost[t.symbol], kept = finite(t.realized), made = kept ? t.realized : b ? t.notional - b.paid : null, market = b && !kept ? between(spy, b.session, t.session) : null;
         row.ref ||= b?.ref || null; row.made = made;
         const result = finite(made) ? `${made < 0 ? "Lost" : "Made"} ${usd(Math.abs(made), 0)}${finite(market) ? `, ${usd(Math.abs(made - b.paid * market), 0)} ${made >= b.paid * market ? "more" : "less"} than SPY` : ""}. ` : "";
-        row.text = result + (fund === "etf" ? etfReason(t.reason) : t.reason?.title ? t.reason.title + "." : "");
+        row.text = result + (fund === "etf" ? etfReason(t.reason) : t.reason?.title ? t.reason.title.replace(/\.$/, "") + "." : "");
       }
       out.push(row);
     }

@@ -2,7 +2,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {flushSync} from "react-dom";
 import "./terminal/terminal.css";
-import {ETFS, ETF_NAMES, PAGES, day, parseRoute, routeHash, stamp} from "../lib/v5.mjs";
+import {ETFS, ETF_NAMES, PAGES, day, mainFunds, parseRoute, routeHash, stamp} from "../lib/v5.mjs";
 import {App, Drawer, Icon, Segments, transition, useResource} from "./terminal/ui";
 import Home from "./terminal/home";
 import Alt from "./terminal/alt";
@@ -54,8 +54,9 @@ export default function Terminal() {
   }, []);
   const setLevel = useCallback(next => { document.documentElement.dataset.level = next; try { localStorage.setItem("midas-level", next); } catch {} transition(() => flushSync(() => applyLevel(next))); }, []);
   const context = useMemo(() => ({level, theme, go, inspect: setDetail}), [level, theme, go]);
+  const funds = useMemo(() => mainFunds(legacy.data, v5.data), [legacy.data, v5.data]);
   const refresh = () => { v5.reload(); legacy.reload(); lab.reload(); };
-  const busy = v5.loading || legacy.loading, page = route.page, View = VIEWS[page][1], waking = (!v5.data && !v5.error) || (["home", "alt"].includes(page) && !legacy.data && !legacy.error);
+  const busy = v5.loading || legacy.loading, page = route.page, View = VIEWS[page][1], waking = (!v5.data && !v5.error) || (["home", "alt"].includes(page) && !legacy.data && !legacy.error && !v5.data?.funds?.quant);
   const nav = <nav aria-label="Main">{PAGES.map(p => <button key={p} aria-current={p === page ? "page" : undefined} onClick={() => go(p)}>{p === page && <span className="nav-thumb" aria-hidden="true" />}<Icon name={p} /><span>{VIEWS[p][0]}</span></button>)}</nav>;
   return <App.Provider value={context}><div className="terminal">
     <a className="skip" href="#content" onClick={e => { e.preventDefault(); document.getElementById("content").focus(); }}>Skip to content</a>
@@ -68,7 +69,7 @@ export default function Terminal() {
       {v5.data?.fixture?.synthetic && <p className="banner" role="note"><b>Demonstration data.</b> Prices, companies' events and results here are invented for testing. None of it is market evidence.</p>}
       {v5.error && <p className="banner warn" role="status">{v5.data ? `Could not refresh. Showing values fetched ${stamp(v5.at)}.` : v5.error === "Not recorded yet" ? "The engine is running an older version without the v5 models. The original funds still work." : `The engine did not answer. ${v5.error}. Nothing is estimated while it is away.`} <button className="text-button" onClick={refresh}>Try again</button></p>}
       {waking ? <div className="deck waking"><span className="pulse">Reading the saved research</span><p>The free server sleeps between jobs. The first visit can take up to a minute.</p></div>
-        : <div className="page" data-page={page}><View id={route.id} v5={v5.data} legacy={legacy.data} laboratory={lab.data} labError={lab.error} legacyError={legacy.error} /></div>}
+        : <div className="page" data-page={page}><View id={route.id} v5={v5.data} legacy={funds} laboratory={lab.data} labError={lab.error} legacyError={legacy.error} /></div>}
       <footer><span>{v5.data?.etf?.last_session ? `Last recorded close ${day(v5.data.etf.last_session, true)}.` : ""}</span><span>Paper money only. Research, not investment advice.</span></footer>
     </main>
     <Drawer open={Boolean(detail)} onClose={() => setDetail(null)} title={detail?.title || "Detail"}>{detail?.body}</Drawer>

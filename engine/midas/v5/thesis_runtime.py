@@ -11,7 +11,7 @@ import numpy as np
 from ..alternative_history import price_context
 from ..forward_evidence import HORIZONS, outcome
 from . import ledger as book, ownership, relations, thesis as model
-from .etf_runtime import bar_maps, clean, next_open_deadline
+from .etf_runtime import bar_maps, clean, lease, next_open_deadline
 from .feed import publish
 
 STATE = 'v5:thesis:state:v6'
@@ -227,7 +227,7 @@ def follow(state, session, view, book_='open'):
     """Judge every held thesis again with today's records and today's beliefs, and keep the trail."""
     events = []
     for symbol, item in state[book_].items():
-        if not item.get('entry_session'):
+        if not item.get('entry_session') or not item.get('entry_case'):
             continue
         now_ = clean(model.reassess(item, session, state['companies'].get(symbol, ()), view))
         known = {n['other'] for u in item['updates'] for n in u['new']}
@@ -299,11 +299,28 @@ def choose(state, theses, ledger, banned):
 
 
 def fetch_bars(broker, symbols, sessions, now):
-    data = {}
-    names = sorted(symbols | {'SPY'})
-    for i in range(0, len(names), 25):
-        data.update(broker.daily_bars(names[i:i+25], start=sessions[0]+'T00:00:00+00:00', now=now, feed='sip'))
-    return data
+    """Adjusted daily bars. SEC writes share classes as BRK-B and Alpaca as BRK.B.
+
+    One symbol Alpaca refuses must not hide the others, so a refused batch is split.
+    A symbol that still fails is simply missing, and its last value is kept as unpriced.
+    """
+    names = {s.replace('-', '.'): s for s in sorted(symbols | {'SPY'})}
+
+    def load(batch):
+        try:
+            return broker.daily_bars(batch, start=sessions[0]+'T00:00:00+00:00', now=now, feed='sip')
+        except Exception as exc:
+            if not any(code in str(exc) for code in ('HTTP 400', 'HTTP 422')):
+                raise
+            if len(batch) == 1:
+                log.warning('v5 prices refused for one symbol')
+                return {}
+            half = len(batch)//2
+            return {**load(batch[:half]), **load(batch[half:])}
+    data, order = {}, list(names)
+    for i in range(0, len(order), 25):
+        data.update(load(order[i:i+25]))
+    return {names.get(s, s): rows for s, rows in data.items()}
 
 
 def step(state, journals, bars_raw, now, calendar):
@@ -430,7 +447,7 @@ def run_step(store, broker, calendar, now=None):
     if not journals:
         return {'status': 'waiting_for_source_session'}
     session = journals[-1]['session']
-    key = 'v5:thesis:'+session
+    key = lease('v5:thesis:'+session, now)
     if not store.claim_job(key):
         return {'status': 'already_running_or_complete'}
     try:

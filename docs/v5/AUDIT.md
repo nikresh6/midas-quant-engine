@@ -39,7 +39,7 @@ Later the same day the model was run on the five ETFs it really trades, in two t
 
 ## Faults in the main company fund, found later
 
-Checked against live SEC and USAspending data on 23 December 2026. **Neither is fixed**, because each fix changes what the fund buys and needs the owner's approval and a new rules version.
+Checked against live SEC and USAspending data on 23 December 2026. **Both are now fixed**, with the owner's approval, under `alternative-ingestion-v4`.
 
 **It cannot read the SEC's daily index.** The file's heading says `File Name` and its dates look like `20261218`. `alternative_ingestion.parse_index` expects `Filename` and `2026-12-18`, so it rejects every file. The files of February 2024 and December 2025 have the same format, so this is not new. The fund still sees filings through the SEC's latest-filings feed while the engine is awake. Whatever it misses while asleep is never picked up.
 
@@ -47,6 +47,8 @@ Checked against live SEC and USAspending data on 23 December 2026. **Neither is 
 
 The v5 reader for 5% owners had the first fault too. That is fixed, and it then read 17 of 27 real filings from six days. The other ten were refused with a reason: eight name companies with more than one listed ticker.
 
+**After the fix.** The live daily files for 21 and 22 December gave 837 and 743 matching filings, where none could be read before. One full read of eight award dates found 98 defence awards at followed companies. The delay is real, so the model treats those awards as old news. The Pentagon often announces them sooner.
+
 ## What was left alone
 
-The main funds, their rules and their records. The old models are now controls: replacing them quietly would erase the comparison that shows whether v5 is any better.
+The old funds' rules and records. They keep running as controls. The main funds have since moved to the v5 strategies in one recorded handover, so the comparison that shows whether v5 is any better still exists.

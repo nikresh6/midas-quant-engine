@@ -12,19 +12,19 @@ An autonomous research laboratory with two $10,000 paper funds. It writes down w
 
 ## What runs
 
-| | Main fund (unchanged from v4) | v5 models running beside it |
+| | Strategy now | Before the handover, now a control |
 |---|---|---|
-| **ETF fund** (SPY, QQQ, IWM, TLT, GLD) | Historical matching, `analog-v1` | `adaptive-etf-v5`: a risk-balanced portfolio that timing rules may only reduce after earning trust |
-| **Alt data fund** | 75-point event score | `thesis-v6`: expected return against SPY. It learns when signals matter, alone and together, from every event including rejections |
-| **Intraday** | None | `intraday-noise-v1`: SPY and QQQ, separate $10,000, flat every close |
+| **ETF fund** (SPY, QQQ, IWM, TLT, GLD) | `adaptive-etf-v5`: a risk-balanced portfolio that timing rules may only reduce after earning trust | `analog-v1`: follow what worked after similar past markets |
+| **Alt data fund** | `thesis-v6`: expected return against SPY. It learns when signals matter, alone and together, from every event including rejections | `event-points-v1`: a 75-point event score |
+| **Same-day trading** | `intraday-noise-v1`: its own $10,000. It can earn at most 10% of the ETF fund, after passing a replay, a live trial and a pilot | None |
 
-v5 books are shadow portfolios. They never change a main fund. After 60 forward sessions a checklist decides whether a person should review one.
+Each fund is one account for life. The strategy running it can change. Every trade names the strategy that made it, and past results are never recalculated. [How a strategy earns, keeps or loses a fund](docs/v5/METHOD.md#the-main-funds).
 
 ## Three kinds of result, never mixed
 
 1. **Forward simulation.** Decided before the outcome, filled in software at the next open with costs. This is the evidence that counts.
 2. **Historical simulation.** A replay on old prices. It can reject an idea but cannot prove one.
-3. **Broker paper fill.** Confirmed by Alpaca's paper account. v5 produces none.
+3. **Broker paper fill.** Confirmed by Alpaca's paper account. MiDAS produces none unless the owner turns it on.
 
 ## Layout
 

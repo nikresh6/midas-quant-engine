@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {about, bp, checksAt, clock, decisions, edgeCurve, enginePath, etfReason, fundRace, legacyCurve, marketPlace, owned, parseRoute, patternName, pct, rebase, routeHash, share, usd, visibleMarkers} from "../lib/v5.mjs";
+import {about, bp, checksAt, clock, decisions, edgeCurve, enginePath, etfReason, fundRace, legacyCurve, mainFunds, marketPlace, owned, parseRoute, patternName, pct, rebase, routeHash, share, usd, visibleMarkers} from "../lib/v5.mjs";
 
 test("proxy only forwards known resources", () => {
   assert.equal(enginePath(["overview"]), "/v1/v5/overview");
@@ -86,4 +86,25 @@ test("market checks never pass or fail on a value that is not known", () => {
   const early = checksAt("momentum", {close: [1, 2, 3], indicators: {}}, 2);
   assert.ok(early.length === 4 && early.every(c => c.passed === null)); const slow = checksAt("trend_filter", {close: [5], indicators: {sma_slow: [null], sma_fast: [null]}}, 0);
   assert.ok(slow.every(c => c.passed === null)); assert.deepEqual(checksAt("nothing", {close: [1]}, 0), []);
+});
+
+test("a moved fund shows its new record, keeps the old one as a control, and changes nothing before the move", () => {
+  const old = funds(), spy = {...curve(10000, 10000, 10500, 11000), last_session: "2026-01-04"}, moved = {...curve(10000, 10100, null, 10300), spy};
+  assert.equal(mainFunds(old, {funds: {alternative: null, quant: null}}), old); assert.equal(mainFunds(null, null), null);
+  const x = mainFunds(old, {funds: {alternative: moved, quant: null}});
+  assert.equal(x.experimental_funds.alternative, moved); assert.equal(x.experimental_funds.quant, old.experimental_funds.quant); assert.equal(x.experimental_funds.controls.alternative, old.experimental_funds.alternative);
+  assert.equal(Math.round(fundRace(x).last.alt), 10300);
+  assert.equal(mainFunds(null, {funds: {alternative: moved, quant: moved}}).experimental_funds.benchmarks["alternative-benchmark-v1"], spy, "the funds still show if the old record cannot be read");
+});
+test("partial trades say what they did and use their own recorded gain", () => {
+  const t = (id, side, before, after, extra) => ({fill_id: id, symbol: "SPY", side, session: `2026-01-0${id}`, notional: 100, price: 1, weight_before: before, weight_after: after, reason: {title: "Why."}, ...extra});
+  const rows = decisions(funds({}, {trades: [t(1, "buy", 0, .1), t(2, "buy", .1, .2), t(3, "sell", .2, .1, {realized: -4}), t(4, "sell", .1, 0, {realized: 7})]}), null).reverse();
+  assert.deepEqual(rows.map(r => r.verb), ["Bought", "Added", "Trimmed", "Sold"]);
+  assert.match(rows[2].text, /^Lost \$4\. Why\.$/); assert.match(rows[3].text, /^Made \$7\./);
+});
+
+test("risk-balanced reasons are put in plain words", () => {
+  assert.match(etfReason({title: "Base weight 18%, cut to 14% because trusted rules stand aside: breakout"}), /from 18% to 14%/);
+  assert.match(etfReason({title: "Risk-balanced weight 21%. No timing rule has earned the right to reduce it here."}), /set at 21%/);
+  assert.equal(etfReason({title: "Something else"}), "Something else");
 });

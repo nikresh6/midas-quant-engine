@@ -6,7 +6,7 @@ MiDAS is a paper-only quantitative research platform. Its value is an honest rec
 
 - Merge, deploy, or change production data or environment variables. Merging to `main` deploys the engine: Render auto-deploys it.
 - Turn on `MIDAS_PAPER_ORDERS_ENABLED` or `MIDAS_AUTO_PAPER_ENABLED`, or loosen any order control.
-- Promote a model into a main fund.
+- Put a brand-new strategy in charge of a main fund, or loosen a promotion gate, loss limit or position limit. The steps already written in `v5/funds.py` and `v5/sleeve.py` run by themselves: earned timing, stepping down, loss limits, and the same-day pilot.
 
 Never at all: live-money trading, committed credentials, or logged secrets.
 
@@ -18,12 +18,13 @@ Never at all: live-money trading, committed credentials, or logged secrets.
 4. **Compare with a fair control**, not only SPY. For timing, that is the same portfolio without timing. For stock picking, it is SPY at the same exposure.
 5. **Missing is not zero.** A failed feed, a missing price or a skipped session is shown as a gap. Never fill it in.
 6. **Label evidence** as forward simulation, historical simulation or broker paper fill. Never add them together.
-7. Report uncertainty. Do not annualise less than a year.
+7. A main fund's past belongs to the strategy that made it. A change of strategy is a handover at one recorded close, frozen in the same write.
+8. Report uncertainty. Do not annualise less than a year.
 
 ## Code rules
 
 - `engine/midas/v5/` is isolated. It writes only keys beginning `v5:` through `commit_v5`, `state_once` and `set_state`, and imports no order function. A test enforces the last point.
-- Each job in `v5/jobs.py` fails alone. v5 must never stop a main fund from running.
+- Each job in `v5/jobs.py` fails alone. `v5/funds.py` runs the two main funds. The old v2 funds keep running as controls and are never written by v5.
 - Render Free has 512 MB and sleeps. Keep to NumPy, bound every request, response and stored list, and make every job safe to repeat or resume.
 - Alpaca's free plan gives live IEX only. Consolidated (SIP) bars must be at least 15 minutes old. Limit: 200 calls a minute.
 - Storage keys are at most 120 characters. Hash long ids; do not cut them.

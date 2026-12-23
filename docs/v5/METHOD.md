@@ -144,9 +144,9 @@ Each becomes a number from 0 to 1. Unknown stays unknown.
 - Each thesis records its exits first: trailing SPY by about twice normal noise, a distress filing, the chance falling below 50%, or 20 sessions passing.
 - Each session, new events at the company are linked in and the chance is recomputed. The record keeps what came from new events apart from what came from learning elsewhere.
 - The original decision is never edited.
-- v5 also follows the main fund's positions this way, but **only watches**. The main fund still buys on its original points and sells after 28 days, and the site says when the new model would have passed.
+- The alt data fund follows its real holdings this way and acts on those exits. Holdings bought under the old rules also keep their promised 28-day sale.
 
-Congressional, 13D and general 8-K events cannot open positions.
+General 8-K events never open positions. Lawmakers' purchases and new large owners start the same way, but may open one once MiDAS's own live results show that the source alone has a positive effect that holds up. Past data is not enough.
 
 **Large new owners.** Anyone who passes 5% of a company and may seek to influence it must file a Schedule 13D within five business days. MiDAS reads each new one the next morning: the stake, the date it passed 5%, and the stated purpose. It then measures the return against SPY at 1, 5, 10, 20 and 60 sessions.
 
@@ -160,17 +160,48 @@ Congressional, 13D and general 8-K events cannot open positions.
 
 ## Intraday experiment: `intraday-noise-v1`
 
-It buys SPY or QQQ when price leaves its usual range for that time of day, checked each half hour, and sells by the close. Free data arrives 15 minutes late, so decisions come 16 to 21 minutes after the bar. That delay may erase the effect, which is why it has its own book and no path into a fund.
+It buys SPY or QQQ when price leaves its usual range for that time of day, checked each half hour, and sells by the close. Free data arrives 15 minutes late, so decisions come 16 to 21 minutes after the bar. That delay may erase the effect, which is why it has its own book and must pass three steps before it gets any of a fund.
+
+## The main funds
+
+Each fund is one $10,000 account for life. `v5/funds.py` runs both.
+
+**Handover.** At the first complete close after release, each fund's exact cash and holdings are copied, checked to half a cent, and frozen in the same write that starts the new record. If any holding lacks a trusted price, the handover waits. The old fund's own waiting orders are left with the old rules. The old fund then keeps running by its old rules as a control.
+
+**Why these two skipped the trial.** The owner approved the first two handovers because the old rules are weak: `analog-v1` trailed buy-and-hold in all ten tests, and the points rule could hardly buy. That is not proof that the replacements earn more.
+
+**How a strategy earns a fund from now on**
+
+1. **History.** Beats a fair control after costs, counting every version tried.
+2. **Forward trial.** 60 sessions with its own money, without faults, large losses or clearly trailing its control.
+3. **Pilot.** A small share for 60 more sessions, then more.
+
+A brand-new strategy also needs the owner's approval once. Learning inside an approved strategy, cutting risk and stepping down need nobody.
+
+**How it loses one.** A strategy is compared with its control over at most the last year. If after 60 sessions it is at least 1% behind, with a t-value of -1.64 or lower, the ETF fund drops timing and the alt data fund stops buying. It returns when it is no longer behind.
+
+**Loss limits**
+
+| Fund | Limit | What happens |
+|---|---|---|
+| ETF | 25% below its high | Holds half as much until it recovers or 60 sessions pass |
+| Alt data | 10% below its high | Stops buying until it recovers or 60 sessions pass. Exits still work |
+
+A tighter brake on the ETF fund was tested once, at 12%. It lowered the return and did not make the worst fall shallower, so it was rejected (trial T6). The 25% limit is deeper than any fall in the tests. It guards against something unlike the past, and no gain is claimed for it. The alt data fund also holds at most 5% in one company when it buys, 15% in one industry, and ten companies.
+
+**News before the open.** From 6:00 AM Eastern the sources are read again. At 9:00 the new events are judged by the same model, tests and limits as the evening's. Orders are recorded before 9:27 and fill at the 9:30 open. If a step runs late, nothing is ordered.
+
+**Same-day trading.** The server replays the exact live rule from January 2019 to November 2026, with the real delay, one month at a time at night. The pass mark was fixed first: earn money after costs, beat holding the same amount without timing, and have at least a 95% chance of not being luck after counting every trial. Then 60 live sessions, then 2.5% of the ETF fund for 60 more, then at most 10%. It is removed for good if the pilot falls 10% or clearly loses.
 
 ## Records
 
 - Dividends and splits are included in v5 ledgers through adjusted returns.
 - Each session is written once. A missed session is recorded as a gap: holdings keep earning, and no decision is invented.
-- All keys start `v5:`. No older record is read for writing or changed.
+- All keys start `v5:`. Older records are read, never changed.
 
-## Review checklist
+## Is timing earning anything?
 
-All three must pass before a person reviews the ETF model. Passing changes nothing by itself.
+The site shows three checks for the ETF model. They are information. Passing changes nothing by itself.
 
 1. 60 forward sessions.
 2. Ahead of its no-timing control by at least one basis point.

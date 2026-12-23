@@ -9,7 +9,7 @@ import Model from "./markets";
 import System from "./system";
 import {Depth, Quiet, Section, Segments, Table, useApp, useResource} from "./ui";
 
-const TABS = {experiments: ["Experiments", "New models with their own $10,000. They never trade your funds."], relationships: ["Relationships", "Every pattern being tested, and the evidence for each."], decisions: ["Decisions", "What happened after MiDAS said yes, and after it said no."], rules: ["Rule tests", "Each market rule replayed on old prices, against a fair rival."],
+const TABS = {experiments: ["Experiments", "Each one keeps its own $10,000, so it can be judged apart from your funds."], relationships: ["Relationships", "Every pattern being tested, and the evidence for each."], decisions: ["Decisions", "What happened after MiDAS said yes, and after it said no."], rules: ["Rule tests", "Each market rule replayed on old prices, against a fair rival."],
   model: ["Market model", "The five-rule model on each market, with every level it computed."], attempts: ["Attempts", "Every idea tried so far, including the ones that failed."], system: ["System", "What ran, what did not, and what each number means."]};
 const KINDS = [{value: "all", label: "All"}, {value: "pair", label: "Pairs"}, {value: "context", label: "Circumstances"}, {value: "condition", label: "Pairs in context"}, {value: "signal", label: "Single signs"}];
 

@@ -2,7 +2,7 @@
 import {day, finite, plural, stamp} from "../../lib/v5.mjs";
 import {Evidence, Quiet, Section, Table} from "./ui";
 
-const JOBS = {"v5:etf": "ETF model", "v5:thesis": "Alt data events", "v5:intraday": "Intraday experiment", "v5:ownership": "New large owners", funds: "Main funds", daily: "Daily research", hourly: "Hourly research", midday: "Midday research"};
+const JOBS = {"v5:etf": "ETF model", "v5:thesis": "Alt data events", "v5:intraday": "Intraday experiment", "v5:ownership": "New large owners", funds: "Old rules and data sources", "v5:fund": "Main funds", "v5:preopen": "News before the open", daily: "Daily research", hourly: "Hourly research", midday: "Midday research"};
 const jobName = k => Object.entries(JOBS).find(([p]) => k?.startsWith(p))?.[1] || k;
 const WORD = {completed: "Done", failed: "Failed", running: "Running", ok: "Working", partial: "Partly working", failing: "Failing", unavailable: "Unavailable", unhealthy: "Not working"};
 const good = s => ["completed", "ok", "connected", "operational"].includes(s);
