@@ -6,7 +6,7 @@ MiDAS is a paper-only quantitative research platform. Its value is an honest rec
 
 - Merge, deploy, or change production data or environment variables. Merging to `main` deploys the engine: Render auto-deploys it.
 - Turn on `MIDAS_PAPER_ORDERS_ENABLED` or `MIDAS_AUTO_PAPER_ENABLED`, or loosen any order control.
-- Put a brand-new strategy in charge of a main fund, or loosen a promotion gate, loss limit or position limit. The steps already written in `v5/funds.py` and `v5/sleeve.py` run by themselves: earned timing, stepping down, loss limits, and the same-day pilot.
+- Put a brand-new strategy in charge of a main fund, or loosen a promotion gate, loss limit or position limit. The steps already written in `v5/funds.py` and `v5/sleeve.py` run by themselves: earned timing, stepping down, loss limits, and the same-day share of Adaptive Quant.
 
 Never at all: live-money trading, committed credentials, or logged secrets.
 
@@ -24,7 +24,7 @@ Never at all: live-money trading, committed credentials, or logged secrets.
 ## Code rules
 
 - `engine/midas/v5/` is isolated. It writes only keys beginning `v5:` through `commit_v5`, `state_once` and `set_state`, and imports no order function. A test enforces the last point.
-- Each job in `v5/jobs.py` fails alone. `v5/funds.py` runs the two main funds. The old v2 funds keep running as controls and are never written by v5.
+- Each job in `v5/jobs.py` fails alone. `v5/funds.py` runs Alternative Data and Balanced ETF. `v5/adaptive.py` runs Adaptive Quant; its pure rules in `v5/quant.py` are shared with the historical study. The old v2 funds keep running as controls and are never written by v5.
 - Render Free has 512 MB and sleeps. Keep to NumPy, bound every request, response and stored list, and make every job safe to repeat or resume.
 - Alpaca's free plan gives live IEX only. Consolidated (SIP) bars must be at least 15 minutes old. Limit: 200 calls a minute.
 - Storage keys are at most 120 characters. Hash long ids; do not cut them.
@@ -34,7 +34,9 @@ Never at all: live-money trading, committed credentials, or logged secrets.
 
 ## Interface rules
 
-- Three depths: Simple, Analyst, Math. Simple must stand alone, in plain words.
+- One plain page that stands alone for a beginner. More detail opens in place, through "Explain strategy" and "View detailed analysis". No global level switch.
+- Every fund page answers five questions first: how is it doing, what does it own, why, what is next, what has it learned.
+- Label every number that is not a paper trade: signal only, historical simulation or experiment.
 - Colours are tokens in `web/app/terminal/terminal.css`. Tokens read by the charts must be six-digit hex.
 - Motion answers an action. Everything works with reduced motion, by keyboard, and at 390 px wide.
 

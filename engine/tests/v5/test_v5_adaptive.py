@@ -123,6 +123,25 @@ def test_limits_and_refusals():
             assert q.size(p, unit)*unit <= .01+1e-12
 
 
+def test_a_second_book_never_inherits_sizes_from_the_first():
+    ideas = [{'id': s, 'symbol': s, 'strategy': 'trend', 'probability': p, 'unit': .03} for s, p in zip(q.UNIVERSE, (.9, .85, .8, .75, .7, .65, .4, .4, .4, .4))]
+    q.choose(ideas, {})
+    again = [{**x, 'probability': .8+.01*n} for n, x in enumerate(ideas)]
+    q.choose(again, {})
+    sized = [x for x in again if x.get('size')]
+    assert all(x['refused'] is None for x in sized) and len(sized) <= q.LIMITS['count'] and sum(x['size'] for x in sized) <= 1+1e-9
+
+
+def test_a_crowded_day_is_still_recorded(store):
+    # Ten markets that rise together set off many strategies at once. Both books must stay inside their limits.
+    from conftest import make_market
+    data = make_market(N+30, 5, q.UNIVERSE)
+    for i in range(N, N+25):
+        assert close(store, data, i)['status'] == 'completed'
+    for l in store.get_state(a.STATE)['ledgers'].values():
+        book.check(l)
+
+
 def test_loss_limits_step_down_and_recover():
     s = {'high': 10_000.}
     assert a.loss_scale(s, 9_500.)[1] == 1. and a.loss_scale(s, 8_700.)[1] == .5 and a.loss_scale(s, 7_900.)[1] == 0.

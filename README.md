@@ -1,22 +1,22 @@
 # MiDAS
 
-An autonomous research laboratory with two $10,000 paper funds. It writes down what it decided and why before the outcome is known, then grades itself, including on the ideas it turned down.
+An autonomous research laboratory with three $10,000 paper funds. It writes down what it decided and why before the outcome is known, then grades itself, including on the ideas it turned down.
 
 **Paper money only.** No code in MiDAS can place a live order. Broker paper orders are off by default. No strategy here has been shown to beat its benchmark.
 
 ![Home](docs/ui/v5-home-dark.png)
 
-![An investment thesis](docs/ui/v5-thesis-dark.png)
+![Adaptive Quant, one ETF](docs/ui/v5-quant-dark.png)
 
 *Screenshots use invented demonstration data.*
 
 ## What runs
 
-| | Strategy now | Before the handover, now a control |
-|---|---|---|
-| **ETF fund** (SPY, QQQ, IWM, TLT, GLD) | `adaptive-etf-v5`: a risk-balanced portfolio that timing rules may only reduce after earning trust | `analog-v1`: follow what worked after similar past markets |
-| **Alt data fund** | `thesis-v6`: expected return against SPY. It learns when signals matter, alone and together, from every event including rejections | `event-points-v1`: a 75-point event score |
-| **Same-day trading** | `intraday-noise-v1`: its own $10,000. It can earn at most 10% of the ETF fund, after passing a replay, a live trial and a pilot | None |
+| Fund | Question | Strategy now | Its control |
+|---|---|---|---|
+| **Alternative Data** | Do insider purchases, contracts and other public records say anything useful? | `thesis-v7`: expected return against SPY. Small test positions let it learn from real entries, and it learns from every rejection too | SPY at the same exposure, and the old points rule |
+| **Balanced ETF** (SPY, QQQ, IWM, TLT, GLD) | Can spreading money by risk give a smoother ride? | `adaptive-etf-v5`: a risk-balanced portfolio that timing rules may only reduce after earning trust | The same portfolio without timing, and `analog-v1` |
+| **Adaptive Quant** (ten ETFs) | Can trading strategies matched to the market beat simply holding? | `adaptive-quant-v1`: six daily strategies, and one same-day strategy that starts with 5% | A book that buys every setup, and SPY |
 
 Each fund is one account for life. The strategy running it can change. Every trade names the strategy that made it, and past results are never recalculated. [How a strategy earns, keeps or loses a fund](docs/v5/METHOD.md#the-main-funds).
 
@@ -26,17 +26,19 @@ Each fund is one account for life. The strategy running it can change. Every tra
 2. **Historical simulation.** A replay on old prices. It can reject an idea but cannot prove one.
 3. **Broker paper fill.** Confirmed by Alpaca's paper account. MiDAS produces none unless the owner turns it on.
 
+Neither historical test of the active strategies found an edge. [Results, including the failures](docs/v5/METHOD.md#adaptive-quant-adaptive-quant-v1).
+
 ## Layout
 
 ```
 engine/midas/        FastAPI engine. v5/ holds the new models, isolated from v1 to v4
 engine/tests/        Regression tests. v5/ holds the new ones
-web/app/page.jsx     The site: Home, Alt data, ETFs, Learn, Lab
+web/app/page.jsx     The site: Overview, Alternative Data, Balanced ETF, Adaptive Quant, Research Lab
 web/app/classic/     The v4 workspace, still served at /classic
 docs/v5/             Audit, method and release plan
 ```
 
-Hosting stays on free tiers: Render (engine), Netlify (site), TiDB (records), cron-job.org (a tick every five minutes on trading weekdays), Alpaca paper (prices).
+Hosting stays on free tiers: Render (engine), Netlify (site), TiDB (records), cron-job.org (a tick every five minutes), Alpaca paper (prices).
 
 ## Run it locally with demonstration data
 

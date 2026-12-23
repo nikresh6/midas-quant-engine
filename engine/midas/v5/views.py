@@ -4,7 +4,7 @@ Everything here comes from recorded state. Nothing is fetched, and nothing is de
 """
 from datetime import date, timedelta
 import numpy as np
-from . import adaptive, alt_study, etf_runtime as etf, funds, intraday_study, ledger as book, ownership, quant as q, relations, sleeve, thesis as model, thesis_runtime as alt
+from . import adaptive, alt_study, announced, etf_runtime as etf, funds, intraday_study, ledger as book, ownership, quant as q, relations, sleeve, thesis as model, thesis_runtime as alt
 
 WINDOW = 120
 STAGE_ORDER = {'trade': 0, 'setup': 1, 'followed': 2, 'close': 3, 'under_way': 4, 'quiet': 5}
@@ -113,15 +113,16 @@ FINE = {'ok', 'completed', 'partial', 'empty', 'cached', 'not_modified'}
 
 def sources(store):
     """What each source collects, whether it answered, and whether anything it found has mattered."""
-    from ..early_contracts import KEY
+    from ..early_contracts import DOD, KEY
     old = store.get_state(funds.OLD['alternative']) or {}
     scanned, early = old.get('sources') or {}, (store.get_state(KEY) or {}).get('sources') or {}
-    lab = store.get_state(alt.STATE) or alt.initial()
+    lab = alt.current(store) or alt.initial()
     fund = store.get_state(funds.STATE+'alternative') or {}
     tallies, table = model.tally_view(lab['tallies']), relations.table(lab['beliefs'])
     held = {}
     for i in (fund.get('open') or {}).values():
-        held[i.get('source')] = held.get(i.get('source'), 0)+1
+        name = DOD if announced.mine(i.get('id')) else i.get('source')
+        held[name] = held.get(name, 0)+1
     out = []
     for key, (label, plain) in SOURCES.items():
         report = early.get(key) or next((v for k, v in early.items() if k.startswith(key)), None) or scanned.get(key) or {}
@@ -129,18 +130,21 @@ def sources(store):
             own = ownership.status(store) or {}
             report = {'status': own.get('status'), 'checked_at': own.get('checked_at'), 'count': (own.get('last') or {}).get('read')}
         seen, short = lab['beliefs']['by_source'].get(key) or {}, relations.SHORT.get(key)
-        month = (tallies.get('source:'+key) or tallies.get(key) or {}).get('20')
+        # Pentagon announcements are judged as contracts, and shown under their own name.
+        early_one = key == DOD
+        recent = [c for c in lab['recent'] if announced.mine(c['id']) == early_one and (early_one or c['source'] == key)] if key in (DOD, announced.SOURCE) else [c for c in lab['recent'] if c['source'] == key]
+        month = tallies.get('source:announced', {}).get('20') if early_one else (tallies.get('source:'+key) or tallies.get(key) or {}).get('20')
         tiers = [r['tier'] for k, r in table.items() if short and k.startswith(f'signal:{short}:')]
         out.append({'key': key, 'label': label, 'plain': plain, 'status': 'working' if report.get('status') in FINE else 'problem' if report.get('status') else 'not_reported', 'detail': report.get('status'),
-                    'checked_at': report.get('checked_at') or report.get('last_success_at'), 'found': report.get('count', report.get('observations')), 'recent': sum(c['source'] == key for c in lab['recent']),
-                    'learned': seen.get('events', 0), 'result': month, 'held': held.get(key, 0), 'trades': key in model.TRADEABLE,
-                    'counts': 'supported' if 'supported' in tiers else 'possible' if 'possible' in tiers else 'unproven' if short else 'context'})
+                    'checked_at': report.get('checked_at') or report.get('last_success_at'), 'found': report.get('count', report.get('observations')), 'recent': len(recent),
+                    'learned': (month or {}).get('events', 0) if early_one else seen.get('events', 0), 'result': month, 'held': held.get(key, 0), 'trades': early_one or key in model.TRADEABLE,
+                    'counts': 'supported' if 'supported' in tiers else 'possible' if 'possible' in tiers else 'unproven' if short or early_one else 'context'})
     return out
 
 
 def connections(store, limit=12):
     """Companies where different kinds of records appeared close together, newest and richest first."""
-    lab, fund = store.get_state(alt.STATE) or alt.initial(), store.get_state(funds.STATE+'alternative') or {}
+    lab, fund = alt.current(store) or alt.initial(), store.get_state(funds.STATE+'alternative') or {}
     last = lab.get('last_session')
     if not last:
         return {'companies': [], 'singles': 0, 'window': relations.WINDOW_DAYS}
@@ -172,7 +176,7 @@ def connections(store, limit=12):
 
 def signals(store):
     """The alternative data fund's sources, connections, past study and its live test of large insider purchases."""
-    lab = store.get_state(alt.STATE) or alt.initial()
+    lab = alt.current(store) or alt.initial()
     tallies = model.tally_view(lab['tallies'])
     rows = [c for c in lab['recent'] if c.get('large')]
     pending = set(lab['pending_outcomes'])

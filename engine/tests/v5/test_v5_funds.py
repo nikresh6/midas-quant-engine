@@ -231,7 +231,7 @@ def test_switching_v5_off_shows_the_old_funds_again(demo, monkeypatch):
     assert overview(demo)['funds']['quant']['strategy']['id'] == 'adaptive-etf-v5'
     monkeypatch.setenv('MIDAS_V5_ENABLED', 'false')
     x = overview(demo)
-    assert x['funds'] == {'quant': None, 'alternative': None} and x['waiting'] == {}
+    assert x['funds'] == {'quant': None, 'alternative': None, 'adaptive': None} and x['waiting'] == {}
 
 
 def test_dated_keys_fit_the_database(demo):

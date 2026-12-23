@@ -320,6 +320,7 @@ def choose(ideas, held, scale=1., bar=BAR, total=LIMITS['total']):
         why = ('evidence' if x['probability'] < bar else 'held' if s in held else 'full' if len(held) >= LIMITS['count'] else 'loss_limit' if scale <= 0
                else 'room' if min(want, room) < .02 else None)
         x['refused'] = why
+        x.pop('size', None)  # a size from an earlier choice, for another book, must not survive a refusal
         if not why:
             x['size'] = held[s] = min(want, room)
             taken.append(x)

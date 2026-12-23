@@ -18,7 +18,11 @@ function PastCurve({rows}) {
       <text className="axis" x="2" y={H - 6}>{rows[0][0].slice(0, 4)}</text><text className="axis" x={w} y={H - 6} textAnchor="end">{rows.at(-1)[0].slice(0, 4)}</text></svg></div>;
 }
 function Past({q}) {
-  const {data: r} = useResource("/api/v5/quant"), t = q.tested, f = r?.fund.chosen;
+  const {data: r} = useResource("/api/v5/quant"), t = q?.tested, f = r?.fund.chosen;
+  if (!t && !f) return null;
+  return <Replay r={r} f={f} t={t || {...f, trades: r.trades, first: r.first}} />;
+}
+function Replay({r, f, t}) {
   return <Cell title="Would this have worked in the past?" note="The same rules, replayed from 1985 with trading costs. This is a simulation, not a record of real trades." className="sunken" action={<Evidence kind="history" />}>
     <div className="learn-split"><div><p className="lead small">It gave a gentler ride, but not more money. It made {share(t.fund.yearly, 1)} a year. SPY made {share(t.spy.yearly, 1)}.</p>
       <Versus title="Yearly growth" rows={[{key: "own", label: "This fund", value: t.fund.yearly, token: "--violet"}, {key: "same", label: "SPY, same amount invested", value: t.same_exposure.yearly, token: "--ivory-3"}, {key: "spy", label: "SPY", value: t.spy.yearly, token: "--spy"}]} />
@@ -52,7 +56,8 @@ export default function Quant({id, v5, legacy}) {
   if (id) return <Explorer id={id} fund={q} />;
   const idea = "It watches ten ETFs with six trading strategies. It buys when a strategy has a new setup and a decent record, and sits in cash when none does.";
   const steps = [["Read the market", "Each ETF is sorted into one of six moods, from calm climb to sell-off. That says how rough the ride is."], ["Look for a setup", "Six strategies check the ten ETFs after every close. A setup counts only on the day it starts."], ["Ask if it has worked", "MiDAS looks at past trades like this one, in similar markets. If they did not cover costs, it passes."], ["Buy small, with a way out", "Every trade has a rule for selling, a stop below the price and a time limit."], ["Learn from every setup", "Bought or not, each one is followed to its end. The results change what it trusts."]];
-  if (!q) return <div className="deck"><section className="hero"><p className="ticker">Adaptive Quant<span>New fund</span></p><h1>{v5 ? "It starts with $10,000 at the next close." : "The fund record could not be read."}</h1><p className="lead">{idea} {v5 && "Its first trades follow at the open after that. Every trade is simulated, with paper money."}</p></section></div>;
+  if (!q) return <div className="deck"><section className="hero"><p className="ticker">Adaptive Quant<span>New fund</span></p><h1>{v5 ? "It starts with $10,000 at the next close." : "The fund record could not be read."}</h1><p className="lead">{idea} {v5 && "Its first trades follow at the open after that. Every trade is simulated, with paper money."}</p>
+    {v5 && <ol className="explain">{steps.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}</ol>}</section>{v5 && <Past />}</div>;
   const rows = owned(q, q.spy), orders = orderWords(q), near = q.assets.flatMap(a => a.strategies.filter(s => s.stage === "close" && !q.open[a.symbol]).map(s => ({...s, symbol: a.symbol}))).sort((a, b) => a.gap - b.gap).filter((s, i, all) => all.findIndex(x => x.symbol === s.symbol) === i).slice(0, 3), refused = q.decisions.filter(d => d.refused && d.refused !== "held").slice(0, 3);
   return <div className="deck"><FundHero k="quant" ledger={q} benchmark={q.spy} race={race} moves={moves} question={idea} steps={steps} tag={`Opened ${day(q.since, true)}`} />
     <div className="cells two"><Cell title="What it owns, and why">{rows.length ? <ul className="holdings">{rows.map(p => { const o = q.open[p.symbol], n = o?.now; return <Holding key={p.symbol} {...p} name={q.names[p.symbol]} page="quant" id={`${p.symbol}/${o?.strategy || ""}`} why={o ? <>{q.strategies[o.strategy].label}. {q.strategies[o.strategy].idea}{finite(n?.stop) && <small className="stop-line">Sells below {usd(n.stop)}{finite(n.left) ? `, or in ${plural(n.left, "day")} at the latest` : ""}</small>}</> : p.reason.title} />; })}</ul> : <Quiet>Nothing. It is waiting in cash for a setup worth buying.</Quiet>}<p className="cash-line"><span>Cash</span>{share(q.cash / q.equity)} of the fund, {usd(q.cash, 0)}</p></Cell>

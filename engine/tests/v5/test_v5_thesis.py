@@ -298,3 +298,16 @@ def test_long_event_ids_stay_distinct_and_fit_the_key_column():
     assert len(set(ids)) == 3
     assert all(re.fullmatch(r'[A-Za-z0-9:._-]{1,120}', RECORD+i) for i in ids)
     assert thesis.public_id('form4:0001-26-000123') == 'form4:0001-26-000123'
+
+
+def test_the_site_shows_what_was_learned_before_the_new_model_first_runs(store):
+    """Between a release and the next close only the old state exists, or a new state that has not run yet."""
+    import json
+    from midas.v5 import presentation, views
+    assert presentation.overview(store)['thesis'] is None, 'with neither, nothing is claimed'
+    store.set_state(rt.BEFORE, {**rt.initial(), 'version': 'thesis-v6', 'last_session': DAY, 'created_at': 'then', 'updated_at': 'then', 'ledgers': {'thesis-v6': book.empty('thesis-v6')}})
+    for _ in range(2):
+        x = presentation.overview(store)
+        assert x['thesis']['last_session'] == DAY and x['thesis']['portfolio']['equity'] == book.CAPITAL
+        json.dumps([x, views.signals(store), presentation.laboratory(store)], allow_nan=False)
+        store.state_once(rt.STATE, rt.begin(store))

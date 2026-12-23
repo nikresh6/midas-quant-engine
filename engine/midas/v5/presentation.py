@@ -107,7 +107,7 @@ def main_fund(store, family):
 
 def living(store):
     """Every idea the alt data fund holds or held, with its running thesis."""
-    state, lab = store.get_state(funds.STATE+'alternative') or {}, store.get_state(alt.STATE) or {}
+    state, lab = store.get_state(funds.STATE+'alternative') or {}, alt.current(store) or {}
     bare = lambda rows: [{k: v for k, v in o.items() if k != 'entry_case'} for o in rows if o.get('id')]
     if not state.get('last_session'):
         return bare((lab.get('main') or {}).values()), lab.get('main_closed', [])
@@ -116,7 +116,7 @@ def living(store):
 
 def overview(store, now=None):
     now = now or datetime.now(timezone.utc)
-    e, t, i = store.get_state(etf.STATE), store.get_state(alt.STATE), store.get_state(intraday.STATE)
+    e, t, i = store.get_state(etf.STATE), alt.current(store), store.get_state(intraday.STATE)
     journal = store.get_state(etf.JOURNAL+e['last_session']) if e and e.get('last_session') else None
     out = {'generated_at': now.isoformat(), 'fixture': store.get_state('v5:fixture'), 'model': {'etf': engine.VERSION, 'thesis': model.VERSION, 'intraday': intraday.VERSION, 'adaptive': quant.VERSION},
            'feed': (store.get_state(feed.KEY) or {}).get('items', [])[:40], 'etf': None, 'thesis': None, 'intraday': None,
@@ -150,7 +150,7 @@ def overview(store, now=None):
 
 
 def laboratory(store):
-    t = store.get_state(alt.STATE)
+    t = alt.current(store)
     return {'report': store.get_state(etf.REPORT), 'sleeves': engine.SLEEVE_INFO, 'regimes': engine.REGIME_INFO,
             'trials': list(research_log.TRIALS), 'legacy_trials': research_log.legacy_trials(), 'total_trials': research_log.total_trials(),
             'beliefs': model.belief_table(t['beliefs']) if t else model.belief_table(model.initial_beliefs()),
@@ -160,7 +160,7 @@ def laboratory(store):
 
 def relationships(store):
     """What MiDAS has worked out about signals and each other, with every test it is running."""
-    t = store.get_state(alt.STATE)
+    t = alt.current(store)
     beliefs = t['beliefs'] if t else model.initial_beliefs()
     rows = relations.table(beliefs)
     score, h = beliefs['scores'], relations.history()
@@ -231,7 +231,7 @@ def thesis_item(store, identity):
     t = store.get_state(alt.RECORD+identity) or store.get_state(funds.PREOPEN+'item:'+identity)
     if t is None:
         return None
-    state = store.get_state(alt.STATE) or {}
+    state = alt.current(store) or {}
     current = next((c for c in state.get('recent', []) if c['id'] == identity), {})
     held = next((o for o in (state.get('open') or {}).values() if o['id'] == identity), {})
     watched = next((o for rows in living(store) for o in rows if o['id'] == identity), {})

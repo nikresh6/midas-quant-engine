@@ -391,15 +391,17 @@ def assess(signal, session, now, beliefs, historical=False, market=None, found=(
 def headline(signal, a):
     s, source = signal['symbol'], signal['source']
     amount = signal.get('amount')
-    money = f'${amount/1e9:.1f} billion' if finite(amount) and amount >= 1e9 else f'${amount/1e6:.1f} million' if finite(amount) and amount >= 1e6 else f'${amount/1e3:.0f} thousand' if finite(amount) and amount > 0 else 'an undisclosed amount'
+    paid = f'${amount/1e9:.1f} billion' if finite(amount) and amount >= 1e9 else f'${amount/1e6:.1f} million' if finite(amount) and amount >= 1e6 else f'${amount/1e3:.0f} thousand' if finite(amount) and amount > 0 else 'an undisclosed amount'
     if source == 'SEC Form 4':
-        return f'Insider bought {money} of {s}'
+        return f'Insider bought {paid} of {s}'
     if source == 'USAspending':
         ratio = None
         revenue = (((signal.get('fundamentals') or {}).get('facts') or {}).get('revenue') or {}).get('value')
         if finite(revenue) and revenue > 0 and finite(amount):
             ratio = amount/revenue
-        return f'{s} received {money} in federal funding'+(f', {ratio:.1%} of annual revenue' if ratio else '')
+        if signal.get('announced'):
+            return f"The Pentagon announced a {money(signal['announced_value'])} contract for {s}"+(f', {ratio:.1%} of annual revenue now' if ratio else '')
+        return f'{s} received {paid} in federal funding'+(f', {ratio:.1%} of annual revenue' if ratio else '')
     if source == 'SEC 13D':
         stake = signal.get('stake_percent')
         return f'New owner disclosed {stake:.1f}% of {s}' if finite(stake) else f'New owner disclosed a stake above 5% in {s}'
@@ -641,6 +643,7 @@ def score(tallies, thesis, resolved):
     failed = [g['key'] for g in thesis['gates'] if not g['passed']]
     groups = ['all', 'source:'+thesis['source'], 'verdict:'+thesis['verdict']]+(['blocked:'+failed[0]] if failed else [])
     # Every large purchase is counted here, bought or not, so the test cannot flatter itself.
+    groups += (['source:announced'] if str(resolved.get('event_id')).startswith('announced:') else [])
     groups += (['large_insider'] if thesis.get('large') else [])+(['track:'+thesis['track']] if thesis.get('track') and thesis['verdict'] == 'candidate' else [])
     for g in groups:
         t = tallies.setdefault(g, {}).setdefault(h, empty_tally())
