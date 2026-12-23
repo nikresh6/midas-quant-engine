@@ -37,6 +37,16 @@ Later the same day the model was run on the five ETFs it really trades, in two t
 - No price charts, trade markers or intraday research.
 - The README described hosting and missing features that had since changed.
 
+## Faults in the main company fund, found later
+
+Checked against live SEC and USAspending data on 23 December 2026. **Neither is fixed**, because each fix changes what the fund buys and needs the owner's approval and a new rules version.
+
+**It cannot read the SEC's daily index.** The file's heading says `File Name` and its dates look like `20261218`. `alternative_ingestion.parse_index` expects `Filename` and `2026-12-18`, so it rejects every file. The files of February 2024 and December 2025 have the same format, so this is not new. The fund still sees filings through the SEC's latest-filings feed while the engine is awake. Whatever it misses while asleep is never picked up.
+
+**It is almost blind to defence contracts.** The Defense Department's awards appear on USAspending 90 days late. The fund searches only the last 30 days. Over one check, 2 to 9 defence awards of $1 million or more were visible for each 15-day window inside 90 days, then 10,885 for the window just after.
+
+The v5 reader for 5% owners had the first fault too. That is fixed, and it then read 17 of 27 real filings from six days. The other ten were refused with a reason: eight name companies with more than one listed ticker.
+
 ## What was left alone
 
 The main funds, their rules and their records. The old models are now controls: replacing them quietly would erase the comparison that shows whether v5 is any better.

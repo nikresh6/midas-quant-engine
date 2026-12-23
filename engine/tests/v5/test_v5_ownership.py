@@ -15,11 +15,12 @@ def acc(n):
 
 
 def line(cik, form, n, day):
-    return f'{cik}|Name|{form}|{day}|edgar/data/{cik}/{acc(n)}.txt'
+    # The real daily file, checked against EDGAR on 2026-12-23, writes dates without dashes.
+    return f'{cik}|Name|{form}|{day.replace("-", "")}|edgar/data/{cik}/{acc(n)}.txt'
 
 
 def index(day, rows):
-    return '\n'.join(['CIK|Company Name|Form Type|Date Filed|Filename', '---', *rows]).encode()
+    return '\n'.join(['CIK|Company Name|Form Type|Date Filed|File Name', '---', *rows]).encode()
 
 
 def filing(cik=111, stakes=(9.9, 9.9), event='09/03/2026', purpose='Seeks board changes.'):
@@ -56,6 +57,15 @@ def test_joint_filers_are_not_added_together():
     (filing().replace(b'<formData>', b'<!DOCTYPE x [<!ENTITY a "b">]><formData>'), 'unsafe_xml')])
 def test_unusable_filings_give_a_reason_not_an_event(raw, reason):
     assert own.parse_filing(raw, ROW, '2026-09-08', ISSUERS, NOW) == (None, reason)
+
+
+def test_warrants_are_not_a_second_share_class_and_preferred_stock_is_refused():
+    listed = {**ISSUERS, 'ABCW': ISSUERS['ABC'], 'ABC-U': ISSUERS['ABC']}
+    e, _ = own.parse_filing(filing(), ROW, '2026-09-08', listed, NOW)
+    assert e['symbol'] == 'ABC'
+    titled = lambda t: filing().replace(b'<issuerInfo>', f'<securitiesClassTitle>{t}</securitiesClassTitle><issuerInfo>'.encode())
+    assert own.parse_filing(titled('Series B Preferred Stock'), ROW, '2026-09-08', ISSUERS, NOW) == (None, 'not_common_shares')
+    assert own.parse_filing(titled('Class A Common Stock'), ROW, '2026-09-08', ISSUERS, NOW)[0]['symbol'] == 'ABC'
 
 
 def test_missing_stake_and_impossible_date_stay_unknown():
@@ -104,6 +114,15 @@ def test_never_asks_for_an_index_the_live_fund_has_not_fetched(store, edgar):
     edgar(DATES[5], 1, seen=False)
     assert own.run_step(store, None, cal(6), at(DATES[6]))['status'] == 'waiting_for_index'
     assert Client.calls == [] and own.status(store) is None
+
+
+def test_a_file_the_live_fund_reached_but_could_not_read_is_enough(store, edgar):
+    edgar(DATES[5], 1, seen=False)
+    key, tried = sec.PREFIX+'index:'+DATES[5], at(DATES[6]).isoformat()
+    store.set_state(key, {'attempted_at': tried, 'last_error': {'error': 'HTTPError', 'http_status': 403}})
+    assert own.run_step(store, None, cal(6), at(DATES[6]))['status'] == 'waiting_for_index' and Client.calls == []
+    store.set_state(key, {'attempted_at': tried, 'last_error': sec.error(ValueError('invalid EDGAR master index'))})
+    assert own.run_step(store, None, cal(6), at(DATES[6]))['status'] == 'completed'
 
 
 def test_batches_resume_and_a_day_is_written_once(store, edgar):

@@ -4,8 +4,8 @@ Anyone who passes 5% of a company and may seek to influence it must file a 13D
 within five business days. The live fund never reads these. This module does,
 once a day, without touching that fund's queues, records or weights.
 
-It reads an EDGAR daily index only after the live fund has already fetched the
-same file. EDGAR can answer a missing index with 403, and a 403 starts a shared
+It reads an EDGAR daily index only after the live fund has already reached the
+same file, whether or not it could read it. EDGAR can answer a missing index with 403, and a 403 starts a shared
 cooldown that would also stop the live fund's filings.
 """
 from datetime import datetime, timezone
@@ -31,7 +31,8 @@ log = logging.getLogger(__name__)
 def parse_index(raw, day, issuers):
     """Initial 13D filings by a mapped issuer. Each is indexed under both the company and the filer."""
     text = raw.decode('latin-1')
-    if 'CIK|Company Name|Form Type|Date Filed|Filename' not in text:
+    # Daily files say "File Name" and 20261218; the quarterly ones say "Filename" and 2026-12-18.
+    if not re.search(r'^CIK\|Company Name\|Form Type\|Date Filed\|File ?[Nn]ame', text, re.M):
         raise ValueError('invalid EDGAR master index')
     by_cik = {}
     for symbol, row in issuers.items():
@@ -74,9 +75,14 @@ def parse_filing(raw, row, day, issuers, now):
     for node in root.iter():
         node.tag = node.tag.rsplit('}', 1)[-1]
     cik = (root.findtext('.//issuerInfo/issuerCIK') or '').strip()
-    symbols = [s for s, r in issuers.items() if cik.isdigit() and int(r['cik']) == int(cik)]
+    symbols = {s for s, r in issuers.items() if cik.isdigit() and int(r['cik']) == int(cik)}
+    # The SEC lists warrants, units and rights beside the shares they belong to.
+    symbols = sorted(s for s in symbols if not any(s in (base+x, base+'-'+x) for base in symbols for x in ('W', 'WS', 'WT', 'U', 'UN', 'R', 'RT', 'P')))
     if not symbols:
         return None, 'issuer_not_listed'
+    title = (root.findtext('.//securitiesClassTitle') or '').lower()
+    if re.search(r'preferred|warrant|note|debenture', title) and not re.search(r'common|ordinary', title):
+        return None, 'not_common_shares'
     if len(symbols) != 1:
         return None, 'several_share_classes'
     stakes = []
@@ -103,7 +109,7 @@ def parse_filing(raw, row, day, issuers, now):
 
 
 def ready_days(store, calendar, now):
-    """Completed sessions whose index the live fund already holds, oldest first."""
+    """Completed sessions whose index the live fund has already reached, oldest first."""
     today = now.astimezone(NY).date().isoformat()
     recent = [d for d in sorted({r['date'] for r in calendar}) if d < today][-LOOKBACK:]
     out = []
@@ -111,7 +117,8 @@ def ready_days(store, calendar, now):
         if store.get_state(DAY+d):
             continue
         cached = store.get_state(sec.PREFIX+'index:'+d) or {}
-        if cached.get('parsed') and str(cached.get('checked_at', ''))[:10] > d:
+        served = (cached.get('last_error') or {}).get('error') == 'ValueError'
+        if cached.get('parsed') and str(cached.get('checked_at', ''))[:10] > d or served and str(cached.get('attempted_at', ''))[:10] > d:
             out.append(d)
     return out
 
