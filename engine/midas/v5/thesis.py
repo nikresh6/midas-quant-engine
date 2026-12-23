@@ -1,4 +1,4 @@
-"""Evidence-weighted theses for company events (``thesis-v6``).
+"""Evidence-weighted theses for company events (``thesis-v7``).
 
 The v1/v2 models add points until 75/100 means "buy". Points cannot say how
 much an event might be worth, how sure we are, or what would prove us wrong.
@@ -9,7 +9,12 @@ This model answers in the units that matter: expected return versus SPY over
     decision uses P(edge > cost)                learned from EVERY resolved event,
                                                 including the ones that were rejected
 
-v6 replaces v5's fixed bonus for a second positive source. Two positive events
+v7 changes only what is done with an estimate. Sixteen years of past events showed
+that ideas above 70% confidence did no better than ideas between 50% and 70%, so the
+middle group now gets small, capped, exploratory positions. Large insider purchases
+get the same small size as a declared test of one clear question.
+
+v6 replaced v5's fixed bonus for a second positive source. Two positive events
 are not assumed to be stronger than one: see ``relations`` for how that is learned.
 """
 from datetime import date, datetime
@@ -21,7 +26,7 @@ import numpy as np
 from . import relations
 from .stats import phi
 
-VERSION = 'thesis-v6'
+VERSION = 'thesis-v7'
 HORIZON = 20
 COST_BP = 20.
 MIN_PROBABILITY = .70
@@ -29,6 +34,11 @@ MIN_PROBABILITY = .70
 MIN_KEEP = .50
 MAX_POSITION = .05
 MAX_POSITIONS = 10
+# Small positions that exist to learn. Rules fixed on 2026-12-23, before any live result.
+MIN_EXPLORE = .50
+EXPLORE_SIZE, MAX_EXPLORE, MAX_EXPLORING, MAX_PER_SOURCE = .02, .20, 10, 6
+LARGE, MIN_LARGE = 500_000, .30
+TRACKS = {'full': 'Full position', 'explore': 'Small test position', 'large_insider': 'Large insider purchase test'}
 MAX_GROUP = .15
 MAX_AGE_HOURS = 72
 MIN_OBSERVED_FACTORS = .6
@@ -315,6 +325,10 @@ def may_trade(signal, view):
     return not signal.get('research_only') if signal['source'] in TRADEABLE else earned(signal['source'], view)
 
 
+def is_large(signal):
+    return signal.get('source') == 'SEC Form 4' and finite(signal.get('amount')) and signal['amount'] >= LARGE
+
+
 def assess(signal, session, now, beliefs, historical=False, market=None, found=(), view=None):
     source = signal.get('source')
     if source not in FACTORS:
@@ -358,16 +372,20 @@ def assess(signal, session, now, beliefs, historical=False, market=None, found=(
     disagree = bool(move and move['z'] <= -2)
     gate('market_agrees', not disagree, 'The stock has fallen sharply against SPY, which contradicts the thesis.' if disagree
          else 'The price has not contradicted the thesis.')
-    gate('edge', probability >= MIN_PROBABILITY, f'{probability:.0%} chance the edge covers costs; {MIN_PROBABILITY:.0%} is needed.')
+    # A company in distress is not a clean test of insider purchases.
+    large = is_large(signal) and not any(x.get('distress') for x in found)
+    track = 'full' if probability >= MIN_PROBABILITY else 'large_insider' if large and probability >= MIN_LARGE else 'explore' if probability >= MIN_EXPLORE else None
+    needed = MIN_LARGE if large else MIN_EXPLORE
+    gate('edge', track, f'{probability:.0%} confidence that ideas like this cover their costs. A small test position needs {needed:.0%}, a full one {MIN_PROBABILITY:.0%}.')
     size = 0.
     if finite(vol) and vol > 0:
-        size = MAX_POSITION*clip((probability-.5)/.4)*min(1., .30/vol)
+        size = (MAX_POSITION*clip((probability-.5)/.4) if track == 'full' else EXPLORE_SIZE)*min(1., .30/vol)
     passed = all(g['passed'] for g in gates)
     return {'edge_bp': edge, 'uncertainty_bp': sd, 'cost_bp': COST_BP, 'probability': probability,
             'contributions': contributions, 'relations': [p for p in parts if p['kind'] != 'signal' or p['key'] not in {f'signal:{relations.SHORT[source]}:{k}' for k in values}],
             'held_back_bp': sum(p['estimate_bp']-p['counted_bp'] for p in parts), 'context': context, 'columns': row,
             'factors': values, 'known_share': known, 'noise_bp': noise,
-            'reaction': move, 'gates': gates, 'qualified': passed, 'size': size if passed else 0.}
+            'reaction': move, 'gates': gates, 'qualified': passed, 'track': track, 'large': large, 'size': size if passed else 0.}
 
 
 def headline(signal, a):
@@ -527,13 +545,15 @@ def story(signal, a, found, view):
 
 
 def invalidation(a, entry=None):
+    # A test position starts below the full bar, so it closes only when the case has clearly weakened since entry.
+    keep = MIN_KEEP if a.get('track') in (None, 'full') else max(.20, round(a['probability']-.15, 2))
     stop = 2*(a['noise_bp'] or RESIDUAL_BP)/1e4
     return [{'key': 'lag', 'threshold': -stop, 'text': f'It trails SPY by more than {stop:.0%} after entry, twice its normal {HORIZON}-session noise.',
              'closed': f'Closed after trailing SPY by more than {stop:.0%}, the limit written at entry.'},
             {'key': 'distress', 'text': 'The company files an 8-K for bankruptcy, debt acceleration, delisting or unreliable financials.',
              'closed': 'Closed because the company reported a distress event.'},
-            {'key': 'reasoning', 'threshold': MIN_KEEP, 'text': f'New information cuts the chance of beating costs below {MIN_KEEP:.0%}.',
-             'closed': f'Closed because new information cut the chance below {MIN_KEEP:.0%}.'},
+            {'key': 'reasoning', 'threshold': keep, 'text': f'New information cuts the confidence below {keep:.0%}.',
+             'closed': f'Closed because new information cut the confidence below {keep:.0%}.'},
             {'key': 'time', 'sessions': HORIZON, 'text': f'{HORIZON} sessions pass. The thesis was about this window, so the position closes either way.',
              'closed': f'Closed on schedule after {HORIZON} sessions.'}]
 
@@ -620,6 +640,8 @@ def score(tallies, thesis, resolved):
     h = str(resolved['horizon'])
     failed = [g['key'] for g in thesis['gates'] if not g['passed']]
     groups = ['all', 'source:'+thesis['source'], 'verdict:'+thesis['verdict']]+(['blocked:'+failed[0]] if failed else [])
+    # Every large purchase is counted here, bought or not, so the test cannot flatter itself.
+    groups += (['large_insider'] if thesis.get('large') else [])+(['track:'+thesis['track']] if thesis.get('track') and thesis['verdict'] == 'candidate' else [])
     for g in groups:
         t = tallies.setdefault(g, {}).setdefault(h, empty_tally())
         x = resolved['excess_return']

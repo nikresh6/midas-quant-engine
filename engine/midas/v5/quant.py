@@ -197,23 +197,38 @@ def replay(i, enter, leave, fill, limit):
         t = end+1
 
 
+def month_after(closes, slow):
+    """What a regime is supposed to say something about: direction and size of the next moves, in the market's own units."""
+    moves = np.diff(np.log(closes))
+    return float(moves.sum()/(slow*sqrt(len(moves)))), float(log(max(np.std(moves), 1e-6)/slow))
+
+
 # ---------- what the record says ----------
 
-VIEWS = {'all': 'Its whole record', 'regime': 'Its record in this regime', 'similar': 'Its record in similar moments', 'market': 'Its record on this kind of market'}
+VIEWS = {'all': 'Its whole record', 'trend': 'Its record when the market points this way', 'mood': 'Its record when markets are this calm or wild',
+         'regime': 'Its record in this exact regime', 'similar': 'Its record in similar moments', 'market': 'Its record on this kind of market'}
+CELLS = ('trend', 'mood', 'regime', 'market')
 PRIOR, LOCAL, NOISE = .15, .15, 1.
 SHARED = .5
 NEAR = 80
-BAR = .60
+# Below an even chance of covering its costs, a setup is only watched. Above it, better evidence buys more.
+BAR = .50
+# Past trades keep a quarter of their weight, so live results can change the engine's mind within years, not decades.
+PAST = .25
 
 
 def phi(z):
     return .5*(1+erf(z/sqrt(2)))
 
 
-def added(n):
-    """What the n-th trade of one strategy in one month still adds. Such trades share the same market."""
-    size = lambda k: k/(1+(k-1)*SHARED) if k else 0.
-    return size(n)-size(n-1)
+def shared_weight(before, together):
+    """What each of today's trades still adds after `before` others by this strategy this month.
+
+    Trades close together share one market. The weight is set at ENTRY: weighting by the
+    order of closing would favour losers, because they are stopped out first.
+    """
+    count = lambda k: k/(1+(k-1)*SHARED) if k else 0.
+    return (count(before+together)-count(before))/together
 
 
 def shrink(weight, total, centre, prior):
@@ -222,12 +237,18 @@ def shrink(weight, total, centre, prior):
     return (centre/prior**2+total/NOISE**2)/precision, sqrt(1/precision)
 
 
+def places(regime, kind):
+    """Where one trade is filed under each way of sorting markets. Keys are text so they survive JSON."""
+    return {'trend': TRENDS[regime//2], 'mood': 'wild' if regime % 2 else 'calm', 'regime': list(REGIMES)[regime], 'market': kind}
+
+
 def judge(record, regime, kind, near=None):
-    """Four opinions about one strategy. `record` holds weighted sums; `near` is (weight, sum) for similar moments."""
+    """Competing opinions about one strategy. `record` holds weighted sums; `near` is (weight, sum) for similar moments."""
     base, sd = shrink(*record['all'], 0., PRIOR)
     out = {'all': (base, sd)}
-    for name, cell in (('regime', record['regime'].get(regime, (0., 0.))), ('market', record['market'].get(kind, (0., 0.))), ('similar', near or (0., 0.))):
-        out[name] = shrink(*cell, base, LOCAL)
+    for name, key in places(regime, kind).items():
+        out[name] = shrink(*record[name].get(key, (0., 0.)), base, LOCAL)
+    out['similar'] = shrink(*(near or (0., 0.)), base, LOCAL)
     return out
 
 
@@ -238,6 +259,7 @@ def blend(opinions, voice):
 
 
 def voices(scores):
+    """Opinions that expected past results better speak louder."""
     top = max(scores.values())
     raw = {k: exp(max(-50., v-top)) for k, v in scores.items()}
     return {k: v/sum(raw.values()) for k, v in raw.items()}
@@ -250,15 +272,21 @@ def score(opinions, r, weight):
 
 
 def empty_record():
-    return {'all': (0., 0.), 'regime': {}, 'market': {}}
+    return {'all': (0., 0.), **{k: {} for k in CELLS}}
 
 
 def learn(record, regime, kind, r, weight):
     r = max(-3., min(3., r))
     plus = lambda cell: (cell[0]+weight, cell[1]+weight*r)
     record['all'] = plus(record['all'])
-    record['regime'][regime] = plus(record['regime'].get(regime, (0., 0.)))
-    record['market'][kind] = plus(record['market'].get(kind, (0., 0.)))
+    for name, key in places(regime, kind).items():
+        record[name][key] = plus(record[name].get(key, (0., 0.)))
+
+
+def merged(old, new):
+    """The frozen past plus the live record."""
+    add = lambda a, b: (a[0]+b[0], a[1]+b[1])
+    return {'all': add(old['all'], new['all']), **{k: {c: add(old[k].get(c, (0., 0.)), new[k].get(c, (0., 0.))) for c in {*old[k], *new[k]}} for k in CELLS}}
 
 
 def nearby(x, rows, weights, results, count=NEAR):
@@ -273,22 +301,22 @@ def nearby(x, rows, weights, results, count=NEAR):
 
 # ---------- how much to buy ----------
 
-LIMITS = {'position': .25, 'stocks': .75, 'total': 1., 'count': 6, 'risk_low': .005, 'risk_high': .010, 'halve': -.12, 'pause': -.20}
+LIMITS = {'position': .25, 'stocks': .75, 'total': 1., 'count': 6, 'risk_low': .0025, 'risk_high': .010, 'halve': -.12, 'pause': -.20}
 
 
 def size(probability, unit, scale=1.):
-    """Share of the fund, set so that hitting the stop costs 0.5% to 1% of it."""
-    trust = max(0., min(1., (probability-BAR)/.2))
+    """Share of the fund, set so that hitting the stop costs 0.25% to 1% of it."""
+    trust = max(0., min(1., (probability-BAR)/.3))
     return min(LIMITS['position'], (LIMITS['risk_low']+(LIMITS['risk_high']-LIMITS['risk_low'])*trust)/unit)*scale
 
 
-def choose(ideas, held, scale=1., bar=BAR):
+def choose(ideas, held, scale=1., bar=BAR, total=LIMITS['total']):
     """Pick from today's setups, best first. `held` is {symbol: share of the fund}. Every refusal has a reason."""
     held, taken = dict(held), []
     for x in sorted(ideas, key=lambda x: (-x['probability'], x['symbol'], x['strategy'])):
         s, want = x['symbol'], size(x['probability'], x['unit'], scale)
         stocks = sum(v for k, v in held.items() if k in STOCKS)
-        room = min(LIMITS['total']-sum(held.values()), LIMITS['stocks']-stocks if s in STOCKS else 1.)
+        room = min(total-sum(held.values()), LIMITS['stocks']-stocks if s in STOCKS else 1.)
         why = ('evidence' if x['probability'] < bar else 'held' if s in held else 'full' if len(held) >= LIMITS['count'] else 'loss_limit' if scale <= 0
                else 'room' if min(want, room) < .02 else None)
         x['refused'] = why
@@ -296,3 +324,53 @@ def choose(ideas, held, scale=1., bar=BAR):
             x['size'] = held[s] = min(want, room)
             taken.append(x)
     return taken
+
+
+# ---------- one setup, step by step ----------
+
+def conditions(key, i, place, k=-1):
+    """Entry checks for one strategy on day k, each with the two numbers it compares. `gap` counts normal daily moves still missing."""
+    c, v = float(i['close'][k]), float(i['vol'][k])
+    get = lambda name: float(i[name][k])
+    def row(text, have, need, above, kind='price', gap=0.):
+        known = np.isfinite(have) and np.isfinite(need)
+        passed = bool(have > need if above else have < need) if known else None
+        return {'text': text, 'have': have if known else None, 'need': need if known else None, 'above': above, 'kind': kind, 'passed': passed, 'gap': 0. if passed else abs(gap) if known else None}
+    long_run = row('Price above its 200-day average', c, get('a200'), True, gap=(get('a200')/c-1)/v)
+    place = float('nan') if place is None else float(place)
+    return {
+        'trend': [row('20-day average above the 50-day average', get('a20'), get('a50'), True, gap=(get('a50')-get('a20'))/c/v*4), long_run],
+        'momentum': [row('Higher than six months ago', get('r126'), 0., True, 'percent', get('r126')/v), row('Higher than one month ago', get('r21'), 0., True, 'percent', get('r21')/v)],
+        'breakout': [row('Above its highest close of the last 55 days', c, get('high55'), True, gap=(get('high55')/c-1)/v)],
+        'pullback': [row('Two-day strength index below 10', get('rsi2'), 10., False, 'index', (get('rsi2')-10)/25), long_run],
+        'reversion': [row('More than two standard deviations below its 20-day average', c, get('low_band'), False, gap=(c/get('low_band')-1)/v)],
+        'strength': [row('Among the three strongest of the ten', place, 3.5, False, 'rank', (place-3)/2), row('Higher than six months ago', get('r126'), 0., True, 'percent', get('r126')/v)],
+    }[key]
+
+
+def leaving(key, i, place, k=-1):
+    """What would end the trade besides the stop and the time limit."""
+    c, get = float(i['close'][k]), lambda name: float(i[name][k])
+    place = float('nan') if place is None else float(place)
+    have, need, kind = {'trend': (get('a20'), get('a50'), 'price'), 'momentum': (get('r63'), 0., 'percent'), 'breakout': (c, get('low20'), 'price'), 'pullback': (c, get('a5'), 'price'),
+                        'reversion': (c, get('a20'), 'price'), 'strength': (place, 5., 'rank')}[key]
+    return {'text': STRATEGIES[key]['leave'], 'have': have if np.isfinite(have) else None, 'need': need if np.isfinite(need) else None, 'kind': kind}
+
+
+def follow(trade, dates, opening, close, leave):
+    """Where a trade decided on `trade['day']` stands now, worked out from one price record so later corrections cannot distort it."""
+    if trade['day'] not in dates:
+        return {'status': 'unknown'}
+    t, n, limit = dates.index(trade['day']), len(dates), STRATEGIES[trade['strategy']]['limit']
+    if t+1 >= n:
+        return {'status': 'ordered'}
+    start = float(opening[t+1])
+    floor = start*(1-trade['unit'])
+    for j in range(t+1, n):
+        why = 'stop' if close[j] < floor else 'rule' if leave[j] else 'time' if j-t >= limit else None
+        if why:
+            out = {'why': why, 'entry': start, 'stop': floor, 'held': j-t, 'noticed': dates[j]}
+            if j+1 >= n:
+                return {'status': 'leaving', 'price': float(close[-1]), **out}
+            return {'status': 'closed', 'closed': dates[j+1], 'exit': float(opening[j+1]), 'r': result(start, float(opening[j+1]), trade['unit']), 'gain': float(opening[j+1])/start-1, **out}
+    return {'status': 'open', 'entry': start, 'stop': floor, 'held': n-1-t, 'price': float(close[-1]), 'gain': float(close[-1])/start-1, 'left': limit-(n-1-t)}

@@ -44,6 +44,13 @@ def market():
     return make_market()
 
 
+@pytest.fixture(scope='session')
+def ten():
+    """The ten ETFs of the Adaptive Quant fund."""
+    from midas.v5 import quant
+    return make_market(780, 11, quant.UNIVERSE)
+
+
 @pytest.fixture
 def store(tmp_path, monkeypatch):
     monkeypatch.setenv('MIDAS_ENV', 'development')

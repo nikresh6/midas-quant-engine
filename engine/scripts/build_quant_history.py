@@ -1,7 +1,10 @@
-"""Fifty years of evidence for Adaptive Quant (trials Q1 to Q5).
+"""Fifty years of evidence for Adaptive Quant (trials Q1 to Q4).
 
-THE RULES BELOW AND IN ``midas/v5/quant.py`` WERE COMMITTED BEFORE ANY OUTCOME WAS
-COMPUTED. Changing them after seeing results is a new trial for the research log.
+The six strategies, their settings, the stop, the regimes and the prices were committed
+before any outcome was computed (commit 135b998) and have not changed. Three things
+changed after results were seen, and each is a trial in the research log: how trades close
+together are weighted (a mistake that favoured losers), how much evidence a purchase
+needs, and how fast live results may overrule the past.
 
 Prices   Yahoo daily closes adjusted for dividends and splits. Each ETF's own record is
          extended back with the closest older series. An older series has only a daily
@@ -19,8 +22,9 @@ was already famous, so part of this record is why it is famous.
 """
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
+import gzip
 import json
 import sys
 import time
@@ -29,6 +33,7 @@ import requests
 from midas.v5 import quant as q
 
 LAST = '2026-12-22'
+OUT = Path(__file__).parents[1]/'midas'/'v5'
 CHAIN = {'SPY': ('^GSPC',), 'QQQ': ('^NDX', '^IXIC'), 'IWM': ('^RUT', 'PRNHX'), 'EFA': ('SCINX',), 'EEM': ('VEIEX',), 'TLT': ('VUSTX', '^TYX'),
          'GLD': ('GC=F',), 'XLK': ('FSPTX',), 'XLE': ('FSENX',), 'XLF': ('FIDSX',)}
 LABEL = {'^GSPC': 'S&P 500 index', '^NDX': 'Nasdaq 100 index', '^IXIC': 'Nasdaq Composite index', '^RUT': 'Russell 2000 index', 'PRNHX': 'T. Rowe Price New Horizons fund',
@@ -91,6 +96,10 @@ def chain(cache, s):
     return rows, removed
 
 
+def ordinal(days):
+    return np.array([date.fromisoformat(d).toordinal() for d in days], np.int32)
+
+
 class Series:
     def __init__(self, symbol, rows):
         self.symbol, self.dates = symbol, [r[0] for r in rows]
@@ -125,11 +134,14 @@ def collect(series):
                 usual = float(np.mean(drift[1:]))*(t['end']-k-1)/t['unit']
                 out.append({**t, 'symbol': name, 'strategy': key, 'day': day, 'closed': s.dates[t['end']], 'regime': int(s.g[k]), 'x': s.x[k], 'layer': int(s.layer[k]), 'weight': weight, 'usual': usual})
     out.sort(key=lambda t: (t['closed'], t['day'], t['symbol'], t['strategy']))
-    seen = defaultdict(int)
+    seen, groups = defaultdict(int), defaultdict(list)
     for t in out:
-        month = t['strategy'], t['day'][:7]
-        seen[month] += 1
-        t['weight'] *= q.added(seen[month])
+        groups[t['day'], t['strategy']].append(t)
+    for (day, key), found in sorted(groups.items()):
+        w = q.shared_weight(seen[key, day[:7]], len(found))
+        seen[key, day[:7]] += len(found)
+        for t in found:
+            t['weight'] *= w
     return out
 
 
@@ -157,22 +169,22 @@ def walk(trades):
             u = trades[done]
             for v, s in q.score(u['opinions'], u['r'], u['weight']).items():
                 scores[v] += s
-            q.learn(record[u['strategy']], u['regime'], q.KIND[u['symbol']], u['r'], u['weight'])
+            q.learn(record[u['strategy']], u['regime'], q.KIND[u['symbol']], u['r'], u['weight']*q.PAST)
             p = past[u['strategy']]
-            p['x'][p['n']], p['w'][p['n']], p['r'][p['n']] = u['x'], u['weight'], u['r']
+            p['x'][p['n']], p['w'][p['n']], p['r'][p['n']] = u['x'], u['weight']*q.PAST, u['r']
             p['n'] += 1
             done += 1
         p = past[t['strategy']]
         n = p['n']
         t['opinions'] = q.judge(record[t['strategy']], t['regime'], q.KIND[t['symbol']], q.nearby(t['x'], p['x'][:n], p['w'][:n], p['r'][:n]))
-        voice = q.voices(scores)
+        voice = q.voices({v: x*q.PAST for v, x in scores.items()})
         t['edge'], t['doubt'], t['probability'] = q.blend(t['opinions'], voice)
         if not trail or trail[-1]['day'][:4] != t['day'][:4]:
             trail.append({'day': t['day'], **{v: round(x-scores['all'], 3) for v, x in scores.items()}})
     for u in trades[done:]:
         for v, s in q.score(u['opinions'], u['r'], u['weight']).items():
             scores[v] += s
-        q.learn(record[u['strategy']], u['regime'], q.KIND[u['symbol']], u['r'], u['weight'])
+        q.learn(record[u['strategy']], u['regime'], q.KIND[u['symbol']], u['r'], u['weight']*q.PAST)
     return record, scores, trail
 
 
@@ -214,7 +226,7 @@ def fund(series, trades, bar=q.BAR, first=START, last=LAST, blind=False, seed=0)
         ideas = [{**t} for t in starts.get(d, ())]
         if blind:
             for t in ideas:
-                t['probability'] = .7+luck.random()*1e-6
+                t['probability'] = .8+luck.random()*1e-6
         pending = q.choose(ideas, {s: h['value']/equity for s, h in held.items()}, scale, bar)
     return curve, taken
 
@@ -234,30 +246,29 @@ def summary(curve, spy, cut=None):
 
 
 def regimes(series):
-    """Do the regimes say anything about the next month, judged only with earlier years?"""
-    rows, score = defaultdict(list), {'move': 0., 'calm': 0., 'n': 0}
+    """Do the regimes say anything about the next month, judged only with earlier months? Three ways of sorting compete."""
+    ways = {'trend': lambda g: g//2, 'mood': lambda g: g % 2, 'regime': lambda g: g}
+    rows, error, plain, n = defaultdict(list), {w: [0., 0.] for w in ways}, [0., 0.], 0
     for s in series.values():
-        n = len(s.close)
-        known = range(q.WARMUP, n-AHEAD, AHEAD)
-        past = defaultdict(list)
-        for t in known:
-            ahead = float(np.log(s.close[t+AHEAD]/s.close[t]))/(s.i['slow'][t]*np.sqrt(AHEAD))
-            size = float(np.log(np.std(np.diff(np.log(s.close[t:t+AHEAD+1])))/s.i['slow'][t]+1e-9))
-            g = int(s.g[t])
-            everything = [v for c in past.values() for v in c]
-            if len(everything) > 60 and len(past[g]) > 8:
-                for k, name in enumerate(('move', 'calm')):
-                    a = np.mean([v[k] for v in everything])
-                    w = len(past[g])/(len(past[g])+20)
-                    b = w*np.mean([v[k] for v in past[g]])+(1-w)*a
-                    score[name+'_plain'] = score.get(name+'_plain', 0.)+((ahead, size)[k]-a)**2
-                    score[name] += ((ahead, size)[k]-b)**2
-                score['n'] += 1
-            past[g].append((ahead, size))
-            rows[g].append((s.symbol, float(s.close[t+AHEAD]/s.close[t]-1), size))
-    return {'direction_r2': round(1-score['move']/score['move_plain'], 4), 'turbulence_r2': round(1-score['calm']/score['calm_plain'], 4), 'tests': score['n'],
-            'table': {list(q.REGIMES)[g]: {'months': len(v), 'average': round(float(np.mean([x[1] for x in v])), 4), 'rose': round(float(np.mean([x[1] > 0 for x in v])), 3),
-                                           'bad': round(float(np.quantile([x[1] for x in v], .1)), 4)} for g, v in sorted(rows.items())}}
+        past = []
+        for t in range(q.WARMUP, len(s.close)-AHEAD, AHEAD):
+            y, g = q.month_after(s.close[t:t+AHEAD+1], s.i['slow'][t]), int(s.g[t])
+            if len(past) > 60:
+                n += 1
+                for k in (0, 1):
+                    usual = np.mean([v[k] for _, v in past])
+                    plain[k] += (y[k]-usual)**2
+                    for w, f in ways.items():
+                        near = [v[k] for c, v in past if f(c) == f(g)]
+                        trust = len(near)/(len(near)+20)
+                        error[w][k] += (y[k]-(trust*np.mean(near)+(1-trust)*usual if near else usual))**2
+            past.append((g, y))
+            rows[g].append((float(s.close[t+AHEAD]/s.close[t]-1), *y))
+    every = [x for v in rows.values() for x in v]
+    average = lambda some: [round(float(np.mean([x[k] for x in some])), 4) for k in (1, 2)]
+    return {'tests': n, 'skill': {w: {'direction': round(1-e[0]/plain[0], 4), 'swings': round(1-e[1]/plain[1], 4)} for w, e in error.items()}, 'usual': average(every),
+            'table': {list(q.REGIMES)[g]: {'months': len(v), 'average': round(float(np.mean([x[0] for x in v])), 4), 'rose': round(float(np.mean([x[0] > 0 for x in v])), 3),
+                                           'bad': round(float(np.quantile([x[0] for x in v], .1)), 4), 'good': round(float(np.quantile([x[0] for x in v], .9)), 4), 'expected': average(v)} for g, v in sorted(rows.items())}}
 
 
 def matches(s, t, count=MATCHES):
@@ -284,7 +295,7 @@ def similar(series):
     return {'r2': round(1-a/b, 4), 'tests': n}
 
 
-def build(cache, write):
+def build(cache):
     needed = sorted({*q.UNIVERSE, *[p for c in CHAIN.values() for p in c]})
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(lambda s: load(cache, s), needed))
@@ -299,10 +310,10 @@ def build(cache, write):
                              'regimes': {g: mean(c) for n, g in enumerate(q.REGIMES) if len(c := [t for t in rows if t['regime'] == n]) >= 10},
                              'markets': {m: mean(c) for m in q.UNIVERSE if len(c := [t for t in rows if t['symbol'] == m]) >= 10},
                              'decades': {y: mean(c) for y in range(1920, 2030, 10) if len(c := [t for t in rows if int(t['day'][:4])//10*10 == y]) >= 10}} for k in q.KEYS}
-    out['views'] = {'scores': scores, 'voices': q.voices(scores), 'trail': trail}
+    out['views'] = {'scores': scores, 'voices': q.voices({v: x*q.PAST for v, x in scores.items()}), 'trail': trail}
     out['regimes'], out['similar'] = regimes(series), similar(series)
     spy, sims = series['SPY'], {}
-    for name, bar, blind in (('chosen', q.BAR, False), ('looser', .5, False), ('stricter', .7, False), ('no_choice', q.BAR, True)):
+    for name, bar, blind in (('chosen', q.BAR, False), ('stricter', .6, False), ('strictest', .7, False), ('no_choice', q.BAR, True)):
         curve, taken = fund(series, trades, bar, blind=blind)
         sims[name] = {**summary(curve, spy), 'trades': len(taken), 'eras': {f'{a}s': summary(curve, spy, (str(a), str(a+10))) for a in (1985, 1995, 2005, 2015)}}
         if name == 'chosen':
@@ -312,11 +323,26 @@ def build(cache, write):
     return out, series, trades, record
 
 
+def save(out, series, trades, record):
+    """Two small files the live fund loads: numbers for the machine, and a summary for the page."""
+    arrays = {}
+    for name, s in series.items():
+        arrays |= {f'{name}_day': ordinal(s.dates), f'{name}_close': s.close.astype(np.float32), f'{name}_layer': s.layer.astype(np.uint8),
+                   f'{name}_x': np.nan_to_num(s.x).astype(np.float16), f'{name}_g': s.g.astype(np.uint8)}
+    arrays |= {'x': np.array([t['x'] for t in trades], np.float16), 'weight': np.array([t['weight'] for t in trades], np.float32), 'r': np.array([t['r'] for t in trades], np.float32),
+               'strategy': np.array([q.KEYS.index(t['strategy']) for t in trades], np.uint8), 'symbol': np.array([q.UNIVERSE.index(t['symbol']) for t in trades], np.uint8),
+               'regime': np.array([t['regime'] for t in trades], np.uint8), 'day': ordinal([t['day'] for t in trades])}
+    np.savez_compressed(OUT/'quant_history.npz', **arrays)
+    text = json.dumps({**out, 'record': record}, separators=(',', ':'), default=float)
+    (OUT/'quant_history.json.gz').write_bytes(gzip.compress(text.encode(), mtime=0))
+
+
 if __name__ == '__main__':
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
-    out, series, trades, record = build(folder, '--write' in sys.argv)
-    print(json.dumps({k: v for k, v in out.items() if k != 'fund'}, indent=None)[:200])
+    out, series, trades, record = build(folder)
+    if '--write' in sys.argv:
+        save(out, series, trades, record)
     for k, v in out['strategies'].items():
         print(f"{k:10}", {a: (v[a]['n'], v[a]['cases'], v[a]['r'], v[a]['error'], v[a]['wins']) for a in ('all', 'beyond_holding', 'etf', 'older')}, v['all']['days'])
         print('    ', {g: (x['cases'], x['r'], x['error']) for g, x in v['regimes'].items()})

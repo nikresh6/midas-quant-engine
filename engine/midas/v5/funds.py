@@ -14,7 +14,7 @@ from math import sqrt
 from time import monotonic
 import logging
 import numpy as np
-from . import engine, etf_runtime as etf, ledger as book, relations, sleeve, thesis as model, thesis_runtime as alt
+from . import engine, etf_runtime as etf, ledger as book, relations, thesis as model, thesis_runtime as alt
 from .etf_runtime import bar_maps, clean, lease, next_open_deadline
 from .feed import publish
 
@@ -24,7 +24,7 @@ JOURNAL = 'v5:fund:session:'
 PREOPEN = 'v5:fund:preopen:'
 OLD = {'quant': 'simulation:family:v2:quant', 'alternative': 'simulation:family:v2:alternative'}
 SPY_HOLD = 'alternative-benchmark-v1'
-NAMES = {'quant': 'ETF fund', 'alternative': 'Alt data fund'}
+NAMES = {'quant': 'Balanced ETF', 'alternative': 'Alternative Data'}
 STRATEGIES = {
     'analog-v1': {'label': 'Similar markets', 'policy': 'Each ETF was all in or all out, following the rule that did best after similar past markets.'},
     'event-points-v1': {'label': 'Points rule', 'policy': 'Bought an event scoring 75 points or more and sold after 28 days.'},
@@ -32,10 +32,12 @@ STRATEGIES = {
                         'policy': 'Holds all five ETFs, less of whatever swings more. A timing rule can only cut a holding after stepping aside has paid.'},
     'risk-balanced-v5': {'label': 'Risk balanced, no timing', 'policy': 'Holds all five ETFs, less of whatever swings more.'},
     'thesis-v6': {'label': 'Relationship learner', 'policy': 'Buys when what it has learned gives at least a 70% chance of beating costs. Every purchase has written exits.'},
+    'thesis-v7': {'label': 'Relationship learner, with small tests', 'policy': 'Buys a full position at 70% confidence. Below that, promising ideas and large insider purchases get small test positions, at most 20% of the fund together.'},
 }
-FIRST = {'quant': ('analog-v1', 'adaptive-etf-v5'), 'alternative': ('event-points-v1', 'thesis-v6')}
+FIRST = {'quant': ('analog-v1', 'adaptive-etf-v5'), 'alternative': ('event-points-v1', 'thesis-v7')}
 WHY = {'quant': 'The old rules trailed simply holding in all ten tests on real prices. This is a simpler, better understood way to hold the same five ETFs. It is not proof that the new strategy earns more.',
-       'alternative': 'The old points rule could not learn from its own results. The new model learns from every event, bought or not. It has not proven an edge, so it may hold mostly cash for months.'}
+       'alternative': 'The old points rule could not learn from its own results. The new model learns from every event, bought or not. It has not proven an edge, so most of its positions are small tests.'}
+WHY_TESTS = 'In 16 years of past events, ideas above 70% confidence did no better than ideas between 50% and 70%. So the bar was not adding quality, and small test positions teach more.'
 # A fall from the fund's high point that changes what it may do. The ETF limit is deeper than
 # anything in the 20-year test, so it only acts when something is unlike that record (trial T6).
 LIMITS = {'quant': {'fall': -.25, 'release': -.15, 'text': 'If the fund falls 25% from its high, it holds half as much until it recovers or 60 sessions pass.'},
@@ -161,8 +163,8 @@ def choose_strategy(family, state, trial, stamp, session):
                                                         else 'New purchases are allowed again.'}][-40:]
 
 
-def switch(state, session, stamp, to, why):
-    state['strategies'] = [*state['strategies'], {'id': to, 'from': session, 'recorded_at': stamp, 'why': why, 'decided_by': 'Automatic rule', 'equity': state['ledger']['equity']}]
+def switch(state, session, stamp, to, why, by='Automatic rule'):
+    state['strategies'] = [*state['strategies'], {'id': to, 'from': session, 'recorded_at': stamp, 'why': why, 'decided_by': by, 'equity': state['ledger']['equity']}]
     state['strategy'] = to
 
 
@@ -276,26 +278,25 @@ def settle_quant(store, state, previous, taken, lab, decision, bars, session, ca
     if sessions[-1] != session:
         raise ValueError('SPY history does not reach the decision session')
     missed(state, sessions, session, stamp)
-    side = state.get('sleeve') or {'share': 0.}
     fills = grow(state, sessions, bars, stamp)
-    earned = sleeve.settle(state['ledger'], side, sleeve.returns(store), previous, session) if previous else 0.
     state['guard'] = guard('quant', state['guard'] or {'on': False, 'sessions': 0, 'reference': state['ledger']['peak']}, state['ledger']['equity'])
     trial = standing(lab['ledgers']['adaptive-etf-v5'], lab['ledgers']['risk-balanced-v5'])
     if not taken:
         choose_strategy('quant', state, trial, stamp, session)
     state['trial'] = trial
-    state['sleeve'] = sleeve.decide(store, side, session)
+    # Same-day trading moved to the Adaptive Quant fund in 5.1. It never held a share of this fund.
+    state.pop('sleeve', None)
     prospective = next_open_deadline(calendar, session, now)
     if prospective:
         key = 'target_weight' if state['strategy'] == 'adaptive-etf-v5' else 'base_weight'
-        scale = (1-state['sleeve']['share'])*(.5 if state['guard']['on'] else 1.)
+        scale = .5 if state['guard']['on'] else 1.
         targets = {**{s: 0. for s in state['ledger']['holdings']}, **{r['symbol']: r[key]*scale for r in decision['assets']}}
         why = etf.reasons(decision, state['strategy'])
         if state['guard']['on']:
             why = {s: {**r, 'title': r['title']+' Halved because the fund reached its loss limit.'} for s, r in why.items()}
         book.plan(state['ledger'], session, targets, stamp, signed(why, state['strategy']), engine.CONFIG['no_trade_band'])
     state.update(last_session=session, updated_at=stamp)
-    record = journal(state, session, stamp, prospective, fills, {'decision_model': decision['model_id'], 'trial': trial, 'sleeve': state['sleeve'], 'sleeve_profit': earned})
+    record = journal(state, session, stamp, prospective, fills, {'decision_model': decision['model_id'], 'trial': trial})
     return save(store, 'quant', state, previous, taken, record, fund_events('quant', fills), now)
 
 
@@ -387,9 +388,9 @@ def opening(t, session, lab, reason_extra=None):
     """The order, its reason and the living thesis that will be re-judged while it is held."""
     a = t['assessment']
     item = {'id': t['id'], 'symbol': t['symbol'], 'title': t['title'], 'decided': session, 'status': 'ordered', 'size': a['size'], 'edge_bp': a['edge_bp'],
-            'uncertainty_bp': a['uncertainty_bp'], 'probability': a['probability'], 'invalidation': t['invalidation'], 'entry_session': None, 'story': t['story'],
+            'uncertainty_bp': a['uncertainty_bp'], 'probability': a['probability'], 'track': a['track'], 'source': t['source'], 'invalidation': t['invalidation'], 'entry_session': None, 'story': t['story'],
             'updates': [], 'entry_case': alt.case(t, lab)}
-    return item, {'title': t['title'], 'thesis_id': t['id'], 'edge_bp': a['edge_bp'], 'probability': a['probability'], **(reason_extra or {})}
+    return item, {'title': t['title'], 'thesis_id': t['id'], 'edge_bp': a['edge_bp'], 'probability': a['probability'], 'track': a['track'], **(reason_extra or {})}
 
 
 def with_orders(ledger):
@@ -424,6 +425,8 @@ def settle_alternative(store, state, previous, taken, lab, source, ideas, early,
     trial = standing(lab['ledgers'][alt.BOOK], lab['ledgers'][alt.BENCHMARK], matched=True)
     if not taken:
         choose_strategy('alternative', state, trial, stamp, session)
+    if state['strategy'] == 'thesis-v6':
+        switch(state, session, stamp, FIRST['alternative'][1], WHY_TESTS, 'Approved by the owner')
     state['trial'] = trial
     going, picks, prospective = leaving(state, lab, source, session, sessions, bars), {}, next_open_deadline(calendar, session, now)
     ideas = [t for t in ideas if t['verdict'] == 'candidate' and not t['historical'] and t['session'] == session]
@@ -439,7 +442,7 @@ def settle_alternative(store, state, previous, taken, lab, source, ideas, early,
         for s, t in picks.items():
             state['open'][s], reasons[s] = opening(t, session, lab)
         book.plan(state['ledger'], session, targets, stamp, signed(reasons, state['strategy']), band=.0025)
-    decisions = [{'id': t['id'], 'symbol': t['symbol'], 'title': t['title'], 'probability': t['assessment']['probability'], 'size': t['assessment']['size'],
+    decisions = [{'id': t['id'], 'symbol': t['symbol'], 'title': t['title'], 'probability': t['assessment']['probability'], 'size': t['assessment']['size'], 'track': t['assessment']['track'],
                   'session': session, 'result': t.get('decision', 'after_the_open')} for t in ideas]
     state['decisions'] = [*decisions, *state.get('decisions', [])][:60]
     state.update(last_session=session, updated_at=stamp)

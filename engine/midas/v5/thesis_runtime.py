@@ -14,12 +14,13 @@ from . import ledger as book, ownership, relations, thesis as model
 from .etf_runtime import bar_maps, clean, lease, next_open_deadline
 from .feed import publish
 
-STATE = 'v5:thesis:state:v6'
-JOURNAL = 'v5:thesis:session:v6:'
+STATE = 'v5:thesis:state:v7'
+BEFORE = 'v5:thesis:state:v6'
+JOURNAL = 'v5:thesis:session:v7:'
 RECORD = 'v5:thesis:item:'
 CHART = 'v5:thesis:chart:'
 SOURCE_JOURNAL = 'simulation:session:v2:alternative:'
-BOOK = 'thesis-v6'
+BOOK = 'thesis-v7'
 BENCHMARK = 'spy-hold-v5'
 KEEP = 160
 MAX_OWNERSHIP_SYMBOLS = 75
@@ -36,17 +37,36 @@ def initial():
             'companies': {}, 'tiers': {}, 'discoveries': [], 'main': {}, 'main_closed': []}
 
 
+CARRIED = ('last_session', 'beliefs', 'pending_outcomes', 'tallies', 'learning', 'gaps', 'ownership_days', 'expired', 'companies', 'tiers', 'discoveries', 'main', 'main_closed', 'recent')
+
+
+def begin(store):
+    """What v6 learned carries over. Its own book does not: v7 has different rules, so it starts at $10,000 again.
+
+    The v6 record stays where it is, unchanged. Its open book is not continued.
+    """
+    old, fresh = store.get_state(BEFORE), initial()
+    if old and old.get('last_session'):
+        fresh.update({k: old[k] for k in CARRIED if k in old})
+        fresh['carried'] = {'from': old['version'], 'session': old['last_session'], 'since': old['created_at'], 'book': {k: old['ledgers']['thesis-v6'][k] for k in ('equity', 'capital')} if 'thesis-v6' in old['ledgers'] else None}
+        for c in fresh['recent']:
+            # An order in the old book is not one in the new book.
+            if c['status'] in ('ordered', 'open', 'candidate'):
+                c['status'] = 'watching'
+    return fresh
+
+
 def compact(t):
     a = t['assessment']
     return {'source': t['source'], 'symbol': t['symbol'], 'session': t['session'], 'verdict': t['verdict'], 'columns': clean(a['columns'], 4),
-            'noise_bp': a['noise_bp'], 'gates': [{'key': g['key'], 'passed': False} for g in a['gates'] if not g['passed']], 'edge_bp': a['edge_bp']}
+            'noise_bp': a['noise_bp'], 'large': a['large'], 'track': a['track'], 'gates': [{'key': g['key'], 'passed': False} for g in a['gates'] if not g['passed']], 'edge_bp': a['edge_bp']}
 
 
 def card(t):
     a = t['assessment']
     return {k: t[k] for k in ('id', 'symbol', 'source', 'title', 'session', 'verdict', 'why_not', 'historical')} | {
         'edge_bp': a['edge_bp'], 'uncertainty_bp': a['uncertainty_bp'], 'probability': a['probability'], 'size': a['size'],
-        'story': t['story'], 'partners': sorted({x['source'] for x in t['links'] if x['kind'] == 'separate'}), 'held_back_bp': a['held_back_bp'],
+        'story': t['story'], 'partners': sorted({x['source'] for x in t['links'] if x['kind'] == 'separate'}), 'held_back_bp': a['held_back_bp'], 'track': a['track'] if t['verdict'] == 'candidate' else None, 'large': a['large'],
         'outcomes': {}, 'status': 'watching' if t['verdict'] != 'candidate' else 'candidate'}
 
 
@@ -272,21 +292,32 @@ def exits(state, journal, session, sessions, bars):
 
 
 def choose(state, theses, ledger, banned):
-    """Largest probability first, within position and group limits."""
+    """Full positions first, then small test positions within their own limits: 20% of the fund, ten names, six from one source."""
     from ..portfolio_risk import SECTORS
     current = book.weights(ledger)
     groups = {}
     for s, w in current.items():
         groups[SECTORS.get(s, 'unknown')] = groups.get(SECTORS.get(s, 'unknown'), 0.)+w
+    small = [i for s, i in state['open'].items() if s in current and i.get('track') in ('explore', 'large_insider')]
+    exploring, count = sum(current[i['symbol']] for i in small), len(small)
+    sources = {}
+    for i in small:
+        sources[i.get('source')] = sources.get(i.get('source'), 0)+1
+    full = len(current)-len(small)-len([s for s in banned if s in current and s not in {i['symbol'] for i in small}])
     picks = {}
-    for t in sorted((t for t in theses if t['verdict'] == 'candidate'), key=lambda t: (-t['assessment']['probability'], t['id'])):
+    for t in sorted((t for t in theses if t['verdict'] == 'candidate'), key=lambda t: (t['assessment'].get('track') != 'full', -t['assessment']['probability'], t['id'])):
+        test = t['assessment'].get('track') != 'full'
         s = t['symbol']
         g = SECTORS.get(s, 'unknown')
         size = t['assessment']['size']
         if s in current or s in picks or s in banned:
             t['decision'] = 'already_held'
-        elif len(current)-len(banned)+len(picks) >= model.MAX_POSITIONS:
+        elif not test and full >= model.MAX_POSITIONS or test and count >= model.MAX_EXPLORING:
             t['decision'] = 'position_limit'
+        elif test and exploring+size > model.MAX_EXPLORE+1e-9:
+            t['decision'] = 'test_limit'
+        elif test and sources.get(t['source'], 0) >= model.MAX_PER_SOURCE:
+            t['decision'] = 'source_limit'
         elif groups.get(g, 0.)+size > model.MAX_GROUP:
             t['decision'] = 'group_limit'
         elif size < .0025:
@@ -295,6 +326,10 @@ def choose(state, theses, ledger, banned):
             t['decision'] = 'buy_planned'
             picks[s] = t
             groups[g] = groups.get(g, 0.)+size
+            if test:
+                exploring, count, sources[t['source']] = exploring+size, count+1, sources.get(t['source'], 0)+1
+            else:
+                full += 1
     return picks
 
 
@@ -393,7 +428,7 @@ def step(state, journals, bars_raw, now, calendar):
     for s, t in picks.items():
         state['open'][s] = {'id': t['id'], 'symbol': s, 'title': t['title'], 'decided': session, 'status': 'ordered', 'size': t['assessment']['size'],
                             'edge_bp': t['assessment']['edge_bp'], 'uncertainty_bp': t['assessment']['uncertainty_bp'],
-                            'probability': t['assessment']['probability'], 'invalidation': t['invalidation'], 'entry_session': None, 'story': t['story'],
+                            'probability': t['assessment']['probability'], 'track': t['assessment']['track'], 'source': t['source'], 'invalidation': t['invalidation'], 'entry_session': None, 'story': t['story'],
                             'updates': [], 'entry_case': case(t, state)}
         events.append({'kind': 'thesis', 'symbol': s, 'title': t['title'], 'detail': f"Planned {t['assessment']['size']:.1%} position for the next open.", 'ref': t['id']})
     fresh_cards = []
@@ -441,7 +476,7 @@ def run_step(store, broker, calendar, now=None):
     now = now or datetime.now(timezone.utc)
     state = store.get_state(STATE)
     if state is None:
-        store.state_once(STATE, initial())
+        store.state_once(STATE, begin(store))
         state = store.get_state(STATE)
     journals = pending_journals(store, state['last_session'])
     if not journals:

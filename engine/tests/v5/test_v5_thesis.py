@@ -29,10 +29,50 @@ def test_strong_cluster_qualifies_and_numbers_add_up():
     assert t['invalidation'][0]['threshold'] == pytest.approx(-2*.25*np.sqrt(20/252))
 
 
-def test_small_lone_purchase_is_not_enough():
-    s = insider(amount=62_000, others=0)
-    s['reporting_owners'] = [{'owner_cik': '1', 'director': True}]
-    assert judge(s)['verdict'] == 'rejected'
+def lone(amount, **extra):
+    return {**insider(amount=amount, others=0, **extra), 'reporting_owners': [{'owner_cik': '1', 'director': True}]}
+
+
+def test_small_lone_purchase_gets_a_small_test_at_most():
+    a = judge(lone(62_000))['assessment']
+    assert a['track'] == 'explore' and a['size'] <= m.EXPLORE_SIZE < judge(insider())['assessment']['size']
+
+
+@pytest.mark.with_history
+def test_large_purchases_are_tested_even_when_past_events_are_not_convincing():
+    small, large = judge(lone(62_000)), judge(lone(600_000))
+    assert small['verdict'] == 'rejected' and small['assessment']['track'] is None
+    assert large['verdict'] == 'candidate' and large['assessment']['track'] == 'large_insider' and large['assessment']['probability'] < .5
+    assert large['assessment']['size'] == pytest.approx(m.EXPLORE_SIZE)
+    # The written exit starts below where it was bought, so it is not sold for the doubt it was bought with.
+    assert next(r for r in large['invalidation'] if r['key'] == 'reasoning')['threshold'] < large['assessment']['probability']-.1
+
+
+def test_test_positions_have_their_own_limits():
+    def idea(n, source, track, size=.02):
+        return {'id': str(n), 'symbol': f'S{n}', 'source': source, 'verdict': 'candidate', 'assessment': {'probability': .6, 'size': size, 'track': track}}
+    ledger = {**book.empty('x'), 'last_session': DAY}
+    import midas.portfolio_risk as risk
+    groups = {f'S{n}': f'G{n}' for n in range(60)}
+    with pytest.MonkeyPatch.context() as p:
+        p.setattr(risk, 'SECTORS', groups)
+        ideas = [idea(n, 'SEC Form 4' if n < 20 else 'USAspending', 'explore') for n in range(40)]
+        picks = rt.choose({'open': {}}, ideas, ledger, {})
+        assert len(picks) == m.MAX_EXPLORING and sum(t['source'] == 'SEC Form 4' for t in picks.values()) == m.MAX_PER_SOURCE
+        assert {t['decision'] for t in ideas} == {'buy_planned', 'source_limit', 'position_limit'}
+        # Test positions never use up a place meant for a full one.
+        both = rt.choose({'open': {}}, [*ideas, *(idea(n, 'USAspending', 'full', .03) for n in range(40, 52))], ledger, {})
+        assert sum(t['assessment']['track'] == 'full' for t in both.values()) == m.MAX_POSITIONS and len(both) == m.MAX_POSITIONS+m.MAX_EXPLORING
+
+
+def test_what_v6_learned_carries_over_but_its_book_does_not(store):
+    old = {**rt.initial(), 'version': 'thesis-v6', 'last_session': DAY, 'created_at': 'then', 'tallies': {'all': {}}, 'recent': [{'id': 'a', 'status': 'open'}],
+           'open': {'LMT': {}}, 'ledgers': {'thesis-v6': {**book.empty('thesis-v6'), 'equity': 9_000.}}}
+    store.set_state(rt.BEFORE, old)
+    new = rt.begin(store)
+    assert new['last_session'] == DAY and new['beliefs'] == old['beliefs'] and new['open'] == {} and new['recent'][0]['status'] == 'watching'
+    assert new['ledgers'][rt.BOOK]['equity'] == book.CAPITAL and new['carried']['book']['equity'] == 9_000.
+    assert store.get_state(rt.BEFORE) == old
 
 
 def test_timeline_keeps_the_real_order_within_a_day():
