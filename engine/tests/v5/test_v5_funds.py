@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pytest
 from midas import simulation as sim
-from midas.v5 import etf_runtime as etf, funds, ledger as book, sleeve, thesis as model, thesis_runtime as alt
+from midas.v5 import etf_runtime as etf, funds, ledger as book, thesis as model, thesis_runtime as alt
 from midas.v5.presentation import main_fund, main_trade, market as chart, overview
 
 UTC = timezone.utc
@@ -158,35 +158,6 @@ def test_strategy_steps_down_only_when_clearly_behind_and_returns():
     assert paused['paused'] and funds.blocked(paused) == 'paused'
 
 
-def test_sleeve_needs_history_then_trial_then_pilot(store):
-    from midas.v5 import intraday, intraday_study
-    good = lambda n: [{'session': f'2026-{i//28+1:02}-{i%28+1:02}', 'equity': 1e4*(1+.0005*(i+1)+.0002*(i % 2))} for i in range(n)]
-    store.set_state(intraday.STATE, {'history': good(70), 'missed': 0})
-    side = sleeve.decide(store, {'share': 0.}, '2026-03-14')
-    assert side['stage'] == 'history' and side['share'] == 0
-    store.set_state(intraday_study.RESULT, {'passed': False})
-    assert sleeve.decide(store, side, '2026-03-14')['stage'] == 'failed'
-    store.set_state(intraday_study.RESULT, {'passed': True})
-    side = sleeve.decide(store, side, '2026-03-14')
-    assert side['stage'] == 'pilot' and side['share'] == .025
-    store.set_state(intraday.STATE, {'history': good(140), 'missed': 0})
-    assert sleeve.decide(store, side, '2026-05-28')['share'] == .10
-    bad = good(140)
-    for i, r in enumerate(bad[71:], 1):
-        r['equity'] = bad[70]['equity']*(1-.002*i)
-    store.set_state(intraday.STATE, {'history': bad, 'missed': 0})
-    stopped = sleeve.decide(store, side, '2026-05-28')
-    assert stopped['stage'] == 'stopped' and stopped['share'] == 0 and sleeve.decide(store, stopped, '2026-05-29')['share'] == 0
-
-
-def test_sleeve_profit_reconciles():
-    l = book.empty('x')
-    l['history'] = [{'session': 'a', 'equity': 1e4, 'invested': 0.}]
-    assert sleeve.settle(l, {'share': .1}, {'a': .5, 'b': .01, 'c': .5}, 'a', 'b') == pytest.approx(10.)
-    book.check(l)
-    assert l['history'][-1]['equity'] == pytest.approx(10_010.)
-
-
 def test_learning_only_source_trades_only_after_live_proof():
     row = {'tier': 'supported', 'basis': ['forward'], 'effect_bp': 40.}
     view = lambda **k: {'table': {'signal:owner:base': {**row, **k}}}
@@ -242,9 +213,11 @@ def test_full_run_keeps_every_promise(demo):
         book.check(s['ledger'])
         assert x['since_handover']['old_rules'] is not None and len(x['spy']['history']) == len(x['history'])
     a = demo.get_state(funds.STATE+'alternative')
-    assert all(w <= .0801 for w in book.weights(a['ledger']).values()) and len(a['ledger']['holdings']) <= model.MAX_POSITIONS
+    assert all(w <= .0801 for w in book.weights(a['ledger']).values()) and len(a['ledger']['holdings']) <= model.MAX_POSITIONS+model.MAX_EXPLORING
     closed = [c for c in a['closed'] if c.get('inherited')]
-    assert all(c['because'] for c in closed) and set(a['open']) == set(a['ledger']['holdings'])
+    assert all(c['because'] for c in closed) and {s for s, i in a['open'].items() if i['status'] != 'ordered'} == set(a['ledger']['holdings'])
+    tests = [s for s, i in a['open'].items() if i.get('track') in ('explore', 'large_insider') and s in a['ledger']['holdings']]
+    assert sum(book.weights(a['ledger'])[s] for s in tests) <= model.MAX_EXPLORE+.03
 
 
 def test_buys_keep_their_story_across_the_handover(demo):
@@ -258,7 +231,7 @@ def test_switching_v5_off_shows_the_old_funds_again(demo, monkeypatch):
     assert overview(demo)['funds']['quant']['strategy']['id'] == 'adaptive-etf-v5'
     monkeypatch.setenv('MIDAS_V5_ENABLED', 'false')
     x = overview(demo)
-    assert x['funds'] == {'quant': None, 'alternative': None} and x['waiting'] == {}
+    assert x['funds'] == {'quant': None, 'alternative': None, 'adaptive': None} and x['waiting'] == {}
 
 
 def test_dated_keys_fit_the_database(demo):

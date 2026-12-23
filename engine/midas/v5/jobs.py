@@ -17,9 +17,9 @@ def enabled():
 def tick(store, broker, calendar, now=None):
     if not enabled():
         return [{'job': 'v5', 'status': 'disabled'}]
-    from . import etf_runtime, thesis_runtime, intraday, intraday_study, ownership, funds
+    from . import adaptive, etf_runtime, thesis_runtime, intraday, intraday_study, ownership, funds
     outcomes = []
-    steps = (('v5:preopen', funds.run_preopen), ('v5:intraday', intraday.run_step), ('v5:etf', etf_runtime.run_step), ('v5:ownership', ownership.run_step),
+    steps = (('v5:preopen', funds.run_preopen), ('v5:intraday', intraday.run_step), ('v5:etf', etf_runtime.run_step), ('v5:fund:adaptive', adaptive.run_step), ('v5:ownership', ownership.run_step),
              ('v5:thesis', thesis_runtime.run_step), ('v5:fund:quant', funds.run_quant), ('v5:fund:alternative', funds.run_alternative), ('v5:intraday:study', intraday_study.run_step))
     for name, run in steps:
         try:

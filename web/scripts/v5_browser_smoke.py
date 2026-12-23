@@ -4,24 +4,28 @@ from playwright.sync_api import expect, sync_playwright
 
 BASE = os.environ.get('MIDAS_SMOKE_BASE', 'http://127.0.0.1:3000')
 AUTH = {'username': 'fixture', 'password': os.environ.get('MIDAS_DASHBOARD_PASSWORD', 'v5-local-demo')}
-PAGES = {'Home': 'Your two funds', 'Alt data': 'Alt data fund', 'ETFs': 'ETF fund', 'Learn': 'What MiDAS has worked out', 'Lab': 'Experiments'}
+PAGES = {'Overview': 'Your three funds', 'Alternative Data': 'It reads public records', 'Balanced ETF': 'balances it by risk', 'Adaptive Quant': 'ten ETFs with six trading strategies', 'Research Lab': 'held up at least partly'}
+FUNDS = ('Alternative Data', 'Balanced ETF', 'Adaptive Quant')
 LESSONS = {'Do two good signs beat one?': 3, 'Why luck looks like skill': 0, 'How a trend strategy works': 0, 'When is a guess worth acting on?': 0}
-LAB = ('Relationships', 'Decisions', 'Rule tests', 'Market model', 'Attempts', 'System', 'Experiments')
+RECORDS = ('Patterns in company records', 'Every relationship test', 'Yes and no', 'Timing rules on old prices', 'The five-ETF timing desk', 'Market model', 'Every attempt', 'System')
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get('MIDAS_CHROMIUM') or None)
     anonymous = p.request.new_context()
-    for path in ('/', '/api/v5/overview', '/api/v5/laboratory', '/api/v5/relationships', '/api/v5/market/SPY'):
+    for path in ('/', '/api/v5/overview', '/api/v5/laboratory', '/api/v5/relationships', '/api/v5/market/SPY', '/api/v5/signals', '/api/v5/balance', '/api/v5/quant', '/api/v5/quant/SPY'):
         assert anonymous.get(BASE+path).status == 401, path
     anonymous.dispose()
-    for width, height, motion in ((1440, 900, 'no-preference'), (390, 844, 'reduce')):
+    # MIDAS_SMOKE_WIDTH=390 checks one size, so both can run side by side.
+    sizes = [v for v in ((1440, 900, 'no-preference'), (390, 844, 'reduce')) if os.environ.get('MIDAS_SMOKE_WIDTH', str(v[0])) == str(v[0])]
+    assert sizes, 'unknown width'
+    for width, height, motion in sizes:
         context = browser.new_context(viewport={'width': width, 'height': height}, http_credentials=AUTH, reduced_motion=motion)
         data = context.request.get(BASE+'/api/v5/overview')
         assert data.ok and data.headers['cache-control'] == 'no-store'
         assert data.json()['fixture']['synthetic'] is True, 'smoke must only run on the synthetic database'
         assert context.request.get(BASE+'/api/v5/jobs').status == 400
         held = data.json()['thesis']['main'][0]
-        page = context.new_page()
+        context.set_default_timeout(12000); page = context.new_page()
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
@@ -37,12 +41,19 @@ with sync_playwright() as p:
             nav.get_by_role('button', name=name, exact=True).click()
             expect(body).to_contain_text(PAGES[name])
 
-        for level in ('Simple', 'Analyst', 'Math'):
-            page.get_by_role('group', name='Depth of explanation').get_by_role('button', name=level).click()
-            for name in PAGES:
-                open_page(name); fits(f'{level} {name}')
+        for name in PAGES:
+            open_page(name); page.wait_for_timeout(400); fits(name)
+        # Every fund answers the same five questions, explains itself, and hides the detail until asked.
+        for name in FUNDS:
+            open_page(name)
+            for heading in ('What it owns, and why', 'What it is doing next', 'What has it learned?', 'Its safety rules'):
+                page.get_by_role('heading', name=heading).wait_for()
+            page.get_by_role('button', name='Explain strategy').click(); expect(page.locator('.explain li').first).to_be_visible(); fits(f'{name} explained')
+            more = page.get_by_role('button', name='View detailed analysis').first
+            more.wait_for(); before = body.inner_text(); more.click()
+            page.get_by_role('button', name='Hide detailed analysis').first.wait_for(); assert len(body.inner_text()) > len(before), name; fits(f'{name} in detail')
         # A holding opens its thesis: the short case, the connections, then the timeline.
-        open_page('Alt data')
+        open_page('Alternative Data')
         page.locator('.holdings button', has_text=held['symbol']).first.click()
         for heading in ('Why it looked worth buying', 'What would prove it wrong', 'How the story unfolded', 'What MiDAS knows, and how sure it is'):
             page.get_by_role('heading', name=heading).wait_for()
@@ -59,25 +70,43 @@ with sync_playwright() as p:
         page.get_by_role('group', name='Show').get_by_role('button', name='More than one sign').click()
         rows = page.locator('.feed li'); rows.first.wait_for()
         assert all('Seen with' in t for t in rows.all_inner_texts()), 'every row here must name its other evidence'
-        # Each fund says who has run it, what limits it, and how its old rules have done since.
-        for name, text in (('Home', 'Did changing strategy help?'), ('Alt data', 'Who has run it'), ('ETFs', 'Same-day trading, earning its place')):
-            open_page(name); expect(body).to_contain_text(text)
-        assert data.json()['funds']['quant']['strategy']['id'] == 'adaptive-etf-v5' and len(data.json()['funds']['quant']['strategies']) == 2
-        # Every market and every strategy draws its own chart, and it answers the pointer and the keyboard.
-        open_page('ETFs')
-        lenses = page.get_by_role('group', name='Strategy to show').get_by_role('button')
-        for symbol in ('QQQ', 'GLD', 'SPY'):
-            page.get_by_role('group', name='Market', exact=True).get_by_role('button', name=symbol).click()
-            page.locator('.desk-chart canvas').wait_for(); fits(symbol)
-        for i in range(lenses.count()):
-            lenses.nth(i).click(); expect(lenses.nth(i)).to_have_attribute('aria-pressed', 'true'); fits(f'strategy {i}')
-        lenses.nth(1).click()
-        chart = page.locator('.desk-chart canvas'); chart.scroll_into_view_if_needed(); box = chart.bounding_box()
-        shown = page.locator('.readout').inner_text()
-        page.mouse.move(box['x']+box['width']*.3, box['y']+box['height']*.4)
+        # Connected records can be stepped through without a mouse, and nothing claims a cause.
+        page.get_by_role('group', name='Companies with more than one kind of record').get_by_role('button').first.click()
+        tie = page.locator('.link-detail'); first = tie.inner_text(); step_on = tie.get_by_role('button', name='Next connection')
+        if step_on.count():
+            step_on.click(); page.wait_for_function('t => document.querySelector(".link-detail").innerText !== t', arg=first)
+        expect(body).to_contain_text('Close in time does not mean one caused the other')
+        f = data.json()['funds']
+        assert f['quant']['strategy']['id'] == 'adaptive-etf-v5' and len(f['quant']['strategies']) == 2 and f['adaptive']['since'] > f['quant']['history'][0]['session']
+        # The balanced fund shows each holding's own chart.
+        open_page('Balanced ETF')
+        for symbol in ('GLD', 'SPY'):
+            page.get_by_role('group', name='Holding').get_by_role('button', name=symbol).click(); page.locator('canvas').first.wait_for(); fits(symbol)
+        # Every ETF and strategy draws its own chart, which answers the pointer and can be taught line by line.
+        open_page('Adaptive Quant'); expect(page.locator('.board li')).to_have_count(10)
+        page.locator('.board li button').first.click()
+        lenses = page.get_by_role('group', name='Strategy').get_by_role('button')
+        for symbol in ('XLE', 'TLT', 'QQQ'):
+            page.get_by_role('group', name='ETF').get_by_role('button', name=symbol).click()
+            expect(page.get_by_role('heading', name=f'What each strategy sees in {symbol}')).to_be_visible(); page.locator('.desk-chart canvas').wait_for(); fits(symbol)
+        assert lenses.count() == 6
+        for i in range(6):
+            lenses.nth(i).click(); expect(lenses.nth(i)).to_have_attribute('aria-pressed', 'true')
+            page.get_by_role('button', name='Explain this strategy').click(); teach = page.locator('.teach'); taught = teach.inner_text()
+            teach.get_by_role('button', name='Next').click(); page.wait_for_function('t => document.querySelector(".teach").innerText !== t', arg=taught); fits(f'strategy {i}')
+        lenses.nth(0).click(); page.locator('.teach').wait_for(state='hidden'); page.wait_for_timeout(500)  # the page change is animated
+        chart, shown = page.locator('.desk-chart canvas'), page.locator('.readout').inner_text(); box = chart.bounding_box()
+        chart.hover(position={'x': box['width']*.3, 'y': box['height']*.4})  # waits for the page to stop moving
         page.wait_for_function('d => document.querySelector(".readout").innerText !== d', arg=shown)
-        # Lessons respond to the reader.
-        open_page('Learn'); lessons = page.get_by_role('navigation', name='Lessons')
+        # Similar moments hide the future until asked, and say how little they are worth.
+        moments = page.get_by_role('group', name='Similar moments').get_by_role('button'); assert moments.count() >= 3
+        moments.nth(1).click(); expect(body).to_contain_text('Guess first')
+        page.get_by_role('button', name='Reveal what happened next').click(); expect(page.locator('.moment-after')).to_contain_text('three months later')
+        expect(body).to_contain_text('not a forecast'); fits('similar moments')
+        # The lab answers in plain words and opens its reasons. Lessons respond to the reader.
+        open_page('Research Lab'); tabs = page.get_by_role('navigation', name='Lab sections')
+        question = page.locator('.questions button[aria-expanded]').first; question.click(); expect(question).to_have_attribute('aria-expanded', 'true'); fits('a finding')
+        tabs.get_by_role('button', name='Lessons').click(); lessons = page.get_by_role('navigation', name='Lessons')
         for name, choices in LESSONS.items():
             lessons.get_by_role('button', name=name).click()
             page.get_by_role('heading', name=name, level=1).wait_for(); fits(name)
@@ -87,19 +116,20 @@ with sync_playwright() as p:
                 for i in range(choices):
                     group.nth(i).click(); expect(group.nth(i)).to_have_attribute('aria-pressed', 'true'); seen.add(page.locator('.verdict, .lesson').first.inner_text())
                 assert len(seen) == choices, 'each choice must explain something different'
-        # The lab keeps every earlier view, and a trade still opens its record.
-        open_page('Lab'); tabs = page.get_by_role('navigation', name='Lab sections')
-        for name in LAB:
-            tabs.get_by_role('button', name=name).click()
+        # Every earlier record is still here, and a trade still opens its own.
+        for name in RECORDS:
+            tabs.get_by_role('button', name='All records').click()
+            page.locator('.record-list button', has_text=name).first.click()
             page.get_by_role('heading', name=name, level=1).wait_for(); page.wait_for_timeout(300); fits(name)
+        tabs.get_by_role('button', name='Experiments').click()
         page.locator('.fills button').last.click()
         drawer = page.get_by_role('dialog', name='Trade detail'); drawer.get_by_role('heading', name='Why').wait_for()
         assert 'Forward simulation' in drawer.inner_text()
         page.keyboard.press('Escape'); drawer.wait_for(state='hidden')
         # Links saved before the redesign, fast clicks, keyboard search, and a theme that survives a reload.
-        page.goto(BASE+'/#/markets/GLD'); expect(page.get_by_role('heading', level=1)).to_contain_text('Gold')
+        page.goto(BASE+'/#/markets/GLD'); expect(page.get_by_role('group', name='Holding').get_by_role('button', name='GLD')).to_have_attribute('aria-pressed', 'true')
         page.evaluate('''() => document.querySelectorAll('nav[aria-label="Main"] button').forEach(b => b.click())''')
-        page.get_by_role('heading', name='Experiments', level=1).wait_for()
+        expect(body).to_contain_text(PAGES['Research Lab'])
         page.keyboard.press('Control+k'); page.keyboard.type('Gold'); page.keyboard.press('Enter')
         expect(page.get_by_role('heading', level=1)).to_contain_text('Gold')
         page.get_by_role('button', name='Switch to light theme').click()
@@ -108,4 +138,4 @@ with sync_playwright() as p:
         assert not errors, errors
         context.close()
     browser.close()
-print('v5 browser smoke passed: desktop and mobile, three depths, a thesis, the feed, charts, lessons, lab, search, themes.')
+print('v5 browser smoke passed: desktop and mobile, three funds, a thesis, connections, ten ETFs, similar moments, findings, lessons, records, search, themes.')

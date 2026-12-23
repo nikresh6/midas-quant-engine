@@ -63,7 +63,7 @@ def test_authenticated_api_and_session_audit_are_read_only(store):
         assert client.get('/v1/research/forward-evidence/alternative/2026-02-31',headers=token).status_code==400
         assert client.get('/v1/research/forward-evidence/quant/2026-12-08',headers=token).status_code==404
         assert client.get('/v1/research/etf-ensemble/INVALID',headers=token).status_code==404
-        assert client.get('/health').json()['version']=='5.0.0'
+        assert client.get('/health').json()['version']=='5.1.0'
     assert store.get_state('simulation:session:v2:alternative:2026-12-08')==row
     assert store.get_state(funds.KEY)==old
 

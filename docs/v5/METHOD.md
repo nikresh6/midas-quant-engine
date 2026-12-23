@@ -1,6 +1,6 @@
 # How v5 works
 
-## ETF model: `adaptive-etf-v5`
+## Balanced ETF: `adaptive-etf-v5`
 
 The default assumption is that **timing does not help**. The model starts from a sensible portfolio and lets timing rules reduce it only after they have earned trust.
 
@@ -35,9 +35,21 @@ After adjusting for 237 attempts, the chance that the true Sharpe is above zero 
 
 Prices for the first row came from Yahoo and include dividends. The engine writes its own replay from Alpaca data after release, so its figures will differ a little.
 
-## Company model: `thesis-v6`
+## Alternative Data: `thesis-v7`
 
-Points cannot say what an event might be worth. This model estimates **return against SPY over 20 sessions**, in basis points, with a range. It buys only if the chance of beating a 20 bp cost is at least 70% and every other test passes: timely, liquid, enough measured facts, and a price that does not contradict the thesis. Positions are at most 5%, with ten holdings and 15% in one group.
+Points cannot say what an event might be worth. This model estimates **return against SPY over 20 sessions**, in basis points, with a range. It asks for the chance of beating a 20 bp cost, and every other test must pass: timely, liquid, enough measured facts, and a price that does not contradict the thesis.
+
+| Kind of position | Needs | Size |
+|---|---|---|
+| Full | A chance of at least 70% | Up to 5%, ten holdings, 15% in one group |
+| Small test | At least 50% | 2% |
+| Large insider purchase test | $500,000 or more, and at least 30% | 2% |
+
+Tests together stay under 20% of the fund, ten at once, six from one source. They never use a place meant for a full position. Every event is still followed to its end, bought or not.
+
+**Why the tests exist.** `thesis-v6` bought only above 70%. The study below had made that nearly unreachable, so the fund could not learn from entries of its own. The owner approved small test positions. They are a way to learn, not a claim that they will pay.
+
+**What carried over.** v7 keeps everything v6 learned. Its research book starts again at $10,000, because the rules differ. The fund itself is one account and keeps its value.
 
 `thesis-v5` added a fixed bonus for a second positive source. It never ran outside the lab and was replaced, because two good signs are not automatically stronger than one.
 
@@ -114,6 +126,17 @@ So the price of not being fooled is patience. Live data alone will probably supp
 - The assumed common daily shock was too small: 900 against 1,317 measured. It is now 1,300, which makes the model slower to believe. The study and the simulations were rerun with it, and the conclusions held.
 - The model is harder to convince. A strong insider cluster used to have an 81% chance of covering its costs and now has 65%. The bar is 70%, so expect the company experiment to buy rarely. It still learns from everything it turns down.
 
+**Large insider purchases on their own (A1).** Some large purchases seen live were followed by strong gains, so the idea was tested on every one since 2010, in 13 versions.
+
+| Insider purchases, against SPY over 20 sessions after costs | Cases | Result | 95% range |
+|---|---|---|---|
+| $500,000 or more | 2,634 | -0.17% | -0.88% to +0.54% |
+| The same companies, 126 sessions later | | -0.61% | |
+
+They beat SPY 47% of the time. No version passed: not the size, not who bought, not several insiders together. History does not support the idea. It is still tracked live, as a labelled test.
+
+**Does more confidence mean more winners? (A2)** No. Ideas beat SPY 44% to 54% of the time in every confidence band. The number sets how much to risk. It is not a stock's chance of winning.
+
 **What it cannot say**
 
 - A modest effect could still hide. The simulations found a 250 bp pair only about half the time with this many cases.
@@ -148,6 +171,8 @@ Each becomes a number from 0 to 1. Unknown stays unknown.
 
 General 8-K events never open positions. Lawmakers' purchases and new large owners start the same way, but may open one once MiDAS's own live results show that the source alone has a positive effect that holds up. Past data is not enough.
 
+**Pentagon announcements.** Defence awards reach the full spending data 90 days late, but the Defense Department announces them the same day. MiDAS reads that list and judges each clear notice as an ordinary contract that is not late. The announced value is often a ceiling over many years, so only the money obligated now is compared with revenue. Without that figure the size stays unknown, and the event is learned from but never bought. The same award can appear again 90 days later as old news.
+
 **Large new owners.** Anyone who passes 5% of a company and may seek to influence it must file a Schedule 13D within five business days. MiDAS reads each new one the next morning: the stake, the date it passed 5%, and the stated purpose. It then measures the return against SPY at 1, 5, 10, 20 and 60 sessions.
 
 - It starts from no assumed edge. Published work finds a jump of about 7% around these filings, but it begins before the filing, with no clear drift afterwards.
@@ -158,13 +183,47 @@ General 8-K events never open positions. Lawmakers' purchases and new large owne
 
 "Already in the price" is a proxy: the recent move against SPY, compared with the stock's normal noise. It cannot prove what the market knows.
 
-## Intraday experiment: `intraday-noise-v1`
+## Adaptive Quant: `adaptive-quant-v1`
 
-It buys SPY or QQQ when price leaves its usual range for that time of day, checked each half hour, and sells by the close. Free data arrives 15 minutes late, so decisions come 16 to 21 minutes after the bar. That delay may erase the effect, which is why it has its own book and must pass three steps before it gets any of a fund.
+A new $10,000 account, opened at the first close after release that could still be acted on. It has no earlier history and none is shown.
+
+**What it watches.** SPY, QQQ, IWM, EFA, EEM, TLT, GLD, XLK, XLE and XLF, after every close.
+
+1. **Regime.** Each ETF is rising, mixed or falling, from its price, 50-day and 200-day averages. It is also calm or wild, from its volatility against its own last three years. That gives six regimes.
+2. **Setup.** Six strategies with standard settings from the literature: trend following, momentum, breakout, buy the dip, rebound and relative strength. A setup counts only on the day it starts.
+3. **Evidence.** Six views of the strategy's past trades are combined: all of them, the same direction, the same mood, the same regime, the same kind of market, and the most similar moments. Results are measured against the amount risked. A trade needs at least an even chance of covering its costs.
+4. **Size.** Hitting the stop costs 0.25% to 1% of the fund. At most 25% in one ETF, 75% in stock ETFs, six positions, 100% in total. No borrowing and no short positions.
+5. **Exit.** Every trade has its strategy's own exit, a stop and a time limit, all written down when it opens. A stop is checked at the close and fills at the next open, so a sudden fall can cost more than planned.
+6. **Learning.** Every setup is followed to its end, bought or not. Past trades count for a quarter of a live one. A second book buys every setup without choosing. If choosing does not beat it, choosing is worth nothing.
+
+**Loss limits.** Half size after a 12% fall from its high, no new trades after 20%.
+
+### What the history says
+
+The rules and the study were [committed](https://github.com/nikresh6/midas-quant-engine/commit/135b998) before any result was computed. Ten thousand and fifty past trades start in 1929. Older indexes and mutual funds stand in for ETFs that did not exist yet. They are labelled, and count half. The fund itself was simulated from 1985.
+
+| 42 years, after costs | A year | Worst fall | Sharpe |
+|---|---|---|---|
+| Adaptive Quant | 7.41% | -29.3% | 0.79 |
+| SPY at the same exposure | 7.84% | -42.0% | |
+| SPY | 11.04% | -55.2% | 0.67 |
+| Every setup, without choosing | 7.26% | -37.6% | |
+
+**It did not beat holding.** It was gentler, not richer. Its difference from SPY at the same exposure has a t-value of -0.43. Four versions of the fund were tried (Q1 to Q4), and all are logged. The changes after the first look mean that even this result is flattered. "Buy the dip" never cleared the bar, so it is only watched.
+
+**Regimes do not predict direction.** In 5,170 tests they helped slightly with how much prices would swing, and not at all with which way (Q5).
+
+**Similar moments do not predict either.** In 2,412 tests, forecasts from the most similar past days were worse than a plain average (R² of -0.18). They stay on the site as a way to think, and are one small voice of six. The site shows how much weight they carry.
+
+The owner approved launching it anyway, honestly labelled, because its job is to find out live which ideas hold up.
+
+## Same-day trading: `intraday-noise-v1`
+
+It buys SPY or QQQ when price leaves its usual range for that time of day, checked each half hour, and sells by the close. Free data arrives 15 minutes late, so decisions come 16 to 21 minutes after the bar. That delay may erase the effect. It keeps its own $10,000 record, and a small share of Adaptive Quant follows it.
 
 ## The main funds
 
-Each fund is one $10,000 account for life. `v5/funds.py` runs both.
+Each fund is one $10,000 account for life. `v5/funds.py` runs Alternative Data and Balanced ETF. `v5/adaptive.py` runs Adaptive Quant, which began on its own and has nothing to hand over.
 
 **Handover.** At the first complete close after release, each fund's exact cash and holdings are copied, checked to half a cent, and frozen in the same write that starts the new record. If any holding lacks a trusted price, the handover waits. The old fund's own waiting orders are left with the old rules. The old fund then keeps running by its old rules as a control.
 
@@ -184,18 +243,20 @@ A brand-new strategy also needs the owner's approval once. Learning inside an ap
 
 | Fund | Limit | What happens |
 |---|---|---|
-| ETF | 25% below its high | Holds half as much until it recovers or 60 sessions pass |
-| Alt data | 10% below its high | Stops buying until it recovers or 60 sessions pass. Exits still work |
+| Balanced ETF | 25% below its high | Holds half as much until it recovers or 60 sessions pass |
+| Alternative Data | 10% below its high | Stops buying until it recovers or 60 sessions pass. Exits still work |
+| Adaptive Quant | 12%, then 20% below its high | Half size, then no new trades. Exits still work |
 
 A tighter brake on the ETF fund was tested once, at 12%. It lowered the return and did not make the worst fall shallower, so it was rejected (trial T6). The 25% limit is deeper than any fall in the tests. It guards against something unlike the past, and no gain is claimed for it. The alt data fund also holds at most 5% in one company when it buys, 15% in one industry, and ten companies.
 
 **News before the open.** From 6:00 AM Eastern the sources are read again. At 9:00 the new events are judged by the same model, tests and limits as the evening's. Orders are recorded before 9:27 and fill at the 9:30 open. If a step runs late, nothing is ordered.
 
-**Same-day trading.** The server replays the exact live rule from January 2019 to November 2026, with the real delay, one month at a time at night. The pass mark was fixed first: earn money after costs, beat holding the same amount without timing, and have at least a 95% chance of not being luck after counting every trial. Then 60 live sessions, then 2.5% of the ETF fund for 60 more, then at most 10%. It is removed for good if the pilot falls 10% or clearly loses.
+**Same-day trading.** The server replays the exact live rule from January 2019 to November 2026, with the real delay, one month at a time at night. The pass mark was fixed first: earn money after costs, beat holding the same amount without timing, and have at least a 95% chance of not being luck after counting every trial. It starts with 5% of Adaptive Quant, approved by the owner before any result existed, because that fund exists to try active ideas with small amounts. It can reach 10% only after passing the replay and 60 live sessions. It is removed for good if it loses money in the replay, falls 10% live, or clearly loses. The Balanced ETF fund no longer does any same-day trading.
 
 ## Records
 
 - Dividends and splits are included in v5 ledgers through adjusted returns.
+- After a release, a new model shows what the old one had learned until its own first close. Nothing is written early.
 - Each session is written once. A missed session is recorded as a gap: holdings keep earning, and no decision is invented.
 - All keys start `v5:`. Older records are read, never changed.
 

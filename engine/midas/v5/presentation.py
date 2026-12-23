@@ -1,6 +1,6 @@
 """Bounded read models for the dashboard. Reads recorded state; computes no signals."""
 from datetime import datetime, timezone
-from . import engine, funds, jobs, relations, etf_runtime as etf, thesis as model, thesis_runtime as alt, intraday, intraday_study, ownership, feed, research_log, sleeve, ledger as book
+from . import engine, funds, jobs, relations, etf_runtime as etf, thesis as model, thesis_runtime as alt, intraday, ownership, feed, quant, research_log, ledger as book
 
 MIN_FORWARD = 60
 
@@ -100,15 +100,14 @@ def main_fund(store, family):
     if family == 'alternative':
         limits = {'position': model.MAX_POSITION, 'industry': model.MAX_GROUP, 'positions': model.MAX_POSITIONS, 'needed': model.MIN_PROBABILITY, 'days': model.HORIZON}
         latest = early or next((e for g in state['ledger']['history'][-6:][::-1] if (e := store.get_state(funds.PREOPEN+g['session']))), None)
+        limits.update(explore=model.MIN_EXPLORE, small=model.EXPLORE_SIZE, tests=model.MAX_EXPLORE)
         out.update(limits=limits, decisions=state.get('decisions', []), overnight={k: latest[k] for k in ('session', 'opens', 'recorded_at', 'read', 'seen')} | {'ordered': sorted(latest['orders']), 'exits': sorted(latest['exits'])} if latest else None)
-    else:
-        out['sleeve'] = {**(state.get('sleeve') or {}), 'label': sleeve.STAGES.get((state.get('sleeve') or {}).get('stage')), 'needs': sleeve.SESSIONS, 'most': sleeve.FULL, 'study': intraday_study.progress(store)}
     return out
 
 
 def living(store):
     """Every idea the alt data fund holds or held, with its running thesis."""
-    state, lab = store.get_state(funds.STATE+'alternative') or {}, store.get_state(alt.STATE) or {}
+    state, lab = store.get_state(funds.STATE+'alternative') or {}, alt.current(store) or {}
     bare = lambda rows: [{k: v for k, v in o.items() if k != 'entry_case'} for o in rows if o.get('id')]
     if not state.get('last_session'):
         return bare((lab.get('main') or {}).values()), lab.get('main_closed', [])
@@ -117,16 +116,17 @@ def living(store):
 
 def overview(store, now=None):
     now = now or datetime.now(timezone.utc)
-    e, t, i = store.get_state(etf.STATE), store.get_state(alt.STATE), store.get_state(intraday.STATE)
+    e, t, i = store.get_state(etf.STATE), alt.current(store), store.get_state(intraday.STATE)
     journal = store.get_state(etf.JOURNAL+e['last_session']) if e and e.get('last_session') else None
-    out = {'generated_at': now.isoformat(), 'fixture': store.get_state('v5:fixture'), 'model': {'etf': engine.VERSION, 'thesis': model.VERSION, 'intraday': intraday.VERSION},
+    out = {'generated_at': now.isoformat(), 'fixture': store.get_state('v5:fixture'), 'model': {'etf': engine.VERSION, 'thesis': model.VERSION, 'intraday': intraday.VERSION, 'adaptive': quant.VERSION},
            'feed': (store.get_state(feed.KEY) or {}).get('items', [])[:40], 'etf': None, 'thesis': None, 'intraday': None,
            'ownership': ownership.status(store)}
     # With v5 switched off the site goes back to the old funds, which never stopped.
     live = jobs.enabled()
-    out['funds'] = {family: main_fund(store, family) if live else None for family in funds.OLD}
+    from .views import adaptive_fund
+    out['funds'] = {**{family: main_fund(store, family) if live else None for family in funds.OLD}, 'adaptive': adaptive_fund(store) if live else None}
     # Why a fund has not moved yet, from the old record itself.
-    out['waiting'] = {family: funds.ready(old := store.get_state(funds.OLD[family]), (old or {}).get('last_session')) for family, x in out['funds'].items() if live and x is None}
+    out['waiting'] = {family: funds.ready(old := store.get_state(funds.OLD[family]), (old or {}).get('last_session')) for family, x in out['funds'].items() if live and x is None and family in funds.OLD}
     if e and e.get('last_session'):
         bench = e['ledgers']['equal-hold-v5']
         out['etf'] = {'last_session': e['last_session'], 'updated_at': e['updated_at'], 'since': e['created_at'], 'gaps': e['gaps'],
@@ -150,7 +150,7 @@ def overview(store, now=None):
 
 
 def laboratory(store):
-    t = store.get_state(alt.STATE)
+    t = alt.current(store)
     return {'report': store.get_state(etf.REPORT), 'sleeves': engine.SLEEVE_INFO, 'regimes': engine.REGIME_INFO,
             'trials': list(research_log.TRIALS), 'legacy_trials': research_log.legacy_trials(), 'total_trials': research_log.total_trials(),
             'beliefs': model.belief_table(t['beliefs']) if t else model.belief_table(model.initial_beliefs()),
@@ -160,7 +160,7 @@ def laboratory(store):
 
 def relationships(store):
     """What MiDAS has worked out about signals and each other, with every test it is running."""
-    t = store.get_state(alt.STATE)
+    t = alt.current(store)
     beliefs = t['beliefs'] if t else model.initial_beliefs()
     rows = relations.table(beliefs)
     score, h = beliefs['scores'], relations.history()
@@ -217,7 +217,7 @@ def main_trade(store, identity, symbol):
         return None
     sell = next((x for x in fund['trades'] if x['symbol'] == symbol and x['side'] == 'sell' and x['session'] > buy['session']), None)
     a, learned = (buy['reason'].get('assessment') or {}), bool(buy['reason'].get('thesis_id'))
-    out = {'entry_session': buy['session'], 'entry_price': buy['price'], 'cost': buy['notional'], 'score': a.get('score'), 'exit': None, 'strategy': 'thesis-v6' if learned else 'event-points-v1',
+    out = {'entry_session': buy['session'], 'entry_price': buy['price'], 'cost': buy['notional'], 'score': a.get('score'), 'exit': None, 'strategy': buy.get('strategy') or alt.BOOK if learned else 'event-points-v1',
            'rule': f'It closes after {model.HORIZON} sessions at the latest.' if learned else 'Bought under the old rules, so it is sold after 28 days unless a safety rule comes first.'}
     p = (fund.get('positions') or {}).get(symbol)
     if sell:
@@ -231,7 +231,7 @@ def thesis_item(store, identity):
     t = store.get_state(alt.RECORD+identity) or store.get_state(funds.PREOPEN+'item:'+identity)
     if t is None:
         return None
-    state = store.get_state(alt.STATE) or {}
+    state = alt.current(store) or {}
     current = next((c for c in state.get('recent', []) if c['id'] == identity), {})
     held = next((o for o in (state.get('open') or {}).values() if o['id'] == identity), {})
     watched = next((o for rows in living(store) for o in rows if o['id'] == identity), {})

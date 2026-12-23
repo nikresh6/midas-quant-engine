@@ -1,13 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {about, bp, checksAt, clock, decisions, edgeCurve, enginePath, etfReason, fundRace, legacyCurve, mainFunds, marketPlace, owned, parseRoute, patternName, pct, rebase, routeHash, share, usd, visibleMarkers} from "../lib/v5.mjs";
+import {QUANT_ETFS, about, bp, checksAt, clock, closeness, decisions, edgeCurve, enginePath, etfReason, fundRace, legacyCurve, mainFunds, marketPlace, owned, parseRoute, patternName, pct, rebase, routeHash, share, soloRace, stance, usd, visibleMarkers} from "../lib/v5.mjs";
 
 test("proxy only forwards known resources", () => {
   assert.equal(enginePath(["overview"]), "/v1/v5/overview");
   assert.equal(enginePath(["relationships"]), "/v1/v5/relationships");
   assert.equal(enginePath(["market", "BRK-B"]), "/v1/v5/market/BRK-B");
   assert.equal(enginePath(["thesis", "form4%3Aabc"]), "/v1/v5/thesis/form4%3Aabc");
-  for (const bad of [undefined, [], ["jobs"], ["market", "spy"], ["market", "..%2Fx"], ["thesis", "..%2F..%2Fjobs"], ["thesis", ".."], ["thesis", "%E0%A4%A"], ["overview", "x"], ["market", "SPY", "x"]])
+  for (const one of ["signals", "balance", "quant"]) assert.equal(enginePath([one]), `/v1/v5/${one}`);
+  for (const s of QUANT_ETFS) assert.equal(enginePath(["quant", s]), `/v1/v5/quant/${s}`);
+  for (const bad of [["quant", "TSLA"], ["quant", "spy"], ["quant", "../jobs"], ["signals", "x"], undefined, [], ["jobs"], ["market", "spy"], ["market", "..%2Fx"], ["thesis", "..%2F..%2Fjobs"], ["thesis", ".."], ["thesis", "%E0%A4%A"], ["overview", "x"], ["market", "SPY", "x"]])
     assert.equal(enginePath(bad), null);
 });
 test("routes round trip and fall back safely", () => {
@@ -19,6 +21,7 @@ test("links saved before the redesign still open the right place", () => {
   const to = h => { const r = parseRoute(h); return [r.page, r.id]; };
   assert.deepEqual(to("#/today"), ["home", null]); assert.deepEqual(to("#/ideas/x"), ["alt", "x"]); assert.deepEqual(to("#/markets/GLD"), ["etfs", "GLD"]);
   assert.deepEqual(to("#/evidence/learning"), ["lab", "decisions"]); assert.deepEqual(to("#/evidence"), ["lab", "rules"]); assert.deepEqual(to("#/system"), ["lab", "system"]);
+  assert.deepEqual(to("#/learn"), ["lab", null]); assert.deepEqual(to("#/learn/found"), ["lab", "patterns"]); assert.deepEqual(to("#/learn/luck"), ["lab", "lessons/luck"]);
 });
 test("missing values are said to be missing, never zero", () => {
   for (const f of [usd, pct, share]) { assert.equal(f(null), "Not recorded"); assert.equal(f(NaN), "Not recorded"); }
@@ -107,4 +110,22 @@ test("risk-balanced reasons are put in plain words", () => {
   assert.match(etfReason({title: "Base weight 18%, cut to 14% because trusted rules stand aside: breakout"}), /from 18% to 14%/);
   assert.match(etfReason({title: "Risk-balanced weight 21%. No timing rule has earned the right to reduce it here."}), /set at 21%/);
   assert.equal(etfReason({title: "Something else"}), "Something else");
+});
+
+test("the new fund's line starts on its own first day and is compared with SPY from that day", () => {
+  const adaptive = {capital: 10000, equity: 9900, since: "2026-01-03", history: [{session: "2026-01-03", equity: 10000, complete: true}, {session: "2026-01-04", equity: 9900, complete: true}], spy: {capital: 10000, equity: 10200}};
+  const before = fundRace(funds()), r = fundRace(funds(), {funds: {adaptive}});
+  assert.equal(before.values.quant, undefined);
+  assert.deepEqual(r.values.quant.slice(0, 2), [null, null], "no value is drawn before it opened"); assert.equal(r.values.quant.at(-1), 9900);
+  assert.equal(r.count, 3); assert.equal(Math.round(r.funds), Math.round(before.funds) - 100); assert.equal(Math.round(r.spy), Math.round(before.spy) + 200);
+  const solo = soloRace("quant", adaptive, {history: [{session: "2026-01-03", equity: 10000, complete: true}, {session: "2026-01-04", equity: 10200, complete: true}]});
+  assert.equal(solo.base, "2026-01-03"); assert.deepEqual(solo.last, {quant: 9900, spy: 10200}); assert.equal(soloRace("quant", {history: []}, null), null);
+});
+test("the state of each market is said in words that match the record", () => {
+  const fund = {pending: {}, open: {}, strategies: {trend: {label: "Trend following"}, pullback: {label: "Buy the dip"}}}, asset = (...stages) => ({symbol: "SPY", strategies: stages.map((stage, i) => ({stage, strategy: i ? "trend" : "pullback"}))});
+  assert.equal(stance(asset("quiet", "quiet"), fund), "No setup. Waiting"); assert.match(stance(asset("quiet", "close"), fund), /Trend following is getting close/);
+  assert.match(stance(asset("followed", "followed"), fund), /Passed on 2 setups/); assert.match(stance(asset("setup"), fund), /setup, not bought/);
+  assert.equal(stance(asset("quiet"), {...fund, open: {SPY: {strategy: "trend"}}}), "Holding, on trend following");
+  assert.equal(stance(asset("quiet"), {...fund, pending: {SPY: {side: "buy", reason: {strategy: "trend"}}}}), "Buying at the next open, on trend following");
+  assert.deepEqual([.2, .5, .8, 1.4].map(closeness), ["Very close", "Close", "Loose", "Weak"]);
 });

@@ -18,7 +18,7 @@ HEAD = {'x-midas-token': 'secret'}
 
 
 def test_every_v5_route_needs_the_token(client):
-    for path in ('overview', 'laboratory', 'relationships', 'market/SPY', 'thesis/x'):
+    for path in ('overview', 'laboratory', 'relationships', 'market/SPY', 'thesis/x', 'signals', 'balance', 'quant', 'quant/SPY'):
         assert client.get('/v1/v5/'+path).status_code == 401
 
 
@@ -80,3 +80,50 @@ def test_a_recovered_crash_still_fails_the_drawdown_check():
     assert [c['passed'] for c in x['checks']] == [True, True, False] and not x['eligible_for_review']
     tiny = promotion(made('model', [10_000.]*69+[10_000.0001]), flat)
     assert tiny['checks'][1]['passed'] is False
+
+
+def test_new_fund_routes_are_honest_when_empty(client):
+    x = client.get('/v1/v5/signals', headers=HEAD).json()
+    assert len(x['sources']) == 8 and all(s['status'] == 'not_reported' for s in x['sources']), 'a source that never answered is not called working'
+    assert x['connections']['companies'] == [] and x['large']['recent'] == [] and x['study']['large']['real']['cases'] > 2000
+    assert client.get('/v1/v5/balance', headers=HEAD).status_code == 404
+    assert client.get('/v1/v5/overview', headers=HEAD).json()['funds']['adaptive'] is None
+
+
+def test_risk_shares_add_up_and_follow_the_holdings(client, store, market):
+    from midas.v5 import funds
+    for s, rows in market.items():
+        store.set_state(rt.MARKET+s, {'dates': [r['t'][:10] for r in rows], 'close': [r['c'] for r in rows]})
+    x = client.get('/v1/v5/balance', headers=HEAD).json()
+    assert x['risk'] is None and x['days'] <= 252, 'no holdings, so no share of risk'
+    held = {s: {'value': 2000., 'price': 1., 'basis': 2000.} for s in ('SPY', 'TLT')}
+    store.set_state(funds.STATE+'quant', {'last_session': 'x', 'ledger': {'equity': 10_000., 'cash': 6000., 'holdings': held}})
+    x = client.get('/v1/v5/balance', headers=HEAD).json()
+    assert sum(x['risk']) == pytest.approx(1, abs=1e-3) and x['weights'] == [.2, 0, 0, .2, 0]
+    assert x['fund_volatility'] <= x['undiversified'] and x['correlation'][0][0] == pytest.approx(1)
+
+
+def test_connections_describe_timing_and_claim_nothing(store):
+    from midas.v5 import thesis_runtime as alt, views
+    row = lambda i, source, acted, public: {'id': i, 'source': source, 'acted': acted, 'public': public, 'amount': 1e6, 'distress': False, 'items': [], 'materiality': .01, 'people': [], 'award': None, 'session': public, 'url': None}
+    lab = alt.initial()
+    lab['last_session'] = '2026-12-18'
+    lab['companies'] = {'AAA': [row('a', 'SEC Form 4', '2026-12-01', '2026-12-03'), row('b', 'USAspending', '2026-12-05', '2026-12-10')], 'BBB': [row('c', 'SEC Form 4', '2026-12-01', '2026-12-03')], 'OLD': [row('d', 'SEC Form 4', '2026-01-01', '2026-01-03'), row('e', 'USAspending', '2026-01-02', '2026-01-04')]}
+    store.set_state(alt.STATE, lab)
+    x = views.connections(store)
+    assert [c['symbol'] for c in x['companies']] == ['AAA'] and x['singles'] == 1
+    tie = x['companies'][0]['ties'][0]
+    assert {tie['a'], tie['b']} == {'a', 'b'} and tie['tier'] == 'unproven'
+
+
+def test_health_reports_memory_without_a_token(client):
+    x = client.get('/health').json()
+    assert x['version'] == '5.1.0' and x['memory_mb']['now'] <= x['memory_mb']['peak']
+    assert not {'equity', 'positions', 'funds'} & set(x)
+
+
+def test_every_trial_is_logged_once():
+    from midas.v5 import research_log as log
+    ids = [t['id'] for t in log.TRIALS]
+    assert len(ids) == len(set(ids)) and {'Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'A1', 'A2'} <= set(ids)
+    assert all(t['result'] and t['decision'] and t['variants'] >= 0 for t in log.TRIALS)

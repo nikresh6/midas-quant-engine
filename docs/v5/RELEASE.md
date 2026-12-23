@@ -1,50 +1,59 @@
-# Releasing v5
+# Releasing MiDAS 5.1
 
-One merge, one engine deploy, one site deploy. No new service, secret, database migration or cost.
+One merge. Render deploys the engine and Netlify publishes the site by themselves. No new service, secret, database migration or cost.
 
 ## What changes
 
-- **Main funds.** At the first complete close after release, the ETF fund moves to `adaptive-etf-v5` and the alt data fund to `thesis-v6`. Values carry over to the cent. The old funds keep running as controls, and their records are never written by v5.
-- **Data.** SEC daily files and late defence awards are read again. Sources are also read before the open.
-- **Engine.** v5 jobs run after the existing ones. All new records use `v5:` keys in the existing table.
-- **Site.** Home, Alt data, ETFs, Learn and Lab become the front of the site. The v4 site moves to `/classic` and shows the old rules.
-- **Not changed.** Broker switches, cron job, passwords and environment variables. Fund trades are simulated at real opening prices. No Alpaca order is sent.
+- **Adaptive Quant** opens with $10,000 at the first close after release that can still be acted on. Its first trades fill at the next open.
+- **Alternative Data** moves from `thesis-v6` to `thesis-v7`. What it learned, its holdings, its value and its history carry over. It may now open small test positions.
+- **Balanced ETF** keeps its portfolio, history and method. Same-day trading moves out, to Adaptive Quant.
+- **Site.** Overview, Alternative Data, Balanced ETF, Adaptive Quant, Research Lab. The v4 site stays at `/classic`.
+- **Sources.** The Pentagon's contract announcements were already collected. The Alternative Data fund now judges them as contracts, when the site answers.
+- **Not changed.** Broker switches, cron job, passwords and environment variables. No Alpaca order is sent.
 
 ## Before
 
-1. CI green on the exact commit. It runs all tests, the build and both browser checks.
-2. Optional: take a TiDB backup with `engine/scripts/tidb_readonly.py` and check it with `engine/scripts/verify_backup_local.py`. v5 only adds rows, so nothing old is overwritten.
-3. In Render, confirm `MIDAS_PAPER_ORDERS_ENABLED` and `MIDAS_AUTO_PAPER_ENABLED` are not `true`.
-4. Write down both main fund values.
+1. CI green on the exact commit.
+2. In Render, `MIDAS_PAPER_ORDERS_ENABLED` and `MIDAS_AUTO_PAPER_ENABLED` are not `true`.
 
-## Release, outside market hours
+## Release
 
-1. Merge to `main` once. Render deploys the engine by itself.
-2. Open the engine's `/health`. Expect version `5.0.0` and the merged commit.
-3. Publish the site on Netlify if it did not build by itself.
-4. Sign in and check that both fund values match your notes.
+1. Merge to `main` once.
+2. Open the engine's `/health`. Expect version `5.1.0`, the merged commit, and `memory_mb`.
+3. Open the site's `/api/health`. Expect dashboard version `5.1.0`.
 
-## First day
+## First days
 
-- If the release lands between a close and the next open, both funds move at that close within a few ticks, and their first orders fill at the next open. Otherwise they move at the next close.
-- **ETFs** shows the same-day replay moving forward overnight. It needs about 100 visits, so roughly a night.
-- Open **Lab**, then **System**, and confirm the jobs say Done and that **SEC 13D** appears under data sources the next morning.
-- Watch Render memory. The local demo peaked near 81 MB for the whole engine, but the real v4 engine averaged 255 to 299 MB of 512 MB in December.
+- Until the next close, Adaptive Quant shows its plan and its historical test, and Alternative Data shows what `thesis-v6` learned. Then all three move by themselves.
+- Watch `memory_mb` in `/health`. The limit is 512.
+- **Research Lab**, then its system details, shows whether each job is done.
 
 ## Stop or undo
 
-- **Stop v5:** set `MIDAS_V5_ENABLED=false` in Render. The old funds never stopped, and v5 records stay.
+- **Stop v5:** set `MIDAS_V5_ENABLED=false` in Render. Records stay.
 - **Undo the site:** republish the previous Netlify deploy.
-- **Undo the engine:** roll back in Render. The old version ignores `v5:` keys. Do not delete them; they are the forward record.
+- **Undo the engine before its first close:** roll back in Render to `63fe961`. Nothing has been recorded under the new names yet.
+- **After its first close, do not roll the engine back to 5.0.** Tested: 5.0 cannot read the new strategy's name, so its overview fails. Use the stop switch and fix forward. No record is damaged either way.
+- Never delete a `v5:` key. They are the forward record.
+
+## Measured before release
+
+| Daily Adaptive Quant job, 11 years of prices | |
+|---|---|
+| Memory, whole engine | 58 MB idle, 115 MB at the peak |
+| Alpaca calls | 10 a day, about half already made for the Balanced ETF fund |
+| Database | 21 to 31 writes. Most replace the day before. About 50 KB a day is kept for good |
+| Time | About a second, without the network |
 
 ## Checked before release
 
-- The handover and daily run on a real TiDB 7.5 server over TLS, and on SQLite.
-- The overnight scan against live SEC and USAspending: 61 seconds, 49 MB.
-- Every engine and site test, and both browser checks.
+- A database written by 5.0 was opened with 5.1 and run for three more sessions. All 677 dated records were unchanged, both funds kept their full history, and a repeated job did nothing.
+- The full daily run on a real TiDB 7.5 server over TLS, and on SQLite. A stale write is refused.
+- 270 simulated days in random markets, inside every limit.
+- Every engine and site test, and both browser checks, at desktop and phone width.
 
 ## Not checked before release
 
-- v5 against live Alpaca responses. Tests use recorded shapes and synthetic prices.
-- Render's real memory use with v5.
-- Whether a holding in the real funds is waiting for a trusted price, which would delay that fund's handover. The Home page says so if it happens.
+- Adaptive Quant's first live run against Alpaca. The price reader is the one the Balanced ETF fund already uses.
+- Memory on Render with every job in one tick. `/health` now reports it.
+- The Pentagon source from Render. The site may refuse automated readers. If it does, the Alternative Data page says so and the slower source still works.

@@ -1,5 +1,5 @@
 "use client";
-import {createContext, useCallback, useContext, useEffect, useId, useRef, useState} from "react";
+import {createContext, useCallback, useMemo, useContext, useEffect, useId, useRef, useState} from "react";
 import {REGIMES, tone} from "../../lib/v5.mjs";
 
 export const App = createContext({level: "simple", theme: "dark", go: () => {}, inspect: () => {}});
@@ -7,7 +7,15 @@ export const useApp = () => useContext(App);
 const RANK = {simple: 0, analyst: 1, math: 2};
 /** Shows children from this depth of explanation upward. */
 export function Depth({from, children}) {
-  return RANK[useApp().level] >= RANK[from] ? children : null;
+  const {level, found} = useApp();
+  useEffect(() => found?.(), [found]);
+  return RANK[level] >= RANK[from] ? children : null;
+}
+/** A part of the page with its own depth. The button appears only where there is more to show. */
+export function Deepen({children}) {
+  const app = useApp(), [more, setMore] = useState(false), [open, setOpen] = useState(false), found = useCallback(() => setMore(true), []);
+  const context = useMemo(() => app.whole ? app : {...app, level: open ? "math" : "simple", found}, [app, open, found]);
+  return <App.Provider value={context}>{children}{more && !app.whole && <button className="more deepen" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide detailed analysis" : "View detailed analysis"}</button>}</App.Provider>;
 }
 
 const cache = new Map();
@@ -69,15 +77,15 @@ export function Regime({name}) {
 }
 /** Says what kind of evidence a number is. Never omit it next to a result. */
 export function Evidence({kind}) {
-  const text = {live: "Forward simulation", history: "Historical simulation", broker: "Broker paper fill"}[kind];
-  const meaning = {live: "Decided before the outcome was known, filled in software. Not a broker order.", history: "Replayed on past prices. Not forward evidence.", broker: "Confirmed by Alpaca's paper account."}[kind];
+  const text = {live: "Forward simulation", history: "Historical simulation", broker: "Broker paper fill", signal: "Signal only", trial: "Experiment"}[kind];
+  const meaning = {live: "Decided before the outcome was known, filled in software. Not a broker order.", history: "Replayed on past prices. Not forward evidence.", broker: "Confirmed by Alpaca's paper account.", signal: "Followed to learn from. The fund did not buy it.", trial: "Kept apart from the funds, with its own pretend money."}[kind];
   return <span className={`evidence ${kind}`} title={meaning}>{text}</span>;
 }
 export function Quiet({children}) { return <p className="quiet">{children}</p>; }
 export function Section({title, aside, note, children, className = ""}) {
   const id = useId();
   return <section className={`section ${className}`} aria-labelledby={id}>
-    <header><h2 id={id}>{title}</h2>{aside}</header>{note && <p className="note">{note}</p>}{children}
+    <header><h2 id={id}>{title}</h2>{aside}</header>{note && <p className="note">{note}</p>}<Deepen>{children}</Deepen>
   </section>;
 }
 export function Table({head, children, label}) {
@@ -95,6 +103,11 @@ export function transition(update) {
   t.ready.catch(() => {});
   return t;
 }
+/** Somewhere the reader has already asked for detail, so nothing is held back. */
+export function Everything({children}) {
+  const app = useApp(), context = useMemo(() => ({...app, level: "math", whole: true}), [app]);
+  return <App.Provider value={context}>{children}</App.Provider>;
+}
 export function Drawer({open, onClose, title, children}) {
   const ref = useRef(null);
   useEffect(() => {
@@ -103,11 +116,12 @@ export function Drawer({open, onClose, title, children}) {
     if (!open && d.open) d.close();
   }, [open]);
   return <dialog ref={ref} className="drawer" onClose={onClose} onClick={e => e.target === ref.current && ref.current.close()} aria-label={title}>
-    <div className="drawer-body"><button className="icon-button drawer-close" onClick={() => ref.current.close()} aria-label="Close"><Icon name="close" /></button>{children}</div>
+    <div className="drawer-body"><button className="icon-button drawer-close" onClick={() => ref.current.close()} aria-label="Close"><Icon name="close" /></button><Everything>{children}</Everything></div>
   </dialog>;
 }
 const ICONS = {
   home: "M4 11l8-7 8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.500a.5.5 0 0 1-.5-.5z", alt: "M7 3.500h7l4 4V20a.5.5 0 0 1-.5.5h-10.500a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5zM9.500 12h5M9.500 16h5M14 3.500V8h4", etfs: "M7 4v3m0 8v4M5 7h4v8H5z M17 3v5m0 7v5M15 8h4v7h-4z",
+  quant: "M4 17l5-6 4 3.500L20 6M15 6h5v5M4 20.500h16",
   learn: "M9.500 18.500h5M10.500 21h3M12 3a6 6 0 0 0-3.600 10.800c.7.6 1.100 1.300 1.100 2.200h5c0-.9.4-1.600 1.100-2.200A6 6 0 0 0 12 3z", lab: "M9.500 3.500h5M10.500 3.500v6L5 19a1 1 0 0 0 .9 1.500h12.200A1 1 0 0 0 19 19l-5.500-9.500v-6M7.800 15h8.400",
   close: "M6 6l12 12M18 6L6 18", refresh: "M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6", search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20", sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4", moon: "M19.5 14A8 8 0 0 1 10 4.5 8 8 0 1 0 19.5 14z"};
 export function Icon({name}) { return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>; }

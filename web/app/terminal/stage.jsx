@@ -14,7 +14,7 @@ export function ease(ms, step, done) {
   requestAnimationFrame(go);
   return () => { on = false; };
 }
-const NAMES = {bg: "--deck", ink: "--ivory", dim: "--ivory-2", faint: "--ivory-3", line: "--line", raised: "--raised-2", gold: "--gold", up: "--up", down: "--down", spy: "--spy", edge: "--edge", goldInk: "--gold-ink"};
+const NAMES = {bg: "--deck", ink: "--ivory", dim: "--ivory-2", faint: "--ivory-3", line: "--line", raised: "--raised-2", gold: "--gold", violet: "--violet", up: "--up", down: "--down", spy: "--spy", edge: "--edge", goldInk: "--gold-ink"};
 const colours = () => { const s = getComputedStyle(document.documentElement); return Object.fromEntries(Object.entries(NAMES).map(([k, v]) => [k, s.getPropertyValue(v).trim()])); };
 export const fade = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; };
 

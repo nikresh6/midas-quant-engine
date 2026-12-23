@@ -1,7 +1,22 @@
 "use client";
-import {day, finite, pct, plural, share, stamp, usd} from "../../lib/v5.mjs";
-import {Cell, Versus} from "./parts";
-import {Check, Depth, Evidence, useApp} from "./ui";
+import {useState} from "react";
+import {FUNDS, day, finite, pct, plural, share, stamp, usd} from "../../lib/v5.mjs";
+import {Cell, Term, Versus} from "./parts";
+import Race from "./race";
+import {Check, Depth, Evidence, Quiet, useApp} from "./ui";
+
+/** The top of every fund page: how it is doing, in one sentence and one chart, and how it works for whoever asks. */
+export function FundHero({k, ledger, benchmark, race, moves, question, tag, steps, children}) {
+  const [open, setOpen] = useState(false);
+  if (!ledger) return <section className="hero"><p className="ticker">{FUNDS[k].label}</p><h1>The fund record could not be read.</h1><p className="lead">Nothing is estimated while it is away. The saved history is not affected.</p></section>;
+  const gain = ledger.equity / ledger.capital - 1, spy = benchmark ? benchmark.equity / benchmark.capital - 1 : null, cash = ledger.cash / ledger.equity, lead = finite(spy) ? gain - spy : null;
+  return <section className="hero fund-top" style={{"--own": `var(${FUNDS[k].token})`}}><p className="ticker"><i className="fund-mark" />{FUNDS[k].label}{tag && <span>{tag}</span>}</p>
+    <h1>{usd(ledger.equity, 0)}, {gain < 0 ? "down" : "up"} {share(Math.abs(gain), 1)}. {finite(spy) && <span><Term name="spy">SPY</Term> is {spy < 0 ? "down" : "up"} {share(Math.abs(spy), 1)}.</span>}</h1>
+    <div className="fund-intro"><p className="lead">{question}</p><button className="button quiet-button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close" : "Explain strategy"}</button></div>
+    {open && <ol className="explain">{steps.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}</ol>}
+    {race ? <Race race={race} moves={moves} solo={k} /> : <Quiet>The chart starts after two recorded closes.</Quiet>}
+    <dl className="glance"><div><dt>Against SPY</dt><dd>{finite(lead) ? `${share(Math.abs(lead), 1)} ${lead < 0 ? "behind" : "ahead"}` : "Not known"}</dd></div><div><dt>In cash</dt><dd>{share(cash)}</dd></div><div><dt>Evidence</dt><dd>Paper trades, live since {day(ledger.history?.[0]?.session || ledger.since, true)}</dd></div></dl>{children}</section>;
+}
 
 const versus = fund => {
   const s = fund.since_handover;
@@ -9,7 +24,7 @@ const versus = fund => {
 };
 /** Has the change of strategy helped? Both funds, from their own recorded closes since the switch. */
 export function SinceSwitch({v5}) {
-  const {go} = useApp(), rows = [["alternative", "Alt data fund", "alt"], ["quant", "ETF fund", "etfs"]].map(([k, name, page]) => ({name, page, fund: v5?.funds?.[k]})).filter(r => r.fund);
+  const {go} = useApp(), rows = [["alternative", "Alternative Data", "alt"], ["quant", "Balanced ETF", "etfs"]].map(([k, name, page]) => ({name, page, fund: v5?.funds?.[k]})).filter(r => r.fund);
   if (!rows.length) return null;
   const n = Math.min(...rows.map(r => r.fund.since_handover.sessions));
   return <Cell title="Did changing strategy help?" note="Both funds now run newer strategies. The old rules carry on with their own money, so you can see what would have happened." className="sunken">
@@ -26,9 +41,10 @@ export function FundRules({fund}) {
   const rules = [
     [!g.on, g.on ? "The loss limit is on" : "Loss limit not reached", `${g.text} Now ${finite(g.fall) ? share(Math.abs(g.fall), 1) : "0%"} below its high.`],
     [!t?.trailing, t?.trailing ? "The strategy has clearly fallen behind" : "Not clearly behind its fair rival", `Compared with ${TRIAL[fund.family]}, over ${plural(t?.sessions || 0, "trading day")}. If it falls clearly behind, ${alt ? "the fund stops buying" : "the fund drops timing"} without waiting for anyone.`],
-    alt ? [true, "Small, spread-out positions", `At most ${share(fund.limits.position)} in one company, ${share(fund.limits.industry)} in one industry and ${fund.limits.positions} companies.`] : null].filter(Boolean);
-  return <Cell title="How this fund decides" note={fund.strategy.policy}>
-    <div className="learn-split"><div><h3>Its safety rules</h3><ul className="checks-list">{rules.map(([ok, title, text]) => <li key={title}><Check passed={ok} /><span><b>{title}</b><small>{text}</small></span></li>)}</ul></div>
+    alt ? [true, "Small, spread-out positions", `At most ${share(fund.limits.position)} in one company, ${share(fund.limits.industry)} in one industry and ${fund.limits.positions} companies.`] : null,
+    alt && fund.limits.explore ? [true, "Tests stay small", `A test position is ${share(fund.limits.small)} of the fund. All tests together stay under ${share(fund.limits.tests)}.`] : null].filter(Boolean);
+  return <Cell title="Its safety rules" note={fund.strategy.policy}>
+    <div className="learn-split"><div><ul className="checks-list">{rules.map(([ok, title, text]) => <li key={title}><Check passed={ok} /><span><b>{title}</b><small>{text}</small></span></li>)}</ul></div>
       <div><h3>Who has run it</h3><ol className="moves">{fund.strategies.map((s, i) => <li key={s.id + s.from}><div><time>{day(s.from)}</time><b className={`verb ${i === fund.strategies.length - 1 ? "acted" : ""}`}>{i === fund.strategies.length - 1 ? "Now" : "Before"}</b><span><b>{s.label}</b> {usd(s.equity, 0)} at the start. {s.decided_by}.</span></div></li>)}</ol>
         {last?.why && <p className="note">{last.why}</p>}</div></div>
     {alt && o && <p className="cash-line"><span>Before the open</span>On {stamp(o.recorded_at)} it read {plural(o.read, "new event")} and {o.ordered.length ? `ordered ${o.ordered.join(", ")}` : "ordered nothing"}{o.exits.length ? `, and marked ${o.exits.join(", ")} for sale` : ""}.</p>}
@@ -36,14 +52,14 @@ export function FundRules({fund}) {
     <Depth from="analyst"><p className="note">One account since {day(fund.history[0]?.session, true)}. Results before {day(fund.handover, true)} use raw prices without dividends. Later ones include dividends. Neither is ever recalculated.</p></Depth></Cell>;
 }
 
-/** Same-day trading: past prices, live trial, pilot, then a tenth of the fund at most. */
-export function SameDay({fund, intraday}) {
-  const {go} = useApp(), s = fund?.sleeve; if (!s) return null;
-  const order = ["history", "trial", "pilot", "full"], at = s.stage === "failed" ? 0 : s.stage === "stopped" ? 2 : order.indexOf(s.stage), study = s.study, r = study?.result;
-  const steps = [["Past prices", r ? r.passed ? `Passed on ${r.sessions.toLocaleString("en-US")} days.` : `Failed on ${r.sessions.toLocaleString("en-US")} days. It returned ${pct(r.strategy?.total_return ?? null, 1)} after costs.` : `Being replayed with the real 16-minute delay, about a month at a time overnight. ${share(study?.done || 0)} done.`],
-    ["Live trial", `${s.trial.sessions} of ${s.needs} days with its own $10,000. It must make money after costs and never fall 10%.`], ["Small pilot", "2.5% of this fund for 60 more days."], ["In use", `At most ${share(s.most)} of this fund. It is removed if it clearly loses.`]];
-  return <Cell title="Same-day trading, earning its place" note="Buys SPY or QQQ only after an unusual move, and sells before the close. It has no money from your fund until it passes each step." action={<button className="more" onClick={() => go("lab", "experiments/intraday")}>See its trades</button>}>
-    <ol className="stages">{steps.map(([title, text], i) => <li key={title} className={i < at || s.stage === "full" ? "done" : ""}>{i < at || s.stage === "full" ? <Check passed /> : i === at && ["failed", "stopped"].includes(s.stage) ? <Check passed={false} /> : <i className="unknown" />}<h3>{title}</h3><p>{text}</p></li>)}</ol>
+/** Same-day trading: a small slice of the Adaptive Quant fund, sold every night. */
+export function SameDay({side, intraday}) {
+  const {go} = useApp(); if (!side) return null;
+  const r = side.study?.result, live = side.live || {sessions: 0, total: 0}, stopped = side.stage === "stopped", full = side.stage === "full";
+  const steps = [["Small start", `It began with 5% of the fund on ${day(side.since, true)}.`, true], ["Past prices", r ? r.passed ? `Passed on ${r.sessions.toLocaleString("en-US")} days.` : `Did not pass on ${r.sessions.toLocaleString("en-US")} days. It returned ${pct(r.strategy?.total_return ?? null, 1)} after costs.` : `Being replayed overnight, with the real 16-minute delay. ${share(side.study?.done || 0)} done.`, r ? r.passed : null],
+    ["Live days", `${live.sessions} of ${side.needs} days${live.sessions ? `, ${pct(live.total, 1)} so far` : ""}. It is removed if it falls 10%.`, live.sessions >= side.needs ? live.total > 0 : null], ["In use", stopped ? `Stopped on ${day(side.stopped, true)}. ${side.why}` : `At most ${share(side.most)} of the fund, only after passing both.`, full ? true : stopped ? false : null]];
+  return <Cell title="Same-day trading" note="One strategy that buys SPY or QQQ after an unusual move and sells before the close. It never holds overnight." action={<button className="more" onClick={() => go("lab", "experiments/intraday")}>See its trades</button>}>
+    <p className="lead small">{side.label}.</p><ol className="stages">{steps.map(([title, text, ok]) => <li key={title} className={ok ? "done" : ""}>{ok === null ? <i className="unknown" /> : <Check passed={ok} />}<h3>{title}</h3><p>{text}</p></li>)}</ol>
     {r && <Depth from="analyst"><ul className="checks-list">{r.checks.map(c => <li key={c.label}><Check passed={c.passed} /><span><b>{c.label}</b></span></li>)}</ul></Depth>}
-    <p><Evidence kind={r ? "history" : "live"} />{intraday?.missed ? ` ${plural(intraday.missed, "live day")} had to be closed out late.` : ""}</p></Cell>;
+    {intraday?.missed > 0 && <p className="note">{plural(intraday.missed, "live day")} had to be closed out late.</p>}</Cell>;
 }

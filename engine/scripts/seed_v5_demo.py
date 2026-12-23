@@ -11,13 +11,15 @@ import os
 import numpy as np
 from midas.storage import Storage
 from midas import experimental_funds as funds, matching, simulation as sim
-from midas.v5 import etf_runtime, funds as main_funds, ownership, thesis_runtime, thesis, intraday, feed
+from midas.v5 import adaptive, etf_runtime, funds as main_funds, ownership, thesis_runtime, thesis, intraday, feed
 
 UTC = timezone.utc
 ETFS = ('SPY', 'QQQ', 'IWM', 'TLT', 'GLD')
+MORE = {'EFA': (.85, .005, 80), 'EEM': (.9, .008, 44), 'XLK': (1.2, .005, 190), 'XLE': (.8, .011, 88), 'XLF': (1.05, .006, 42)}
 COMPANIES = ('LMT', 'RTX', 'PLTR', 'CACI', 'KBR', 'OSK', 'HII', 'TXT', 'J', 'BAH')
 SESSIONS, LIVE = 1150, int(os.getenv('MIDAS_DEMO_SESSIONS', '75'))
 # The main funds change strategy partway, so the demo shows an old record, a handover and a new one.
+ADAPTIVE = int(os.getenv('MIDAS_DEMO_ADAPTIVE', '60'))
 HANDOVER = SESSIONS-int(os.getenv('MIDAS_DEMO_HANDOVER', '30'))
 
 
@@ -50,6 +52,10 @@ class Tape:
         self.days, self.rows, self.market = days, {}, market
         for s, beta, own, start in (('SPY', 1, .001, 410), ('QQQ', 1.25, .004, 330), ('IWM', 1.1, .005, 190), ('TLT', -.15, .007, 118), ('GLD', .05, .008, 172)):
             self.rows[s] = bars(days, beta*market+rng.normal(.0001, own, n), start, rng)
+        # Their own dice, so the older parts of this demo do not change.
+        extra = np.random.default_rng(51)
+        for s, (beta, own, start) in MORE.items():
+            self.rows[s] = bars(days, beta*market+extra.normal(.0001, own, n), start, extra)
         for s in COMPANIES:
             self.rows[s] = bars(days, .9*market+rng.normal(.0002, .013, n), float(rng.uniform(60, 420)), rng, .009)
 
@@ -166,7 +172,7 @@ def main():
             state['signals'] = [{**e, 'decisions': {'alternative-primary': 'score_or_evidence_gate'}} for e in signals] if family == 'alternative' else []
             state['comparisons'] = {k: sim.compare(v, state['benchmark']) for k, v in {state['primary']['strategy_id']: state['primary'], **state['shadows']}.items()}
             if family == 'alternative':
-                state['sources'] = {'SEC Form 4': {'status': 'ok', 'count': 3, 'checked_at': now.isoformat()}, 'USAspending': {'status': 'partial', 'count': 1, 'checked_at': now.isoformat()}}
+                state['sources'] = {k: {'status': v, 'count': n, 'checked_at': now.isoformat()} for k, v, n in (('SEC Form 4', 'ok', 3), ('USAspending', 'partial', 1), ('SEC 8-K', 'ok', 5), ('Congressional disclosures', 'unavailable', 0))}
             assert store.commit_fund_session(family, expected, state, {'family': family, 'session': day, 'signals': state['signals'], 'forward_evidence_delta': {'resolved': resolved} if family == 'alternative' else {}, 'ledgers': {'alternative-primary': {k: state['primary'][k] for k in ('positions', 'pending')}} if family == 'alternative' else {}})
         # The weekly report is only useful once, at the end; skip rebuilding it for each old session.
         if i < SESSIONS-1:
@@ -185,6 +191,11 @@ def main():
         for name, result in (('etf', etf_runtime.run_step(store, tape, calendar, now, tape.cut(ETFS, i))), ('thesis', thesis_runtime.run_step(store, tape, calendar, now))):
             if result['status'] != 'completed':
                 raise RuntimeError(f'{name} {day}: {result}')
+        # The new fund starts partway too. The demo clock says the open is still ahead.
+        if i >= SESSIONS-ADAPTIVE:
+            result = adaptive.run_step(store, tape, calendar, now, data=tape.cut(adaptive.q.UNIVERSE, i))
+            if result['status'] != 'completed':
+                raise RuntimeError(f'adaptive {day}: {result}')
         if i < HANDOVER:
             continue
         for run in (main_funds.run_quant, main_funds.run_alternative):

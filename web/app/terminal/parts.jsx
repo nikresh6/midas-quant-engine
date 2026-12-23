@@ -1,11 +1,12 @@
 "use client";
 import {Fragment, useId, useRef, useState} from "react";
 import {finite, pct} from "../../lib/v5.mjs";
+import {Deepen} from "./ui";
 
 const TERMS = {
   spy: ["SPY, the line to beat", "SPY is one fund that holds 500 of the largest US companies. Anyone can buy it and do nothing. If MiDAS cannot beat it, the cleverness is not paying off."],
   edge: ["Expected gain over SPY", "MiDAS's best guess of how much more the stock will return than SPY over the next 20 trading days, before costs."],
-  chance: ["Chance of beating costs", "How likely it is that the gain over SPY is bigger than the cost of trading. MiDAS needs 70% before it buys."],
+  chance: ["Confidence", "How sure MiDAS is that ideas like this gain more than SPY, on average, after trading costs. It is about the average of many ideas like this one, not a promise about this one."],
   independent: ["Independent evidence", "Two signs are independent when neither could have caused or copied the other. Two reports of the same news are not."],
   history: ["Historical simulation", "A replay on old prices. It is good for rejecting ideas. It cannot prove one, because whoever chose the rules had seen the past."],
   experiment: ["Experiment", "A model with its own pretend $10,000. To reach a fund it must pass on past prices, then in a live trial, then in a small pilot. A brand-new strategy also needs your approval."],
@@ -22,7 +23,7 @@ export function Term({name, children}) {
 /** One area of the deck. Hairlines divide areas, so nothing floats in its own box. */
 export function Cell({title, note, action, children, className = ""}) {
   const id = useId();
-  return <section className={`cell ${className}`} aria-labelledby={title ? id : undefined}>{title && <header><div><h2 id={id}>{title}</h2>{note && <p>{note}</p>}</div>{action}</header>}{children}</section>;
+  return <section className={`cell ${className}`} aria-labelledby={title ? id : undefined}>{title && <header><div><h2 id={id}>{title}</h2>{note && <p>{note}</p>}</div>{action}</header>}<Deepen>{children}</Deepen></section>;
 }
 export function Trail({values, width = 84, height = 34}) {
   const v = values.filter(finite); if (v.length < 2) return <span />;
@@ -36,7 +37,7 @@ export function Versus({title, rows}) {
 }
 /** A dial from 0 to 100% with the bar it must clear. */
 export function Chance({value, need = .7, small}) {
-  return <span className={`chance ${small ? "small" : ""} ${value >= need ? "pass" : ""}`} role="img" aria-label={`${Math.round(value * 100)}% chance, ${Math.round(need * 100)}% needed`}><i style={{width: `${Math.max(0, Math.min(1, value)) * 100}%`}} /><u style={{left: `${need * 100}%`}} /></span>;
+  return <span className={`chance ${small ? "small" : ""} ${value >= need ? "pass" : ""}`} role="img" aria-label={`${Math.round(value * 100)}% confidence, ${Math.round(need * 100)}% needed`}><i style={{width: `${Math.max(0, Math.min(1, value)) * 100}%`}} /><u style={{left: `${need * 100}%`}} /></span>;
 }
 export function useStep(count, start = 0) {
   const [step, set] = useState(start);

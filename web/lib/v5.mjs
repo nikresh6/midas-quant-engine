@@ -2,12 +2,16 @@
 // values; they never estimate, fill or invent one.
 export const ETFS = ["SPY", "QQQ", "IWM", "TLT", "GLD"];
 export const ETF_NAMES = {SPY: "S&P 500", QQQ: "Nasdaq 100", IWM: "US small companies", TLT: "Long Treasury bonds", GLD: "Gold"};
+export const QUANT_ETFS = ["SPY", "QQQ", "IWM", "EFA", "EEM", "TLT", "GLD", "XLK", "XLE", "XLF"];
+/** The three funds, in the order they are always shown. */
+export const FUNDS = {alt: {label: "Alternative Data", token: "--gold", ink: "gold"}, etf: {label: "Balanced ETF", token: "--ivory", ink: "ink"}, quant: {label: "Adaptive Quant", token: "--violet", ink: "violet"}, spy: {label: "SPY", token: "--spy", ink: "spy"}};
+export const FUND_PAGE = {alt: "alt", etf: "etfs", quant: "quant"};
 export const REGIMES = {
   calm_up: {label: "Calm uptrend", token: "--c4", up: true}, turbulent_up: {label: "Turbulent uptrend", token: "--c1", up: true},
   calm_down: {label: "Quiet decline", token: "--c3", up: false}, turbulent_down: {label: "Stressed decline", token: "--c2", up: false}};
 export const SLEEVES = {momentum: "Momentum", trend_filter: "Trend filter", breakout: "Breakout", pullback: "Pullback", relative_strength: "Relative strength"};
 export const PORTFOLIO_NAMES = {"adaptive-etf-v5": "Adaptive ETF", "risk-balanced-v5": "Risk balanced", "equal-hold-v5": "Equal-weight hold", "thesis-v5": "Relationship model",
-  "thesis-v6": "Relationship model", "spy-hold-v5": "SPY hold", "alternative-primary": "Alt data fund", "quant-primary": "ETF fund"};
+  "thesis-v6": "Relationship model", "thesis-v7": "Relationship model", "spy-hold-v5": "SPY hold", "alternative-primary": "Alternative Data", "quant-primary": "Balanced ETF"};
 
 export const finite = v => typeof v === "number" && Number.isFinite(v);
 const NONE = "Not recorded";
@@ -32,9 +36,10 @@ export const tone = v => !finite(v) || Math.abs(v) < 5e-7 ? "" : v > 0 ? "up" : 
 export function enginePath(parts) {
   if (!Array.isArray(parts)) return null;
   const [kind, id] = parts;
-  if (parts.length === 1 && ["overview", "laboratory", "relationships"].includes(kind)) return `/v1/v5/${kind}`;
+  if (parts.length === 1 && ["overview", "laboratory", "relationships", "signals", "balance", "quant"].includes(kind)) return `/v1/v5/${kind}`;
   if (parts.length !== 2) return null;
   if (kind === "market" && /^[A-Z]{1,5}(-[A-Z])?$/.test(id)) return `/v1/v5/market/${id}`;
+  if (kind === "quant" && QUANT_ETFS.includes(id)) return `/v1/v5/quant/${id}`;
   if (kind === "thesis") {
     let key;
     try { key = decodeURIComponent(id); } catch { return null; }
@@ -43,9 +48,9 @@ export function enginePath(parts) {
   return null;
 }
 
-export const PAGES = ["home", "alt", "etfs", "learn", "lab"];
+export const PAGES = ["home", "alt", "etfs", "quant", "lab"];
 // Saved links from the earlier v5 pages still open the right place.
-const MOVED = {today: () => ["home"], ideas: id => ["alt", id], markets: id => ["etfs", id], funds: () => ["lab", "experiments"], system: () => ["lab", "system"],
+const MOVED = {learn: id => ["lab", !id ? null : id === "found" ? "patterns" : "lessons/" + id], today: () => ["home"], ideas: id => ["alt", id], markets: id => ["etfs", id], funds: () => ["lab", "experiments"], system: () => ["lab", "system"],
   evidence: id => ["lab", {learning: "decisions", trials: "attempts"}[id] || "rules"]};
 export function parseRoute(hash) {
   let [page, ...rest] = String(hash || "").replace(/^#\/?/, "").split("/"), id = null;
@@ -88,7 +93,7 @@ export function visibleMarkers(markers, dates, portfolios) {
   return (markers || []).filter(m => known.has(m.session) && portfolios.includes(m.portfolio));
 }
 
-// ---------- the two funds, told simply ----------
+// ---------- the funds, told simply ----------
 
 /** The two main funds as they stand. Once a fund has moved to a new strategy, its unbroken record replaces
  *  the old one, and the old rules stay available as a control. */
@@ -101,15 +106,27 @@ export function mainFunds(legacy, v5) {
 /** What a recorded trade did to the position. Old records traded whole positions only. */
 export const tradeVerb = t => t.side === "buy" ? t.weight_before > .0005 ? "Added" : "Bought" : t.weight_after > .0005 ? "Trimmed" : "Sold";
 
-/** Both funds and SPY from their first shared complete close, each set to $10,000 there. Gaps stay gaps. */
-export function fundRace(legacy) {
+/** The funds and SPY from their first shared complete close, each set to $10,000 there. Gaps stay gaps. */
+export function fundRace(legacy, v5) {
   const f = legacy?.experimental_funds;
   const lines = [["alt", f?.alternative], ["etf", f?.quant], ["spy", f?.benchmarks?.["alternative-benchmark-v1"]]].map(([key, l]) => ({key, ...legacyCurve(l)}));
   const r = rebase(lines);
   if (!r.base || lines.some(l => l.dates.length < 2)) return null;
   const values = Object.fromEntries(r.series.map(s => [s.key, s.values.map(v => finite(v) ? v * 100 : null)]));
-  const last = k => values[k].findLast(finite), gain = k => last(k) - 10000;
-  return {dates: r.dates, base: r.base, values, last: {alt: last("alt"), etf: last("etf"), spy: last("spy")}, funds: gain("alt") + gain("etf"), spy: 2 * gain("spy")};
+  const last = k => values[k].findLast(finite), gain = k => last(k) - 10000, out = {dates: r.dates, base: r.base, values, last: {alt: last("alt"), etf: last("etf"), spy: last("spy")}, funds: gain("alt") + gain("etf"), spy: 2 * gain("spy")};
+  const q = v5?.funds?.adaptive;
+  if (!q) return out;
+  // The newest fund opened later, so its line starts at its own first close. The past is never drawn for it.
+  const own = legacyCurve(q), at = new Map(own.dates.map((d, i) => [d, own.values[i]])), dates = [...new Set([...r.dates, ...own.dates.filter(d => d >= r.base)])].sort(), where = new Map(r.dates.map((d, i) => [d, i]));
+  const moved = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, dates.map(d => where.has(d) ? v[where.get(d)] : null)]));
+  return {...out, dates, values: {...moved, quant: dates.map(d => at.get(d) ?? null)}, last: {...out.last, quant: q.equity}, since: q.since, funds: out.funds + q.equity - q.capital, spy: out.spy + q.spy.equity - q.spy.capital, count: 3};
+}
+/** One fund against the same money in SPY, both in dollars from the fund's own start. */
+export function soloRace(key, ledger, benchmark) {
+  const r = rebase([[key, ledger], ["spy", benchmark]].map(([key, l]) => ({key, ...legacyCurve(l)})));
+  if (!r.base || r.dates.length < 2) return null;
+  const values = Object.fromEntries(r.series.map(s => [s.key, s.values.map(v => finite(v) ? v * 100 : null)])), last = k => values[k].findLast(finite);
+  return {dates: r.dates, base: r.base, values, last: {[key]: last(key), spy: last("spy")}};
 }
 
 const RULES = {trend: "trend", reversion: "buy the dip", breakout: "breakout", momentum: "momentum", volatility: "steady breakout"};
@@ -175,6 +192,11 @@ export function decisions(legacy, v5, limit = 40) {
       out.push(row);
     }
   }
+  for (const t of v5?.funds?.adaptive?.trades || []) {
+    const verb = tradeVerb(t), made = t.side === "sell" && finite(t.realized) ? t.realized : null;
+    out.push({key: t.fill_id, fund: "quant", date: t.session, symbol: t.symbol, verb, price: t.price, dollars: t.notional, made, ref: {page: "quant", id: t.symbol + (t.reason?.strategy ? "/" + t.reason.strategy : "")},
+      text: (made === null ? "" : `${made < 0 ? "Lost" : "Made"} ${usd(Math.abs(made), 0)}. `) + (t.reason?.title || "").replace(/\.?$/, ".")});
+  }
   for (const h of watched(v5).values()) {
     let before = h.probability;
     for (const u of h.updates || []) {
@@ -217,3 +239,23 @@ export function checksAt(kind, m, i) {
     row(-1, x.pullback_z?.[i], "An unusually bad five days", "The last five days were not unusually bad", `${finite(x.pullback_z?.[i]) ? Math.abs(x.pullback_z?.[i]).toFixed(1) : "Unknown"} times its normal move${finite(x.pullback_z?.[i]) ? x.pullback_z?.[i] < 0 ? " down" : " up" : ""}. It needs 1.0 down.`)];
   return [];
 }
+
+// ---------- Adaptive Quant ----------
+export const REGIME_KEYS = ["up-calm", "up-wild", "mixed-calm", "mixed-wild", "down-calm", "down-wild"];
+export const STAGES = {trade: {label: "In a trade", plain: "The fund owns this setup now."}, setup: {label: "New setup", plain: "Every condition was met at the last close."}, followed: {label: "Watched, not bought", plain: "The setup started. The fund passed, and MiDAS follows it to see if that was right."},
+  close: {label: "Getting close", plain: "Within about a day's normal move of starting."}, under_way: {label: "Already moving", plain: "The conditions hold, but the move started earlier. This strategy only buys at the start."}, quiet: {label: "Nothing yet", plain: "The conditions are not met."}};
+export const REFUSED = {evidence: "Its past results do not cover trading costs", held: "The fund already owned this ETF", full: "The fund already held six positions", loss_limit: "The fund was at its loss limit", room: "There was no room left under the fund's limits"};
+/** One plain sentence about what the fund is doing with an ETF. */
+export function stance(asset, fund) {
+  const next = fund.pending[asset.symbol], own = fund.open[asset.symbol], best = asset.strategies[0], name = k => fund.strategies[k].label.toLowerCase();
+  if (next) return next.side === "buy" ? `Buying at the next open, on ${name(next.reason.strategy)}` : "Selling at the next open";
+  if (own) return `Holding, on ${name(own.strategy)}`;
+  if (best.stage === "setup") return `New ${name(best.strategy)} setup, not bought`;
+  const close = asset.strategies.find(s => s.stage === "close");
+  if (close) return `Waiting. ${fund.strategies[close.strategy].label} is getting close`;
+  const seen = asset.strategies.filter(s => s.stage === "followed").length;
+  return seen ? `Passed on ${plural(seen, "setup")}, still watching` : "No setup. Waiting";
+}
+/** A distance between two moments, in words. Seven measures, each in units of its usual spread. */
+export const closeness = d => d < .35 ? "Very close" : d < .6 ? "Close" : d < .9 ? "Loose" : "Weak";
+export const amount = (v, kind) => !finite(v) ? "not known" : kind === "percent" ? pct(v, 1) : kind === "rank" ? `number ${num(v, 0)} of 10` : kind === "index" ? num(v, 0) : usd(v);

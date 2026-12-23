@@ -10,16 +10,17 @@ import re
 import numpy as np
 from ..alternative_history import price_context
 from ..forward_evidence import HORIZONS, outcome
-from . import ledger as book, ownership, relations, thesis as model
+from . import announced, ledger as book, ownership, relations, thesis as model
 from .etf_runtime import bar_maps, clean, lease, next_open_deadline
 from .feed import publish
 
-STATE = 'v5:thesis:state:v6'
-JOURNAL = 'v5:thesis:session:v6:'
+STATE = 'v5:thesis:state:v7'
+BEFORE = 'v5:thesis:state:v6'
+JOURNAL = 'v5:thesis:session:v7:'
 RECORD = 'v5:thesis:item:'
 CHART = 'v5:thesis:chart:'
 SOURCE_JOURNAL = 'simulation:session:v2:alternative:'
-BOOK = 'thesis-v6'
+BOOK = 'thesis-v7'
 BENCHMARK = 'spy-hold-v5'
 KEEP = 160
 MAX_OWNERSHIP_SYMBOLS = 75
@@ -32,21 +33,46 @@ log = logging.getLogger(__name__)
 def initial():
     return {'version': model.VERSION, 'last_session': None, 'created_at': None, 'beliefs': model.initial_beliefs(),
             'ledgers': {BOOK: book.empty(BOOK), BENCHMARK: book.empty(BENCHMARK)}, 'open': {}, 'recent': [],
-            'pending_outcomes': {}, 'tallies': {}, 'learning': [], 'gaps': [], 'ownership_days': [], 'expired': 0,
+            'pending_outcomes': {}, 'tallies': {}, 'learning': [], 'gaps': [], 'ownership_days': [], 'announced': [], 'expired': 0,
             'companies': {}, 'tiers': {}, 'discoveries': [], 'main': {}, 'main_closed': []}
+
+
+def current(store):
+    """For reading only: the live state or, until this model's first close, what it will carry over. None if there is neither."""
+    state = store.get_state(STATE) or begin(store)
+    return state if state['last_session'] else None
+
+
+CARRIED = ('last_session', 'beliefs', 'pending_outcomes', 'tallies', 'learning', 'gaps', 'ownership_days', 'expired', 'companies', 'tiers', 'discoveries', 'main', 'main_closed', 'recent')
+
+
+def begin(store):
+    """What v6 learned carries over. Its own book does not: v7 has different rules, so it starts at $10,000 again.
+
+    The v6 record stays where it is, unchanged. Its open book is not continued.
+    """
+    old, fresh = store.get_state(BEFORE), initial()
+    if old and old.get('last_session'):
+        fresh.update({k: old[k] for k in CARRIED if k in old}, updated_at=old.get('updated_at'))
+        fresh['carried'] = {'from': old['version'], 'session': old['last_session'], 'since': old['created_at'], 'book': {k: old['ledgers']['thesis-v6'][k] for k in ('equity', 'capital')} if 'thesis-v6' in old['ledgers'] else None}
+        for c in fresh['recent']:
+            # An order in the old book is not one in the new book.
+            if c['status'] in ('ordered', 'open', 'candidate'):
+                c['status'] = 'watching'
+    return fresh
 
 
 def compact(t):
     a = t['assessment']
     return {'source': t['source'], 'symbol': t['symbol'], 'session': t['session'], 'verdict': t['verdict'], 'columns': clean(a['columns'], 4),
-            'noise_bp': a['noise_bp'], 'gates': [{'key': g['key'], 'passed': False} for g in a['gates'] if not g['passed']], 'edge_bp': a['edge_bp']}
+            'noise_bp': a['noise_bp'], 'large': a['large'], 'track': a['track'], 'gates': [{'key': g['key'], 'passed': False} for g in a['gates'] if not g['passed']], 'edge_bp': a['edge_bp']}
 
 
 def card(t):
     a = t['assessment']
     return {k: t[k] for k in ('id', 'symbol', 'source', 'title', 'session', 'verdict', 'why_not', 'historical')} | {
         'edge_bp': a['edge_bp'], 'uncertainty_bp': a['uncertainty_bp'], 'probability': a['probability'], 'size': a['size'],
-        'story': t['story'], 'partners': sorted({x['source'] for x in t['links'] if x['kind'] == 'separate'}), 'held_back_bp': a['held_back_bp'],
+        'story': t['story'], 'partners': sorted({x['source'] for x in t['links'] if x['kind'] == 'separate'}), 'held_back_bp': a['held_back_bp'], 'track': a['track'] if t['verdict'] == 'candidate' else None, 'large': a['large'],
         'outcomes': {}, 'status': 'watching' if t['verdict'] != 'candidate' else 'candidate'}
 
 
@@ -143,13 +169,18 @@ def absorb(state, journal, now, historical, spy=None):
     return theses, learned, view, notes
 
 
+def measured_here(identity, source):
+    """Events the live fund does not track, so this step follows their returns itself."""
+    return source == ownership.SOURCE or announced.mine(identity)
+
+
 def owner_symbols(state, events, session):
-    """New 13D companies first, then those with a return due, least recently tried first."""
+    """New companies first, then those with a return due, least recently tried first."""
     due = []
-    for p in state['pending_outcomes'].values():
+    for key, p in state['pending_outcomes'].items():
         left = [h for h in HORIZONS if str(h) not in p['resolved']]
         # Weekdays never undercount sessions, so nothing due is missed; a holiday only means an early look.
-        if p['source'] == ownership.SOURCE and left and np.busday_count(p['session'], session) >= left[0]:
+        if measured_here(key, p['source']) and left and np.busday_count(p['session'], session) >= left[0]:
             due.append((p.get('tried') or '', p['session'], p['symbol']))
     names = dict.fromkeys([e['symbol'] for e in events]+[s for _, _, s in sorted(due)])
     return [s for s in names if re.fullmatch(r'[A-Z]{1,5}(\.[A-Z])?', s)][:MAX_OWNERSHIP_SYMBOLS]
@@ -167,7 +198,7 @@ def owner_bars(broker, symbols, start, now):
 
 
 def with_ownership(state, journal, days, events, raw, tried, now):
-    """Copy of the newest source journal plus 13D events and their outcomes.
+    """Copy of the newest source journal plus 13D and announced contract events, and their outcomes.
 
     The live fund does not track these events, so their returns are measured here
     with the same function, costs and horizons it uses for every other event.
@@ -181,7 +212,7 @@ def with_ownership(state, journal, days, events, raw, tried, now):
         signals.append({**e, 'market_context': {**context, 'feed': 'SIP adjusted'} if context else None})
     resolved = []
     for key, p in state['pending_outcomes'].items():
-        if p['source'] != ownership.SOURCE:
+        if not measured_here(key, p['source']):
             continue
         for h in HORIZONS:
             if str(h) in p['resolved']:
@@ -191,7 +222,7 @@ def with_ownership(state, journal, days, events, raw, tried, now):
             if found:
                 resolved.append({k: found[k] for k in ('event_id', 'symbol', 'source', 'decision_session', 'horizon', 'entry_session', 'exit_session', 'excess_return')})
     delta = journal.get('forward_evidence_delta') or {}
-    return {**journal, 'signals': [*journal.get('signals', []), *signals], 'ownership_days': days, 'ownership_tried': tried, 'ownership_resolved': resolved,
+    return {**journal, 'signals': [*journal.get('signals', []), *signals], 'ownership_days': days, 'ownership_tried': tried, 'ownership_resolved': resolved, 'announced': [e['signal_id'] for e in events if e.get('announced')],
             'forward_evidence_delta': {**delta, 'resolved': [*delta.get('resolved', []), *resolved]}}
 
 
@@ -272,21 +303,32 @@ def exits(state, journal, session, sessions, bars):
 
 
 def choose(state, theses, ledger, banned):
-    """Largest probability first, within position and group limits."""
+    """Full positions first, then small test positions within their own limits: 20% of the fund, ten names, six from one source."""
     from ..portfolio_risk import SECTORS
     current = book.weights(ledger)
     groups = {}
     for s, w in current.items():
         groups[SECTORS.get(s, 'unknown')] = groups.get(SECTORS.get(s, 'unknown'), 0.)+w
+    small = [i for s, i in state['open'].items() if s in current and i.get('track') in ('explore', 'large_insider')]
+    exploring, count = sum(current[i['symbol']] for i in small), len(small)
+    sources = {}
+    for i in small:
+        sources[i.get('source')] = sources.get(i.get('source'), 0)+1
+    full = len(current)-len(small)-len([s for s in banned if s in current and s not in {i['symbol'] for i in small}])
     picks = {}
-    for t in sorted((t for t in theses if t['verdict'] == 'candidate'), key=lambda t: (-t['assessment']['probability'], t['id'])):
+    for t in sorted((t for t in theses if t['verdict'] == 'candidate'), key=lambda t: (t['assessment'].get('track') != 'full', -t['assessment']['probability'], t['id'])):
+        test = t['assessment'].get('track') != 'full'
         s = t['symbol']
         g = SECTORS.get(s, 'unknown')
         size = t['assessment']['size']
         if s in current or s in picks or s in banned:
             t['decision'] = 'already_held'
-        elif len(current)-len(banned)+len(picks) >= model.MAX_POSITIONS:
+        elif not test and full >= model.MAX_POSITIONS or test and count >= model.MAX_EXPLORING:
             t['decision'] = 'position_limit'
+        elif test and exploring+size > model.MAX_EXPLORE+1e-9:
+            t['decision'] = 'test_limit'
+        elif test and sources.get(t['source'], 0) >= model.MAX_PER_SOURCE:
+            t['decision'] = 'source_limit'
         elif groups.get(g, 0.)+size > model.MAX_GROUP:
             t['decision'] = 'group_limit'
         elif size < .0025:
@@ -295,6 +337,10 @@ def choose(state, theses, ledger, banned):
             t['decision'] = 'buy_planned'
             picks[s] = t
             groups[g] = groups.get(g, 0.)+size
+            if test:
+                exploring, count, sources[t['source']] = exploring+size, count+1, sources.get(t['source'], 0)+1
+            else:
+                full += 1
     return picks
 
 
@@ -345,8 +391,9 @@ def step(state, journals, bars_raw, now, calendar):
         learned += len(rows)
         theses.extend(fresh)
     state['ownership_days'] = (state.get('ownership_days', [])+latest.get('ownership_days', []))[-60:]
-    for p in state['pending_outcomes'].values():
-        if p['source'] == ownership.SOURCE and p['symbol'] in latest.get('ownership_tried', []):
+    state['announced'] = [*state.get('announced', []), *latest.get('announced', [])][-announced.MAX_SEEN:]
+    for key, p in state['pending_outcomes'].items():
+        if measured_here(key, p['source']) and p['symbol'] in latest.get('ownership_tried', []):
             p['tried'] = session
     cutoff = (datetime.fromisoformat(session)-timedelta(days=EXPIRE_DAYS)).date().isoformat()
     lapsed = [k for k, p in state['pending_outcomes'].items() if p['session'] < cutoff]
@@ -393,7 +440,7 @@ def step(state, journals, bars_raw, now, calendar):
     for s, t in picks.items():
         state['open'][s] = {'id': t['id'], 'symbol': s, 'title': t['title'], 'decided': session, 'status': 'ordered', 'size': t['assessment']['size'],
                             'edge_bp': t['assessment']['edge_bp'], 'uncertainty_bp': t['assessment']['uncertainty_bp'],
-                            'probability': t['assessment']['probability'], 'invalidation': t['invalidation'], 'entry_session': None, 'story': t['story'],
+                            'probability': t['assessment']['probability'], 'track': t['assessment']['track'], 'source': t['source'], 'invalidation': t['invalidation'], 'entry_session': None, 'story': t['story'],
                             'updates': [], 'entry_case': case(t, state)}
         events.append({'kind': 'thesis', 'symbol': s, 'title': t['title'], 'detail': f"Planned {t['assessment']['size']:.1%} position for the next open.", 'ref': t['id']})
     fresh_cards = []
@@ -441,7 +488,7 @@ def run_step(store, broker, calendar, now=None):
     now = now or datetime.now(timezone.utc)
     state = store.get_state(STATE)
     if state is None:
-        store.state_once(STATE, initial())
+        store.state_once(STATE, begin(store))
         state = store.get_state(STATE)
     journals = pending_journals(store, state['last_session'])
     if not journals:
@@ -457,6 +504,7 @@ def run_step(store, broker, calendar, now=None):
         ledger = (journals[-1].get('ledgers') or {}).get(MAIN) or {}
         wanted |= set(ledger.get('positions') or {}) | set(ledger.get('pending') or {}) | set(state['main'])
         days, owners = ownership.unread(store, state.get('ownership_days', []))
+        owners = [*owners, *announced.with_revenue(store, announced.unread(store, state.get('announced', []), session, now), now)]
         start = (datetime.fromisoformat(session)-timedelta(days=270)).date().isoformat()
         raw = fetch_bars(broker, wanted, [start], now)
         # Ranking today's turbulence needs a year of SPY; other symbols do not.

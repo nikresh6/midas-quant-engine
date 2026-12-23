@@ -2,23 +2,23 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {flushSync} from "react-dom";
 import "./terminal/terminal.css";
-import {ETFS, ETF_NAMES, PAGES, day, mainFunds, parseRoute, routeHash, stamp} from "../lib/v5.mjs";
-import {App, Drawer, Icon, Segments, transition, useResource} from "./terminal/ui";
+import {PAGES, QUANT_ETFS, day, mainFunds, parseRoute, routeHash, stamp} from "../lib/v5.mjs";
+import {App, Drawer, Icon, transition, useResource} from "./terminal/ui";
 import Home from "./terminal/home";
 import Alt from "./terminal/alt";
 import Etfs from "./terminal/etfs";
-import Learn from "./terminal/learn";
+import Quant from "./terminal/quant";
 import Lab from "./terminal/lab";
 
-const VIEWS = {home: ["Home", Home], alt: ["Alt data", Alt], etfs: ["ETFs", Etfs], learn: ["Learn", Learn], lab: ["Lab", Lab]};
-const PLACES = [["Relationship tests", "lab", "relationships"], ["Experiments", "lab", "experiments"], ["Rule tests", "lab", "rules"], ["System and data sources", "lab", "system"], ["Lesson: do two good signs beat one?", "learn", "together"], ["Lesson: why luck looks like skill", "learn", "luck"], ["Lesson: how a trend strategy works", "learn", "average"], ["Lesson: when is a guess worth acting on?", "learn", "chance"]];
-const LEVELS = [{value: "simple", label: "Simple"}, {value: "analyst", label: "Analyst"}, {value: "math", label: "Math"}];
+const VIEWS = {home: ["Overview", Home], alt: ["Alternative Data", Alt], etfs: ["Balanced ETF", Etfs], quant: ["Adaptive Quant", Quant], lab: ["Research Lab", Lab]};
+const PLACES = [["Relationship tests", "lab", "relationships"], ["Experiments", "lab", "experiments"], ["Rule tests", "lab", "rules"], ["System and data sources", "lab", "system"], ["Lesson: do two good signs beat one?", "lab", "lessons/together"], ["Lesson: why luck looks like skill", "lab", "lessons/luck"], ["Lesson: how a trend strategy works", "lab", "lessons/average"], ["Lesson: when is a guess worth acting on?", "lab", "lessons/chance"]];
+const SHORT = {home: "Overview", alt: "Alt Data", etfs: "Balanced", quant: "Quant", lab: "Lab"};
 
 function Palette({open, onClose, go, v5, setTheme, theme}) {
   const ref = useRef(null), [query, setQuery] = useState(""), [index, setIndex] = useState(0);
   useEffect(() => { const d = ref.current; if (open && !d.open) { setQuery(""); setIndex(0); d.showModal(); } if (!open && d.open) d.close(); }, [open]);
-  const items = useMemo(() => [...PAGES.map(p => ({label: VIEWS[p][0], hint: "Page", run: () => go(p)})), ...ETFS.map(s => ({label: `${s} ${ETF_NAMES[s]}`, hint: "Market", run: () => go("etfs", s)})),
-    ...(v5?.thesis?.recent || []).slice(0, 80).map(c => ({label: c.title, hint: day(c.session), run: () => go("alt", c.id)})), ...PLACES.map(([label, page, id]) => ({label, hint: page === "lab" ? "Lab" : "Learn", run: () => go(page, id)})), {label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", hint: "Setting", run: () => setTheme(theme === "dark" ? "light" : "dark")}]
+  const items = useMemo(() => [...PAGES.map(p => ({label: VIEWS[p][0], hint: "Page", run: () => go(p)})), ...QUANT_ETFS.map(s => ({label: `${s} ${v5?.funds?.adaptive?.names?.[s] || ""}`.trim(), hint: "Market", run: () => go("quant", s)})),
+    ...(v5?.thesis?.recent || []).slice(0, 80).map(c => ({label: c.title, hint: day(c.session), run: () => go("alt", c.id)})), ...PLACES.map(([label, page, id]) => ({label, hint: "Lab", run: () => go(page, id)})), {label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", hint: "Setting", run: () => setTheme(theme === "dark" ? "light" : "dark")}]
     .filter(i => i.label.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 9), [query, v5, go, theme, setTheme]);
   const pick = i => { if (!items[i]) return; ref.current.close(); items[i].run(); };
   return <dialog ref={ref} className="palette" onClose={onClose} onClick={e => e.target === ref.current && ref.current.close()} aria-label="Go to">
@@ -29,21 +29,21 @@ function Palette({open, onClose, go, v5, setTheme, theme}) {
 }
 
 export default function Terminal() {
-  const [route, setRoute] = useState({page: "home", id: null}), [theme, applyTheme] = useState("dark"), [level, applyLevel] = useState("simple"), [palette, setPalette] = useState(false), [detail, setDetail] = useState(null);
+  const [route, setRoute] = useState({page: "home", id: null}), [theme, applyTheme] = useState("dark"), [palette, setPalette] = useState(false), [detail, setDetail] = useState(null);
   const v5 = useResource("/api/v5/overview", 120000), legacy = useResource("/api/overview", 300000), lab = useResource("/api/v5/laboratory");
   useEffect(() => {
-    applyTheme(document.documentElement.dataset.theme || "dark"); applyLevel(document.documentElement.dataset.level || "simple"); setRoute(parseRoute(location.hash));
+    applyTheme(document.documentElement.dataset.theme || "dark"); setRoute(parseRoute(location.hash));
     const pop = () => { const next = parseRoute(location.hash); transition(() => flushSync(() => { setDetail(null); setRoute(next); })); };
     const key = e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette(p => !p); } };
     addEventListener("popstate", pop); addEventListener("keydown", key);
     return () => { removeEventListener("popstate", pop); removeEventListener("keydown", key); };
   }, []);
   const go = useCallback((page, id = null) => {
-    const next = routeHash(page, id), same = parseRoute(location.hash).page === page;
+    const next = routeHash(page, id), last = parseRoute(location.hash);
     if (location.hash !== next) history.pushState(null, "", next);
     transition(() => flushSync(() => { setDetail(null); setRoute({page, id}); }));
     // Changing the market keeps the chart where it is. Everything else is a new page.
-    if (!same || page !== "etfs") scrollTo({top: 0});
+    if (last.page !== page || !["etfs", "quant"].includes(page) || !id || !last.id) scrollTo({top: 0});
   }, []);
   const setTheme = useCallback(next => {
     const apply = () => { document.documentElement.dataset.theme = next; flushSync(() => applyTheme(next)); };
@@ -52,17 +52,15 @@ export default function Terminal() {
     const t = transition(apply);
     (t?.finished || Promise.resolve()).finally(() => document.documentElement.classList.remove("theme-change"));
   }, []);
-  const setLevel = useCallback(next => { document.documentElement.dataset.level = next; try { localStorage.setItem("midas-level", next); } catch {} transition(() => flushSync(() => applyLevel(next))); }, []);
-  const context = useMemo(() => ({level, theme, go, inspect: setDetail}), [level, theme, go]);
+  const context = useMemo(() => ({level: "simple", theme, go, inspect: setDetail}), [theme, go]);
   const funds = useMemo(() => mainFunds(legacy.data, v5.data), [legacy.data, v5.data]);
   const refresh = () => { v5.reload(); legacy.reload(); lab.reload(); };
-  const busy = v5.loading || legacy.loading, page = route.page, View = VIEWS[page][1], waking = (!v5.data && !v5.error) || (["home", "alt"].includes(page) && !legacy.data && !legacy.error && !v5.data?.funds?.quant);
-  const nav = <nav aria-label="Main">{PAGES.map(p => <button key={p} aria-current={p === page ? "page" : undefined} onClick={() => go(p)}>{p === page && <span className="nav-thumb" aria-hidden="true" />}<Icon name={p} /><span>{VIEWS[p][0]}</span></button>)}</nav>;
+  const busy = v5.loading || legacy.loading, page = route.page, View = VIEWS[page][1], waking = (!v5.data && !v5.error) || (["home", "alt", "etfs"].includes(page) && !legacy.data && !legacy.error && !v5.data?.funds?.quant);
+  const nav = <nav aria-label="Main">{PAGES.map(p => <button key={p} aria-label={VIEWS[p][0]} aria-current={p === page ? "page" : undefined} onClick={() => go(p)}>{p === page && <span className="nav-thumb" aria-hidden="true" />}<Icon name={p} /><span className="long">{VIEWS[p][0]}</span><span className="short" aria-hidden="true">{SHORT[p]}</span></button>)}</nav>;
   return <App.Provider value={context}><div className="terminal">
     <a className="skip" href="#content" onClick={e => { e.preventDefault(); document.getElementById("content").focus(); }}>Skip to content</a>
-    <header className="top"><button className="brand" onClick={() => go("home")} aria-label="MiDAS, go to Home"><Mark /><span>MiDAS</span></button>{nav}
+    <header className="top"><button className="brand" onClick={() => go("home")} aria-label="MiDAS, go to Overview"><Mark /><span>MiDAS</span></button>{nav}
       <div className="tools"><button className="find" onClick={() => setPalette(true)} aria-label="Search"><Icon name="search" /><kbd aria-hidden="true">Ctrl K</kbd></button>
-        <Segments small label="Depth of explanation" value={level} onChange={setLevel} options={LEVELS} />
         <button className="icon-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}><Icon name={theme === "dark" ? "sun" : "moon"} /></button>
         <button className={`icon-button refresh ${busy ? "busy" : ""}`} onClick={refresh} disabled={busy} aria-label="Refresh"><Icon name="refresh" /></button></div></header>
     <main id="content" tabIndex={-1}>
