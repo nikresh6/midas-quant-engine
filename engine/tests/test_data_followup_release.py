@@ -81,7 +81,7 @@ def test_authenticated_followup_audit_and_projection_preserve_funds(store,monkey
         assert data['experimental_funds']['contract_information_advantage']['trade_eligible'] is False
         assert data['experimental_funds']['alternative']['equity']==10000
         assert data['experimental_funds']['quant']['equity']==10000
-        assert client.get('/health').json()['release']=='4.0-data-reliability'
+        assert client.get('/health').json()['release']=='5.0-adaptive-research'
         def fail(*args):raise ValueError('fixture')
         monkeypatch.setattr(e,'presentation',fail)
         monkeypatch.setattr(c,'presentation',fail)

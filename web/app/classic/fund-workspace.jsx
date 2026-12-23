@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {number,money,percent,weight,decimal,human,label,primaryId,benchmarkId,portfolios,signals,signalStatus,decisionFor,safeSourceURL,chartData,seriesSegments} from "../lib/fund-workspace.mjs";
+import {number,money,percent,weight,decimal,human,label,primaryId,benchmarkId,portfolios,signals,signalStatus,decisionFor,safeSourceURL,chartData,seriesSegments} from "../../lib/fund-workspace.mjs";
 
 const VIEWS=["Overview","Signals","Research","Learning","Sources"];
 const tone=v=>number(v)?v<0?"negative":v>0?"positive":"":"";

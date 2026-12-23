@@ -1,5 +1,9 @@
 # Cron-job.org setup for Midas
 
+> Current hosting: the site runs on Netlify, not Vercel. For the v5 release see [v5/RELEASE.md](v5/RELEASE.md).
+>
+> **Keep the cron job running every five minutes, all day, every day.** On 23 December 2026 it was seen ticking at 11 PM Eastern, so it already does. v5 needs three windows (Eastern): 6:00 to 9:30 AM for overnight news, 9:35 AM to 4:20 PM for same-day trading, and 4:45 PM onward for the close, with retries through the night. The weekday 9:00 AM to 3:55 PM Central hours below are too short for v5.
+
 The website and the Alpaca paper account are already connected. Scheduled research needs a separate credential and cron trigger. Times here are America/Chicago.
 
 1. In Render service Environment add MIDAS_CRON_TOKEN with a long new random secret DIFFERENT from MIDAS_API_TOKEN and MIDAS_DASHBOARD_PASSWORD. Save; Render must redeploy. Never place it in URLs, GitHub or chats.

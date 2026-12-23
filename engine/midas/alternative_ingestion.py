@@ -22,7 +22,10 @@ import requests
 
 NY=ZoneInfo('America/New_York')
 log=logging.getLogger(__name__)
-VERSION='alternative-ingestion-v3'
+# v4 (2026-12-23) reads the SEC's real daily index format and looks for defence
+# awards when they become public. Storage keys keep their v3 prefix so nothing
+# already observed is replayed as new.
+VERSION='alternative-ingestion-v4'
 PREFIX='alt-ingest:v3:'
 MAP_KEY=PREFIX+'issuer-map'
 SEC_BACKOFF_KEY=PREFIX+'sec-access-backoff:v1'
@@ -58,6 +61,23 @@ CONTRACT_BATCH=10
 CONTRACT_BATCHES_PER_RUN=2
 CONTRACT_PAGES=2
 MIN_CONTRACT=1_000_000
+# USAspending withholds Defense Department awards for 90 days. Without names the
+# search answers in about two seconds; with them it needs forty.
+DEFENCE_DAYS=(89,96)
+DEFENCE_PAGES=6
+DEFENCE_DAYS_PER_RUN=2
+DEFENCE_KEY=PREFIX+'defence:v1'
+DEFENCE_AGENCY='Department of Defense'
+# Legal names defence awards use for listed parents and their wholly owned units.
+# Joint ventures and anything uncertain are left out rather than guessed.
+DEFENCE_NAMES={'LOCKHEED MARTIN CORPORATION':'LMT','SIKORSKY AIRCRAFT CORPORATION':'LMT','THE BOEING COMPANY':'BA',
+    'NORTHROP GRUMMAN SYSTEMS CORPORATION':'NOC','NORTHROP GRUMMAN CORPORATION':'NOC','RTX CORPORATION':'RTX',
+    'GENERAL DYNAMICS MISSION SYSTEMS, INC.':'GD','GENERAL DYNAMICS LAND SYSTEMS INC.':'GD','BATH IRON WORKS CORPORATION':'GD',
+    'ELECTRIC BOAT CORPORATION':'GD','NATIONAL STEEL AND SHIPBUILDING COMPANY':'GD','HUNTINGTON INGALLS INCORPORATED':'HII','HII MISSION TECHNOLOGIES CORP':'HII',
+    'L3HARRIS TECHNOLOGIES, INC.':'LHX','L3HARRIS TECHNOLOGIES INTEGRATED SYSTEMS L.P.':'LHX','L3 TECHNOLOGIES, INC.':'LHX',
+    'SCIENCE APPLICATIONS INTERNATIONAL CORPORATION':'SAIC','CACI, INC. - FEDERAL':'CACI','CACI TECHNOLOGIES, LLC':'CACI',
+    'KBR SERVICES, LLC':'KBR','KBR WYLE SERVICES, LLC':'KBR','AECOM TECHNICAL SERVICES, INC.':'ACM','MICROSOFT CORPORATION':'MSFT',
+    'AMAZON WEB SERVICES, INC.':'AMZN','FEDERAL EXPRESS CORPORATION':'FDX','GENERAL ELECTRIC COMPANY':'GE'}
 MIN_PURCHASE=25_000
 # Search targets, NOT a verified list of government contractors or a liquidity
 # screen. Resolve current legal names from SEC; never guess a subsidiary.
@@ -234,7 +254,8 @@ def issuer_map(store,client,now):
 def parse_index(raw,day,issuers):
     """Deduplicate accessions; owner-only rows enter a bounded XML verification queue."""
     text=raw.decode('latin-1')
-    if 'CIK|Company Name|Form Type|Date Filed|Filename' not in text:raise ValueError('invalid EDGAR master index')
+    # Daily files say "File Name" and 20261218; the quarterly ones say "Filename" and 2026-12-18.
+    if not re.search(r'^CIK\|Company Name\|Form Type\|Date Filed\|File ?[Nn]ame',text,re.M):raise ValueError('invalid EDGAR master index')
     by_cik={}
     for s,r in issuers.items():by_cik.setdefault(r['cik'],[]).append(s)
     unique={};total4=0;total8=0;unmatched=0
@@ -242,7 +263,8 @@ def parse_index(raw,day,issuers):
     for line in text.splitlines():
         fields=line.split('|')
         if len(fields)!=5 or fields[2] not in ('4','8-K'):continue
-        cik,name,form,filing,path=fields
+        cik,name,form,filing,path=(f.strip() for f in fields)
+        if re.fullmatch(r'\d{8}',filing):filing=f'{filing[:4]}-{filing[4:6]}-{filing[6:]}'
         if filing!=str(day) or not re.fullmatch(r'edgar/data/[0-9]+/[0-9]{10}-[0-9]{2}-[0-9]{6}\.txt',path):continue
         accession=path.split('/')[-1][:-4]
         if accession not in all_accessions:
@@ -635,12 +657,21 @@ def contract_names(issuers,legacy):
     return candidates,names,queries
 
 
+def defence(value):return str(value or '').strip().lower()==DEFENCE_AGENCY.lower()
+
+
+def contract_age_allowed(action,agency,today):
+    """Recent for a civilian award; newly visible for a defence one. Nothing between."""
+    days=(today-action).days
+    return 0<=days<=30 or defence(agency) and DEFENCE_DAYS[0]<=days<=DEFENCE_DAYS[1]
+
+
 def parse_contract(row,names,issuers,legacy,now):
     recipient=row.get('Recipient Name');symbol=names.get(normalized(recipient))
     uid=row.get('generated_internal_id');mod=row.get('Mod');amount=positive(row.get('Transaction Amount'))
     try:action=iso_day(row.get('Action Date'))
     except ValueError:return None
-    if not symbol or not uid or mod is None or not dayof(now)-timedelta(days=30)<=action<=dayof(now) or amount<MIN_CONTRACT:return None
+    if not symbol or not uid or mod is None or not contract_age_allowed(action,row.get('Awarding Agency'),dayof(now)) or amount<MIN_CONTRACT:return None
     cik=(issuers.get(symbol) or {}).get('cik') or (legacy.get(symbol) or ('',None))[1]
     # Preserve legacy identity to avoid replaying already processed obligations.
     event_id='transaction:'+str(uid)+':'+str(mod)+':'+str(action)
@@ -653,7 +684,45 @@ def parse_contract(row,names,issuers,legacy,now):
             'detail':str(row.get('Transaction Description') or 'Federal contract record')[:500],
             'provenance':{'provider':'USAspending','award_id':str(uid),'contract_number':str(row.get('Award ID') or '')[:80],'modification':str(mod),
                           'recipient_name':str(recipient),'mapping':'exact normalized legal name or reviewed legacy alias'},
-            'caveat':'Positive obligation, not total award or necessarily new revenue. Action date is not publication date.'}
+            'caveat':'Positive obligation, not total award or necessarily new revenue. '+('Defence awards are published 90 days after the action.' if defence(row.get('Awarding Agency')) else 'Action date is not publication date.')}
+
+
+def defence_contracts(store,names,issuers,legacy,now):
+    """Defence awards on the day they become public, largest first, matched to companies here.
+
+    Each action date is read twice, at least a day apart, because records keep
+    arriving. A failed or partial read stays visible in the source status.
+    """
+    today=dayof(now);state=store.get_state(DEFENCE_KEY) or {'days':{}}
+    wanted=[today-timedelta(days=n) for n in range(DEFENCE_DAYS[0],DEFENCE_DAYS[1]+1)]
+    days={k:v for k,v in state['days'].items() if k>=str(wanted[-1])}
+    due=[d for d in wanted if (r:=days.get(str(d),{})).get('reads',0)<2 and age(now,r.get('attempted_at'))>=(86400 if r.get('reads') else 3600)]
+    due.sort(key=lambda d:(days.get(str(d),{}).get('reads',0),d))
+    calls=0;errors=[]
+    for d in due[:DEFENCE_DAYS_PER_RUN]:
+        old=days.get(str(d),{});rows=[];more=False
+        try:
+            for page in range(1,DEFENCE_PAGES+1):
+                payload={'filters':{'award_type_codes':['A','B','C','D'],'time_period':[{'start_date':str(d),'end_date':str(d)}],
+                    'agencies':[{'type':'awarding','tier':'toptier','name':DEFENCE_AGENCY}],'award_amounts':[{'lower_bound':MIN_CONTRACT}]},
+                    'fields':['Award ID','Mod','Recipient Name','Action Date','Transaction Amount','Awarding Agency','Transaction Description','generated_internal_id'],
+                    'limit':100,'page':page,'sort':'Transaction Amount','order':'desc'}
+                calls+=1;r=requests.post(USA_URL,json=payload,timeout=(4,15));r.raise_for_status()
+                data=r.json()
+                if not isinstance(data.get('results'),list):raise ValueError('unexpected contract payload')
+                rows.extend(data['results'])
+                more=bool(data.get('page_metadata',{}).get('hasNext')) and bool(data['results']) and positive(data['results'][-1].get('Transaction Amount'))>=MIN_CONTRACT
+                if not more:break
+            prev={e['id']:e for e in old.get('events',[])}
+            events=[e for row in rows if (e:=parse_contract({**row,'Awarding Agency':DEFENCE_AGENCY},names,issuers,legacy,now))]
+            for e in events:prev.setdefault(e['id'],e)
+            days[str(d)]={'events':list(prev.values()),'reads':old.get('reads',0)+1,'attempted_at':now.isoformat(),'truncated':more,'returned_rows':len(rows)}
+        except Exception as exc:
+            errors.append(error(exc));days[str(d)]={**old,'attempted_at':now.isoformat(),'last_error':error(exc)}
+            if status(exc) in (403,429):break
+    if due:store.set_state(DEFENCE_KEY,{'days':days})
+    return [e for v in days.values() for e in v.get('events',[])],{'defence_days_read':sum(bool(v.get('reads')) for v in days.values()),
+        'defence_days_wanted':len(wanted),'defence_truncated_days':sum(bool(v.get('truncated')) for v in days.values()),'defence_calls':calls,'defence_errors':errors}
 
 
 def contracts(store,issuers,legacy,now):
@@ -695,15 +764,18 @@ def contracts(store,issuers,legacy,now):
     for item in cached:
         if age(now,item.get('checked_at'))>3*86400:continue
         for e in item.get('events',[]):
-            if iso_day(e['event_date'])<dayof(now)-timedelta(days=30):continue
+            if not contract_age_allowed(iso_day(e['event_date']),e.get('agency'),dayof(now)):continue
             old=events.get(e['id'])
             if old is None or e['observed_at']<old['observed_at']:events[e['id']]=e
     covered=sum(age(now,c.get('checked_at'))<=24*3600 for c in cached)
-    return list(events.values()),{'status':'partial' if covered else 'unavailable','count':len(events),
+    known={normalized(n):t for n,t in DEFENCE_NAMES.items() if t in issuers or t in legacy}
+    held,delayed=defence_contracts(store,{**known,**names},issuers,legacy,now)
+    for e in held:events.setdefault(e['id'],e)
+    return list(events.values()),{**delayed,'status':'partial' if covered or delayed['defence_days_read'] else 'unavailable','count':len(events),
             'checked_at':now.isoformat(),'target_companies':len(CONTRACT_TARGETS),'mapped_companies':len(companies),
             'batches_total':len(batches),'batches_fresh_24h':covered,'batches_cached':sum(bool(c.get('checked_at')) for c in cached),
             'truncated_batches':sum(bool(c.get('truncated')) for c in cached),'calls':calls,'errors':errors,
-            'note':'Rotating exact-name contractor search targets. Bounded pagination and delayed source records mean partial coverage; no fuzzy subsidiary attribution.'}
+            'note':'Defence awards are published 90 days late and are read when they appear. Rotating exact-name contractor search targets. Bounded pagination and delayed source records mean partial coverage; no fuzzy subsidiary attribution.'}
 
 
 def original_link(value):

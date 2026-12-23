@@ -128,7 +128,7 @@ def test_health_only_publishes_operational_metadata(tmp_path, monkeypatch):
     result = client.get('/health')
     assert result.status_code == 200
     payload = result.json()
-    assert payload['version'] == '4.0.0'
+    assert payload['version'] == '5.0.0'
     assert payload['storage_status'] == 'connected'
     assert payload['scheduler_status'] == 'unverified'
     assert not {'account','positions','strategies','research','token'} & payload.keys()

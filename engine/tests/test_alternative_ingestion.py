@@ -94,7 +94,8 @@ def test_contract_exact_mapping_and_incremental_cache(store,monkeypatch):
     assert len(e)==1 and e[0]['publication_date'] is None and e[0]['amount']==2000000
     assert s['batches_fresh_24h']==1
     e2,_=a.contracts(store,ISSUERS,{},NOW+timedelta(hours=1))
-    assert e2==e and len(calls)==1
+    # The defence reader has its own calls and its own test; each name search still runs once.
+    assert e2==e and len([c for c in calls if 'recipient_search_text' in c['json']['filters']])==1
 
 def test_congress_empty_and_optional_fallback(monkeypatch):
     class Response:

@@ -1,15 +1,15 @@
 """Synthetic local browser smoke; real proxy and API, no production credentials or orders."""
 import os
 from playwright.sync_api import sync_playwright
-BASE='http://127.0.0.1:3000'
+BASE=os.environ.get('MIDAS_SMOKE_BASE','http://127.0.0.1:3000')
 with sync_playwright() as p:
-    browser=p.chromium.launch()
+    browser=p.chromium.launch(executable_path=os.environ.get('MIDAS_CHROMIUM') or None)
     anonymous=p.request.new_context()
     assert anonymous.get(BASE+'/api/overview').status==401
     assert anonymous.get(BASE+'/api/research/audit?kind=ensemble&key=SPY').status==401
     anonymous.dispose()
     for width,height in ((1440,1000),(390,844)):
-        context=browser.new_context(viewport={'width':width,'height':height},http_credentials={'username':'fixture','password':'v4-local-smoke'})
+        context=browser.new_context(viewport={'width':width,'height':height},http_credentials={'username':'fixture','password':os.environ.get('MIDAS_DASHBOARD_PASSWORD','v4-local-smoke')})
         result=context.request.get(BASE+'/api/overview')
         assert result.ok, result.text()
         data=result.json()
@@ -21,7 +21,7 @@ with sync_playwright() as p:
         assert context.request.get(BASE+'/api/research/audit?kind=ensemble&key=SPY').status==404
         page=context.new_page();errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto(BASE,wait_until='domcontentloaded')
+        page.goto(BASE+'/classic',wait_until='domcontentloaded')
         page.locator('.connection-dot.positive').wait_for(timeout=30000)
         page.get_by_role('navigation',name='Workspace').get_by_role('button',name='Paper funds').click()
         page.get_by_role('heading',name='Research capital').wait_for()

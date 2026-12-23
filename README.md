@@ -1,50 +1,83 @@
-# MiDAS 3.0 consolidated proposal
+# MiDAS
 
-Implementation, audit, local validation, migration and release gates are documented in [docs/midas-3/ACCEPTANCE.md](docs/midas-3/ACCEPTANCE.md), [AUDIT.md](docs/midas-3/AUDIT.md), [SCORE.md](docs/midas-3/SCORE.md), and [RELEASE.md](docs/midas-3/RELEASE.md). This branch is research-only and has not been merged or deployed. Explicit release approval is required. Production database/broker verification and independent forward qualification remain separate blockers.
+An autonomous research laboratory with two $10,000 paper funds. It writes down what it decided and why before the outcome is known, then grades itself, including on the ideas it turned down.
 
-The current proposal retains FastAPI, NumPy, TiDB, Next.js and Alpaca PAPER, integrates PRs 25/30, freezes research cohorts, excludes timing-unverified legacy forward results, adds bounded persistent bootstrap reviews, and redesigns all five workspace pages. Optional local history ingestion uses `engine/requirements-research.txt`; no paid services are provisioned.
+**Paper money only.** No code in MiDAS can place a live order. Broker paper orders are off by default. No strategy here has been shown to beat its benchmark.
 
-The older deployment notes below describe prior platform arrangements; use the coordinated release instructions above for the existing Render/Netlify services.
+![Home](docs/ui/v5-home-dark.png)
 
----
+![An investment thesis](docs/ui/v5-thesis-dark.png)
 
-# Midas Quant Engine
+*Screenshots use invented demonstration data.*
 
-Real-market-data quant research with an Alpaca PAPER account. No live-money trading, invented fills, or fabricated research performance.
+## What runs
 
-## Existing free-tier deployment
-- Vercel web/: Next.js private dashboard with verified paper balance, positions, candidate history, jobs and forward-shadow validation.
-- Render Free engine/: FastAPI + real Alpaca IEX daily/hourly bars; authenticated, cron-triggered jobs.
-- TiDB Starter: job leases, chronological research summaries, genuine forward observations, and paper audit state.
-- cron-job.org: POST scheduler tick every 5 minutes on trading weekdays; each UTC-hour research cycle, the 12:00 PM Central experimental strategy evaluation, and the 3:45 PM Central after-close daily evaluation are independently deduplicated in TiDB.
-- ChatGPT 5:30 AM Central scheduled task: research, review and when possible commit a new strategy hypothesis to GitHub. This separate task is not part of Render's execution loop and may require review or follow-up.
+| | Strategy now | Before the handover, now a control |
+|---|---|---|
+| **ETF fund** (SPY, QQQ, IWM, TLT, GLD) | `adaptive-etf-v5`: a risk-balanced portfolio that timing rules may only reduce after earning trust | `analog-v1`: follow what worked after similar past markets |
+| **Alt data fund** | `thesis-v6`: expected return against SPY. It learns when signals matter, alone and together, from every event including rejections | `event-points-v1`: a 75-point event score |
+| **Same-day trading** | `intraday-noise-v1`: its own $10,000. It can earn at most 10% of the ETF fund, after passing a replay, a live trial and a pilot | None |
 
-## Implemented research and selection
-Five ETFs: SPY, QQQ, IWM, TLT, GLD. Daily idea family rotates among trend, pullback reversion, breakout, dual momentum and volatility breakout. Each family contains parameter variations. Parameters are selected with two chronological training-only folds inside the earliest 55% of historical prices; three later chronological segments are assessed out of sample. An all-cash strategy is reported as NO TRADES / NO SIGNAL, not as an optimized winner. Hourly IEX symbols stale by more than seven days are retried individually and excluded if still stale. Dashboard session dates use America/New_York, preventing UTC-midnight daily bars from displaying as the previous day. OOS costs, baseline and worst-stress bootstrap Sharpe are recorded. The daily finalist receives 10,000 dependent block-bootstrap scenarios, not 10,000 independent backtests. Hourly IEX bars are backtested approximately once per hour, when a real scheduler runs. New bars and actual forward outcomes, not recycled optimistic simulations, drive the incremental evidence.
+Each fund is one account for life. The strategy running it can change. Every trade names the strategy that made it, and past results are never recalculated. [How a strategy earns, keeps or loses a fund](docs/v5/METHOD.md#the-main-funds).
 
-Daily observation jobs maintain a separate, strictly forward-only shadow ledger for every existing candidate. At least 60 genuine next-session outcomes plus historical validation gates are required before PAPER consideration. Backtests, simulated stress and shadow observation are clearly distinguished in the UI. No claims of discovered alpha or guaranteed returns.
+## Three kinds of result, never mixed
 
-## Activity-gated strategy discovery (v0.4)
+1. **Forward simulation.** Decided before the outcome, filled in software at the next open with costs. This is the evidence that counts.
+2. **Historical simulation.** A replay on old prices. It can reject an idea but cannot prove one.
+3. **Broker paper fill.** Confirmed by Alpaca's paper account. MiDAS produces none unless the owner turns it on.
 
-Hourly research evaluates **every registered strategy variant** across all five ETFs; after-close daily research audits that same complete registry. Noon remains an additional, separate test of the newest reviewed strategy. This means all registered variants receive the same hourly and daily evaluation opportunities, though the expensive final stress simulation remains reserved for a sufficiently active daily finalist. The comparison pool is chosen **before** reading returns. Every parameter is scored only within the earliest 55% training prefix using two chronological training validation folds, with no holdout selection leakage.
+## Layout
 
-At least **three distinct entries** in training, including **one entry in each validation fold**, and at least ten active validation bars are required to label a parameter selection informative. A holdout needs **five new entries** and **20 active bars** to enable bootstrap stress tests. Sparse/no-trade strategies receive `INSUFFICIENT_HOLDOUT_TRADES`, zero bootstrap simulations, null bootstrap quantiles, and fail the research gate. At the daily final, 10,000 scenarios run only if any candidate meets the holdout activity criteria. These are research screening criteria, not proof of an edge or permission to paper trade. Old historical records are never overwritten, and 60 genuine forward sessions are still mandatory for eventual paper consideration.
+```
+engine/midas/        FastAPI engine. v5/ holds the new models, isolated from v1 to v4
+engine/tests/        Regression tests. v5/ holds the new ones
+web/app/page.jsx     The site: Home, Alt data, ETFs, Learn, Lab
+web/app/classic/     The v4 workspace, still served at /classic
+docs/v5/             Audit, method and release plan
+```
 
-## Paper controls
-Automatic paper trading defaults OFF and requires BOTH Render environment variables MIDAS_PAPER_ORDERS_ENABLED=true and MIDAS_AUTO_PAPER_ENABLED=true after smoke tests and user authorization. Default dedicated paper budget $1,000 within a larger $100k sample account; max new position 20% of paper budget, max gross 60%, 8% sleeve drawdown pauses new risk and 10% triggers exit review, with an emergency kill switch. Orders use paper-only Alpaca, strict pending-order controls and idempotent client IDs. This prototype needs monitored fill/reconciliation testing before paper execution should be enabled. No live-money API endpoint exists.
+Hosting stays on free tiers: Render (engine), Netlify (site), TiDB (records), cron-job.org (a tick every five minutes on trading weekdays), Alpaca paper (prices).
 
-## Important limitations
-There is NO guaranteed always-on 24/7 process or future alpha guarantee on Render Free; it can sleep or restart. There is no genuine reinforcement-learning network, novel daily LLM deployed in the engine, 12-fold purged walk-forward research, international exchange order routing, politician/insider filing feed, or interactive LLM chat yet. The ChatGPT 5:30 AM coding automation may create a reviewed strategy if tools allow, but cannot guarantee a successful daily GitHub edit. A connection indicator alone does not prove the research worker is executing.
+## Run it locally with demonstration data
 
-See docs/SCHEDULER.md to enable and verify runs, docs/DEPLOYMENT.md for credentials and local tests. No Oracle, Google Cloud or paid service is required. GitHub Actions runs regression tests, not the research scheduler.
+Needs Python 3.11+ and Node 22. No credentials.
 
+```bash
+python -m venv .venv && . .venv/bin/activate && pip install -r engine/requirements.txt pytest httpx
+```
 
-## v0.5 strategy visibility and scheduler recovery
+```bash
+MIDAS_ENV=development MIDAS_SQLITE_PATH=/tmp/v5-demo-local.db PYTHONPATH=engine python engine/scripts/seed_v5_demo.py
+```
 
-Strategies lists every registered ETF/parameter variant, including newly recorded signals with zero graded outcomes. Each variant has its own training folds and holdout diagnostics. Daily research audits the complete declared registry, while hourly search stays bounded at 12 variants and noon remains the dated hypothesis. Candidate selection is still locked on training folds before any holdout diagnostics are computed. The inspected leaderboard does not choose paper allocations.
+```bash
+MIDAS_ENV=development MIDAS_LOCAL_VALIDATION=true MIDAS_SQLITE_PATH=/tmp/v5-demo-local.db MIDAS_API_TOKEN=local PYTHONPATH=engine python -m uvicorn midas.api:app --port 8000
+```
 
-Operational readiness now includes the persisted last scheduler tick, latest completed job, failed/stalled periods, and a stale heartbeat warning. The public health endpoint contains operational metadata only. A missed previous daily job can catch up on the next weekday tick without creating backdated forward signals. Failed jobs retry after five minutes, within the existing three-attempt cap. The dashboard proxy tolerates a longer Render cold start and prevents overlapping polls.
+In a second terminal:
 
-## Strategy evidence workspace
+```bash
+cd web && npm ci && npm run build && MIDAS_LOCAL_VALIDATION=true MIDAS_API_URL=http://127.0.0.1:8000 MIDAS_API_TOKEN=local MIDAS_DASHBOARD_PASSWORD=local npm start
+```
 
-The proposed evidence workspace adds transparent historical scores, fund comparisons and per-variant benchmark/cost diagnostics. Selection now ranks each candidate's weakest training fold across base cost, four-times cost and delayed execution. A new training-resilience gate requires positive results in all six fold/scenario combinations. The first-55% boundary and independent forward gates remain. See [scoring rules, limitations and validation](docs/research/evidence-workspace.md). Scores are for inspection and never select orders. These changes require review and deployment of both the frontend and backend.
+Open http://localhost:3000 with any username and the password `local`.
+
+## Test
+
+```bash
+PYTHONPATH=engine MIDAS_ENV=development python -m pytest -q engine/tests
+```
+
+```bash
+cd web && npm test && npm run build
+```
+
+CI also drives both sites in a real browser on synthetic data.
+
+## Read next
+
+- [What the audit found](docs/v5/AUDIT.md)
+- [How v5 decides, learns and is judged](docs/v5/METHOD.md)
+- [How to release it](docs/v5/RELEASE.md)
+- [Architecture history](MIDAS_ARCHITECTURE.md) and the [v0.4 to v4 notes](docs/HISTORY_V0_TO_V4.md)
+- [Rules for anyone, or any agent, changing this code](AGENTS.md)

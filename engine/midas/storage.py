@@ -738,6 +738,27 @@ class Storage(ResearchStore):
 
 
 
+    def commit_v5(self, key, expected_session, state, journal_key, journal):
+        """CAS for v5 research state plus its immutable session journal."""
+        if not key.startswith('v5:') or not journal_key.startswith('v5:'):
+            raise ValueError('v5 commits may only touch v5 keys')
+        session=state.get('last_session')
+        if not session or journal.get('session')!=session or (expected_session and session<=expected_session):
+            raise ValueError('invalid v5 session transition')
+        mark='%s' if self.host else '?'
+        current=json.dumps(state,allow_nan=False,separators=(',',':'))
+        recorded=json.dumps(journal,allow_nan=False,separators=(',',':'))
+        with self.connect() as db:
+            cur=db.cursor()
+            if not self.host:cur.execute('BEGIN IMMEDIATE')
+            cur.execute('SELECT value_json FROM engine_state WHERE state_key='+mark+
+                        (' FOR UPDATE' if self.host else ''),(key,))
+            row=cur.fetchone()
+            if not row or _decoded(row[0]).get('last_session')!=expected_session:return False
+            cur.execute('INSERT INTO engine_state(state_key,value_json) VALUES('+mark+','+mark+')',(journal_key,recorded))
+            cur.execute('UPDATE engine_state SET value_json='+mark+' WHERE state_key='+mark,(current,key))
+        return True
+
     def state_once(self, key, value):
         """Immutable insert for frozen model artifacts and forward events."""
         payload=json.dumps(value,allow_nan=False)
