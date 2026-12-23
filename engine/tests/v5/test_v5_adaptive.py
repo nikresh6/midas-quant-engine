@@ -178,3 +178,26 @@ def test_same_day_profit_is_added_once_even_if_it_arrives_late():
     assert sleeve.settle(ledger, side, {'2027-01-04': .5}, '2027-01-05') == 0
     assert sleeve.settle(ledger, side, {'2027-01-05': .01}, '2027-01-06') == pytest.approx(5)
     assert sleeve.settle(ledger, side, {'2027-01-05': .01}, '2027-01-06') == 0 and ledger['equity'] == pytest.approx(10_005)
+
+
+# ---------- what the site reads ----------
+
+def test_fund_pages_read_only_what_was_saved(store, ten, monkeypatch):
+    from fastapi.testclient import TestClient
+    from midas.api import app
+    from midas.v5 import views
+    monkeypatch.setenv('MIDAS_API_TOKEN', 'secret')
+    client, head = TestClient(app), {'x-midas-token': 'secret'}
+    assert views.adaptive_fund(store) is None and client.get('/v1/v5/quant/SPY', headers=head).status_code == 404, 'nothing is invented before the first close'
+    for i in range(N, N+25):
+        close(store, ten, i)
+    saved = store.get_state(a.STATE)
+    fund = views.adaptive_fund(store)
+    ledger = saved['ledgers'][a.FUND]
+    assert fund['equity'] == ledger['equity'] and len(fund['history']) == 25 and [x['symbol'] for x in fund['assets']] == list(q.UNIVERSE)
+    assert sum(p['weight'] for p in fund['positions'].values()) == pytest.approx(1-ledger['cash']/ledger['equity'], abs=1e-6)
+    one = client.get('/v1/v5/quant/GLD', headers=head).json()
+    assert set(one['cells']) == set(q.KEYS) and one['regime_now'] and one['series'][-1]['name'] == 'The ETF itself'
+    assert client.get('/v1/v5/quant/TSLA', headers=head).status_code == 400
+    assert client.get('/v1/v5/quant', headers=head).json()['fund']['no_choice'], 'the study always shows its control'
+    assert store.get_state(a.STATE) == saved, 'reading changes nothing'

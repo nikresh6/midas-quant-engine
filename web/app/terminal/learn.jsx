@@ -2,11 +2,11 @@
 import {useMemo, useState} from "react";
 import {TIERS, bp, day, finite, num, patternName, pct, plural, share, tone} from "../../lib/v5.mjs";
 import {EdgeDistribution, Interval} from "./charts";
-import {Cell, Term} from "./parts";
+import {Term} from "./parts";
 import Stage, {fade} from "./stage";
 import {Depth, Evidence, Quiet, Segments, useApp, useResource} from "./ui";
 
-const LESSONS = [["found", "What MiDAS has worked out", "Live"], ["together", "Do two good signs beat one?", "Lesson"], ["luck", "Why luck looks like skill", "Lesson"], ["average", "How a trend strategy works", "Lesson"], ["chance", "When is a guess worth acting on?", "Lesson"]];
+const LESSONS = [["together", "Do two good signs beat one?"], ["luck", "Why luck looks like skill"], ["average", "How a trend strategy works"], ["chance", "When is a guess worth acting on?"]];
 const KIND = {signal: ["Single signs", "What one kind of event is worth by itself"], context: ["Circumstances", "When a sign matters more, or less"], pair: ["Pairs", "Two different signs at one company"], condition: ["Pairs in context", "When a pair matters: close together, large, or independent"], repeat: ["Repeats", "The same news arriving twice"]};
 
 // ---------- what it has worked out ----------
@@ -33,14 +33,14 @@ export function PastStudy({history: h}) {
     <p>{later === "after" ? clear ? `${plural(clear, "range")} ${clear === 1 ? "stays" : "stay"} clear of the middle, before counting how many things were tested.` : "Every range crosses the middle line, so none of these beat SPY by more than luck could explain." : "A check on the method. Six months on, the news is old, so any lead here comes from the kind of company, not the event."}</p>
     <p className="note">Average return against SPY over 20 trading days, after costs. The band is the likely range. Real records from the SEC and USAspending: {h.events.toLocaleString("en-US")} events at {h.companies.toLocaleString("en-US")} companies, {h.first.slice(0, 4)} to {h.last.slice(0, 4)}. Companies that no longer trade are missing, which flatters the results.</p></div>;
 }
-function Found() {
+export function Found() {
   const {go} = useApp(), {data: r, error, loading} = useResource("/api/v5/relationships"), [pick, setPick] = useState(null);
   if (!r) return loading ? <p className="pulse">Reading what it has learned</p> : <Quiet>{error}</Quiet>;
   const chosen = r.rows.find(x => x.key === pick) || r.rows.find(x => x.tier === "supported" && x.kind !== "signal") || r.rows.find(x => x.key === "pair:contract+insider") || r.rows[0], held = r.rows.filter(x => x.tier === "supported"), h = String(r.horizon);
   const s = r.live.scores, groups = [["verdict:candidate", "Cleared every test"], ["verdict:rejected", "Passed on"], ["verdict:watching", "Only watched"]].map(([k, label]) => ({label, ...r.outcomes[k]?.[h]})).filter(g => finite(g.mean_excess));
   const yes = groups.find(g => g.label === "Cleared every test"), no = groups.find(g => g.label === "Passed on"), sure = yes && no && finite(yes.low) && finite(no.low);
   const verdict = !yes || !no ? "" : no.mean_excess > yes.mean_excess ? sure && no.low > yes.high ? "So far they have, and the ranges do not overlap. That is evidence against its tests." : "So far they have, but the ranges overlap." : sure && yes.low > no.high ? "So far its choices have done better, and the ranges do not overlap." : "So far its choices have done better, but the ranges overlap.";
-  return <><h1>{held.length ? `${held.length} of ${r.tested} patterns ${held.length === 1 ? "has" : "have"} held up.` : `MiDAS is testing ${r.tested} patterns. None has held up yet.`}</h1>
+  return <><h2 className="big">{held.length ? `${held.length} of ${r.tested} patterns ${held.length === 1 ? "has" : "have"} held up.` : `MiDAS is testing ${r.tested} patterns. None has held up yet.`}</h2>
     <p className="lead">It does not ask whether insider buying is good. It asks when it matters, for which companies, and whether a contract nearby changes anything. A second sign counts for nothing until enough past cases show it should.</p>
     <div className="lattice-wrap"><div className="lattice">{Object.entries(KIND).map(([k, [name, text]]) => <section key={k} aria-label={name}><header><h3>{name}</h3><p>{text}</p></header><div>{r.rows.filter(x => x.kind === k).map(x => <button key={x.key} className={`tile ${x.tier}`} aria-pressed={x.key === chosen.key} aria-label={`${patternName(x)}: ${TIERS[x.tier].label}`} title={patternName(x)} onClick={() => setPick(x.key)} style={{"--fill": Math.min(1, (x.forward.effective + (x.historical?.effective || 0)) / r.needs.cases)}} />)}</div></section>)}
       <p className="lattice-key">{Object.entries(TIERS).map(([k, t]) => <span key={k}><i className={`tile ${k}`} />{t.label} {r.tiers[k] || 0}</span>)}</p><p className="hint">Each tile is one pattern. It fills as cases arrive{r.history ? ", past and live" : ""}.</p></div>
@@ -51,7 +51,7 @@ function Found() {
         <Depth from="analyst"><dl className="facts"><div><dt>Guessing no effect</dt><dd>{num(s.nothing, 1)}</dd></div><div><dt>Single signs only</dt><dd>{num(s.signals, 1)}</dd></div><div><dt>Signs and relationships</dt><dd>{num(s.full, 1)}</dd></div></dl><p className="note">Log score over {num(s.cases, 0)} independent cases. Each was scored before it was learned from. Higher is better.</p></Depth>
         <h2>What it changed its mind about</h2>{r.discoveries.length ? <ol className="moves">{r.discoveries.slice(0, 6).map((d, i) => <li key={i}><div><time>{day(d.session)}</time><b className="verb">{TIERS[d.to].label}</b><span>{d.label}</span></div></li>)}</ol> : <Quiet>Nothing yet. A change in either direction is recorded here.</Quiet>}</div></div>
     {r.history && <p className="note">Past events count for {share(r.history_weight)} of their weight, because old data can flatter an idea. Live results always count in full.</p>}
-    <p><button className="more" onClick={() => go("lab", "relationships")}>See every test in the lab</button></p></>;
+    <p><button className="more" onClick={() => go("lab", "relationships")}>See every test in one table</button></p></>;
 }
 
 // ---------- lessons ----------
@@ -91,10 +91,10 @@ function Chances() {
   return <><h1>When is a guess worth acting on?</h1><p className="lead">MiDAS never knows what a stock will do. It has a best guess, and it knows how unsure it is. Both matter.</p>
     <EdgeDistribution edge={edge} sd={sd} cost={20} probability={p} needed={.7} />
     <div className="slides"><label className="slide"><span>Best guess: <b>{pct(edge / 1e4)}</b></span><input type="range" min="-50" max="200" step="5" value={edge} onChange={e => setEdge(+e.target.value)} /></label><label className="slide"><span>How unsure: <b>± {(sd / 100).toFixed(2)}%</b></span><input type="range" min="20" max="200" step="5" value={sd} onChange={e => setSd(+e.target.value)} /></label></div>
-    <p className="verdict" aria-live="polite">{share(p)} chance of beating the 0.2% cost. {p >= .7 ? "MiDAS would buy." : "MiDAS would pass. It needs 70%."}</p><h2>Notice this</h2><p>A big guess with big doubt can be worse than a small guess you trust. When MiDAS finds a second sign it does not understand, its doubt grows. So an unproven pair can make it less likely to buy, not more.</p></>;
+    <p className="verdict" aria-live="polite">{share(p)} sure it beats the 0.2% cost. {p >= .7 ? "MiDAS would take a full position." : p >= .5 ? "MiDAS would try a small test." : "MiDAS would pass."}</p><h2>Notice this</h2><p>A big guess with big doubt can be worse than a small guess you trust. When MiDAS finds a second sign it does not understand, its doubt grows. So an unproven pair can make it less likely to buy, not more.</p></>;
 }
-const PAGE = {found: Found, together: Together, luck: Luck, average: Average, chance: Chances};
+const PAGE = {together: Together, luck: Luck, average: Average, chance: Chances};
 export default function Learn({id}) {
-  const {go} = useApp(), view = Object.hasOwn(PAGE, id || "") ? id : "found", View = PAGE[view];
-  return <div className="deck learn"><nav aria-label="Lessons">{LESSONS.map(([k, name, kind]) => <button key={k} aria-current={k === view ? "page" : undefined} onClick={() => go("learn", k)}><b>{name}</b><small>{kind === "Live" ? "Updated daily" : "Lesson"}</small></button>)}</nav><Cell key={view} className="lesson">{<View />}</Cell></div>;
+  const {go} = useApp(), view = Object.hasOwn(PAGE, id || "") ? id : "together", View = PAGE[view];
+  return <div className="learn"><nav aria-label="Lessons">{LESSONS.map(([k, name]) => <button key={k} aria-current={k === view ? "page" : undefined} onClick={() => go("lab", "lessons/" + k)}><b>{name}</b></button>)}</nav><div key={view} className="lesson"><View /></div></div>;
 }

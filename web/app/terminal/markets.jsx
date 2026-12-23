@@ -7,7 +7,7 @@ import {Conditions, FillDetail} from "./funds";
 
 const RANGES = [{value: 63, label: "3M"}, {value: 126, label: "6M"}, {value: 252, label: "1Y"}, {value: 0, label: "All"}];
 const OVERLAYS = {averages: ["50 and 200-session averages", "--c3", "--c2"], channel: ["Breakout levels", "--ivory-2"], pullback: ["5-session average", "--c4"]};
-const DEFAULT = ["adaptive-etf-v5", "thesis-v6", "quant-primary", "alternative-primary"];
+const DEFAULT = ["adaptive-etf-v5", "thesis-v7", "thesis-v6", "quant-primary", "alternative-primary"];
 
 export function MarketChart({symbol, compact}) {
   const {inspect} = useApp(), {data: market, error, loading} = useResource(`/api/v5/market/${symbol}`);

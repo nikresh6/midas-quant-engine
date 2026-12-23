@@ -4,13 +4,16 @@ import {TIERS, bp, num, patternName, plural, share} from "../../lib/v5.mjs";
 import {Interval} from "./charts";
 import {Decisions, Rules, Trials} from "./evidence";
 import Funds from "./funds";
-import {PastStudy, Pattern} from "./learn";
+import Earlier from "./earlier";
+import Findings from "./findings";
+import Learn, {Found, PastStudy, Pattern} from "./learn";
 import Model from "./markets";
 import System from "./system";
 import {Depth, Quiet, Section, Segments, Table, useApp, useResource} from "./ui";
 
-const TABS = {experiments: ["Experiments", "Each one keeps its own $10,000, so it can be judged apart from your funds."], relationships: ["Relationships", "Every pattern being tested, and the evidence for each."], decisions: ["Decisions", "What happened after MiDAS said yes, and after it said no."], rules: ["Rule tests", "Each market rule replayed on old prices, against a fair rival."],
-  model: ["Market model", "The five-rule model on each market, with every level it computed."], attempts: ["Attempts", "Every idea tried so far, including the ones that failed."], system: ["System", "What ran, what did not, and what each number means."]};
+const MAIN = {findings: "Findings", lessons: "Lessons", experiments: "Experiments", records: "All records"};
+const RECORDS = {patterns: ["Patterns in company records", "The pairs and circumstances being tested, one tile each."], relationships: ["Every relationship test", "The evidence for each pattern, in one table."], decisions: ["Yes and no", "What happened after MiDAS said yes, and after it said no."], rules: ["Timing rules on old prices", "Each market rule replayed, against a fair rival."],
+  earlier: ["The five-ETF timing desk", "The strategies that once guided the Balanced ETF fund. They still run, with no money."], model: ["Market model", "The five-rule model on each market, with every level it computed."], attempts: ["Every attempt", "All the ideas tried so far, including the ones that failed."], system: ["System", "What ran, what did not, and what each number means."]};
 const KINDS = [{value: "all", label: "All"}, {value: "pair", label: "Pairs"}, {value: "context", label: "Circumstances"}, {value: "condition", label: "Pairs in context"}, {value: "signal", label: "Single signs"}];
 
 function Relationships() {
@@ -26,8 +29,11 @@ function Relationships() {
     <p className="note">{plural(r.live.events, "event")} resolved, worth about {num(r.live.effective, 0)} independent ones. {plural(r.live.pending, "event")} still being followed.</p></>;
 }
 export default function Lab({id, v5, legacy, laboratory, labError, legacyError}) {
-  const {go} = useApp(), [tab, rest] = (id || "").split("/"), view = Object.hasOwn(TABS, tab) ? tab : "experiments", wait = labError ? <Quiet>{labError}</Quiet> : <p className="pulse">Loading the record</p>;
-  return <div className="deck lab"><nav className="lab-tabs" aria-label="Lab sections">{Object.entries(TABS).map(([k, [name]]) => <button key={k} aria-current={k === view ? "page" : undefined} onClick={() => go("lab", k)}>{name}</button>)}</nav>
-    <div className="lab-body" key={view}><header className="lab-head"><h1>{TABS[view][0]}</h1><p>{TABS[view][1]}</p></header>
-      {view === "experiments" ? <Funds id={rest} v5={v5} legacy={legacy} /> : view === "relationships" ? <Relationships /> : view === "system" ? <System v5={v5} legacy={legacy} error={legacyError} /> : view === "model" ? <Model id={rest} v5={v5} laboratory={laboratory} /> : !laboratory ? wait : view === "rules" ? <Rules lab={laboratory} /> : view === "decisions" ? <Decisions lab={laboratory} /> : <Trials lab={laboratory} />}</div></div>;
+  const {go} = useApp(), [tab, ...more] = (id || "").split("/"), rest = more.join("/") || undefined, record = Object.hasOwn(RECORDS, tab), view = record || Object.hasOwn(MAIN, tab) ? tab : "findings", top = record ? "records" : view, wait = labError ? <Quiet>{labError}</Quiet> : <p className="pulse">Loading the record</p>;
+  const deep = record || view === "experiments", body = {findings: () => <Findings v5={v5} />, lessons: () => <Learn id={rest} />, experiments: () => <Funds id={rest} v5={v5} legacy={legacy} />, relationships: () => <Relationships />, patterns: () => <div className="lesson"><Found /></div>, system: () => <System v5={v5} legacy={legacy} error={legacyError} />, model: () => <Model id={rest} v5={v5} laboratory={laboratory} />,
+    earlier: () => <Earlier id={rest} v5={v5} legacy={legacy} laboratory={laboratory} />, rules: () => laboratory ? <Rules lab={laboratory} /> : wait, decisions: () => laboratory ? <Decisions lab={laboratory} /> : wait, attempts: () => laboratory ? <Trials lab={laboratory} /> : wait,
+    records: () => <ul className="record-list">{Object.entries(RECORDS).map(([k, [name, text]]) => <li key={k}><button onClick={() => go("lab", k)}><b>{name}</b><span>{text}</span></button></li>)}<li><a href="/classic"><b>The version 4 records</b><span>The first version's own pages, kept as they were.</span></a></li></ul>}[view];
+  return <div className="deck lab"><nav className="lab-tabs" aria-label="Lab sections">{Object.entries(MAIN).map(([k, name]) => <button key={k} aria-current={k === top ? "page" : undefined} onClick={() => go("lab", k === "findings" ? null : k)}>{name}</button>)}</nav>
+    <div className="lab-body" key={view}>{record && <button className="back" onClick={() => go("lab", "records")}>All records</button>}{deep && <header className="lab-head"><h1>{record ? RECORDS[view][0] : "Experiments"}</h1><p>{record ? RECORDS[view][1] : "Each one keeps its own pretend $10,000, so it can be judged apart from your funds."}</p></header>}
+      {view === "records" && <header className="lab-head"><h1>All records</h1><p>The full detail behind the findings, for anyone who wants to check.</p></header>}{body()}</div></div>;
 }

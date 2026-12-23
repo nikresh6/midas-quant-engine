@@ -17,7 +17,7 @@ from .storage import Storage
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title='Midas Engine API', version='5.0.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
+app = FastAPI(title='Midas Engine API', version='5.1.0', docs_url=None if os.getenv('MIDAS_ENV')=='production' else '/docs')
 # No wildcard CORS. Netlify proxies these requests server-to-server.
 
 def require_token(token: str | None):
@@ -25,12 +25,21 @@ def require_token(token: str | None):
     if not expected or not token or not secrets.compare_digest(token,expected):
         raise HTTPException(401,'Unauthorized')
 
+def memory_mb():
+    """Now and peak, in MB, read from Linux. None elsewhere: a missing number is not zero."""
+    try:
+        with open('/proc/self/status') as f:
+            rows = dict(line.split(':', 1) for line in f if line.startswith(('VmRSS', 'VmHWM')))
+        return {'now': int(rows['VmRSS'].split()[0])//1024, 'peak': int(rows['VmHWM'].split()[0])//1024}
+    except (OSError, KeyError, ValueError):
+        return None
+
 @app.get('/health')
 def health():
     # Only operational metadata is public, never account or strategy results.
-    result = {'service':'midas-engine','version':'5.0.0','release':'5.0-adaptive-research','status':'up',
+    result = {'service':'midas-engine','version':'5.1.0','release':'5.1-three-funds','status':'up',
               'checked_at':datetime.now(timezone.utc).isoformat(),
-              'commit':os.getenv('RENDER_GIT_COMMIT')}
+              'commit':os.getenv('RENDER_GIT_COMMIT'),'memory_mb':memory_mb()}
     try:
         readiness = research_health(Storage())
         result.update(storage_status='connected', scheduler_status=readiness['status'],
@@ -225,6 +234,47 @@ def v5_relationships(x_midas_token: str | None = Header(default=None)):
     from .v5.presentation import relationships
     storage=Storage()
     with storage.read_snapshot():return relationships(storage)
+
+
+@app.get('/v1/v5/signals')
+def v5_signals(x_midas_token: str | None = Header(default=None)):
+    """Alternative data sources, connected records and the test of large insider purchases. Read-only."""
+    require_token(x_midas_token)
+    from .v5.views import signals
+    storage=Storage()
+    with storage.read_snapshot():return signals(storage)
+
+
+@app.get('/v1/v5/balance')
+def v5_balance(x_midas_token: str | None = Header(default=None)):
+    """How the balanced fund's holdings move together, from saved closes. Read-only."""
+    require_token(x_midas_token)
+    from .v5.views import balance
+    storage=Storage()
+    with storage.read_snapshot():row=balance(storage)
+    if row is None:raise HTTPException(404,'Not recorded yet')
+    return row
+
+
+@app.get('/v1/v5/quant')
+def v5_quant(x_midas_token: str | None = Header(default=None)):
+    """The fifty-year study behind the Adaptive Quant fund. Shipped with the code."""
+    require_token(x_midas_token)
+    from .v5.views import quant_research
+    return quant_research()
+
+
+@app.get('/v1/v5/quant/{symbol}')
+def v5_quant_symbol(symbol: str, x_midas_token: str | None = Header(default=None)):
+    """One ETF as the Adaptive Quant fund sees it. Saved by the daily job; never triggers a data request."""
+    require_token(x_midas_token)
+    from .v5.quant import UNIVERSE
+    if symbol not in UNIVERSE:raise HTTPException(400,'Invalid symbol')
+    from .v5.views import quant_symbol
+    storage=Storage()
+    with storage.read_snapshot():row=quant_symbol(storage,symbol)
+    if row is None:raise HTTPException(404,'Not recorded yet')
+    return row
 
 
 @app.get('/v1/v5/market/{symbol}')
