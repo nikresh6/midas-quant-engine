@@ -7,6 +7,16 @@ from hashlib import sha256
 import json
 from .history import HISTORY_START, HISTORY_FEED, validate_history, completed_cutoff
 
+# v1 also required the newest session's volume figures to match. They are still being
+# counted for hours after the close, so no evening recovery could pass.
+RULE = 'verified-vintage-revision-v2'
+STILL_COUNTED = ('v', 'n', 'vw')  # shares, trades and the average price weighted by them
+
+
+def settled(bars):
+    """Every bar in full, except the volume figures of the newest session."""
+    return bars[:-1] + [{k: v for k, v in b.items() if k not in STILL_COUNTED} for b in bars[-1:]]
+
 
 def digest(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(',', ':'),
@@ -45,8 +55,9 @@ class Recovery:
             fresh = self.broker.daily_bars([symbol], start=HISTORY_START,
                                           now=self.now, feed=HISTORY_FEED).get(symbol, [])
             validate_history(fresh, cutoff)
-            # Include all provider fields. Missing/changed bars block recovery.
-            if fresh != bars:
+            # Every date and price, and all fields of earlier sessions, must match.
+            # Missing/changed bars block recovery.
+            if settled(fresh) != settled(bars):
                 raise ValueError('Verification refetch differs from research snapshot')
             self.verified[symbol] = signature
 
@@ -71,7 +82,8 @@ class Recovery:
                  'source_digest': digest(data), 'created_at': self.now.isoformat(),
                  'reason': 'Provider price vintage changed; separate research revision',
                  'forward_sessions_inherited': 0, 'paper_authorization': False,
-                 'verification': 'Exact same-provider full-history refetch; not independent corporate-action verification',
+                 'verification_rule': RULE,
+                 'verification': 'Exact same-provider full-history refetch, except the still-counted volume figures of the newest session; not independent corporate-action verification',
                  'historical_limitations': 'Revised retrospective data and reused holdout; not independent forward evidence'}
         existing = self.store.get_state(audit_key)
         if existing:

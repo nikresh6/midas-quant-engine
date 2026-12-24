@@ -48,7 +48,7 @@ def _run_matching(store, symbol, bars, now, record_signals, recovery=None):
           (b['t'][:10]==today and (local.hour,local.minute)>=(16,30))]
     # Model artifacts freeze the bank, scaler, rule pool and training boundary.
     model_key=f'analog-model:{VERSION}:{symbol}'
-    from .vintage_recovery import load_model, digest
+    from .vintage_recovery import RULE, load_model, digest
     model=load_model(store,model_key)
     if model is None:
         candidate=fit(bars)
@@ -66,7 +66,7 @@ def _run_matching(store, symbol, bars, now, record_signals, recovery=None):
                 candidate['label_end_dates'] != model['label_end_dates']):
             raise ValueError('Vintage recovery found changed frozen session alignment')
         candidate['parent_model_id']=model['id']
-        candidate['recovery_version']='verified-vintage-revision-v1'
+        candidate['recovery_version']=RULE
         candidate['id']=VERSION+'-r-'+digest(candidate)[:24]
         result=evaluate(bars,model=candidate)
         recovery.publish(model_key,model,candidate,{symbol:bars})

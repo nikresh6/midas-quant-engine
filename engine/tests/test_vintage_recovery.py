@@ -174,3 +174,59 @@ def test_verification_endpoint_does_not_call_funds_or_record_signals(tmp_path,mo
     response=client.post('/v1/jobs/verify-research',headers={'X-Midas-Token':'test-token'})
     assert response.status_code==202 and response.json()['fund_work'] is False
     assert calls==[False]
+
+
+def full(rows):
+    """Bars with every field the provider sends."""
+    return [{**b,'o':b['c'],'h':b['c']*1.01,'l':b['c']*.99,'n':50,'vw':b['c']} for b in rows]
+
+
+def test_recovery_accepts_volume_still_being_counted_on_the_newest_session(tmp_path,monkeypatch):
+    # Trades keep being added after the close, so two correct downloads differ there.
+    db,b,revised,m,key,old,now=setup(tmp_path,monkeypatch)
+    snapshot=full(revised);later=deepcopy(snapshot)
+    later[-1].update(v=1400,n=61,vw=later[-1]['vw']*1.0001)
+    result=run_matching(db,'SPY',snapshot,now,False,Recovery(db,Broker({'SPY':later}),now))
+    assert result['vintage_recovery'] and load_model(db,key)['parent_model_id']==m['id']
+    assert load_model(db,key)['recovery_version']=='verified-vintage-revision-v2'
+    audit=db.get_state(result['vintage_recovery']['audit_key'])
+    assert audit['verification_rule']=='verified-vintage-revision-v2' and 'newest session' in audit['verification']
+    assert audit['paper_authorization'] is False and audit['forward_sessions_inherited']==0
+    assert db.get_state(audit['source_key'])['data']=={'SPY':snapshot}
+    assert db.get_state(key)==m and db.get_state(old)['return']==.01
+
+
+@pytest.mark.parametrize('row,change',[(-1,{'c':101.}),(-1,{'o':101.}),(-1,{'h':1e6}),(-1,{'l':.5}),
+                                       (-2,{'v':1001}),(-2,{'n':51}),(-2,{'vw':1.}),(100,{'v':1001}),(-1,{'new':1}),(-1,None),(-2,None)])
+def test_recovery_still_refuses_any_other_difference(tmp_path,monkeypatch,row,change):
+    db,b,revised,m,key,old,now=setup(tmp_path,monkeypatch)
+    snapshot=full(revised);later=deepcopy(snapshot)
+    if change is None:del later[row]
+    else:later[row].update(change)
+    with pytest.raises(ValueError,match='Verification refetch differs'):
+        run_matching(db,'SPY',snapshot,now,False,Recovery(db,Broker({'SPY':later}),now))
+    assert load_model(db,key)==m and db.get_state('vintage-active:'+digest(key)) is None
+
+
+def test_market_fingerprint_repairs_after_a_dividend_while_volume_grows(tmp_path,monkeypatch):
+    from midas import market_freshness as fresh
+    from midas.market_state import historical_twins
+    db=store(tmp_path,monkeypatch);base={s:full(bars(902)) for s in fresh.SYMBOLS}
+    _,previous=historical_twins({s:b[:901] for s,b in base.items()})
+    key='market-state:model:v4:alpaca_sip';db.state_once(key,previous)
+    now=datetime.fromisoformat(base['SPY'][-1]['t']).replace(hour=22);day=base['SPY'][-1]['t'][:10]
+    class Live:
+        calls=0
+        def daily_bars(self,symbols,**kwargs):
+            self.calls+=1;out={}
+            for s in symbols:
+                rows=deepcopy(base[s])
+                for b in rows[:-2]:b['c']*=.997
+                rows[-1]['v']+=self.calls*10;rows[-1]['n']+=self.calls
+                out[s]=rows
+            return out
+    result=fresh.repair_if_stale(db,Live(),[{'date':day,'open':'09:30','close':'13:00'}],now)
+    assert result['status']=='current' and result['vintage_recovery']['forward_sessions_inherited']==0
+    assert db.job_status('research:market-fingerprint:'+day)['status']=='completed'
+    assert digest(db.get_state(key))==digest(previous)!=digest(load_model(db,key))
+    assert load_model(db,key)['training_end']==previous['training_end']
