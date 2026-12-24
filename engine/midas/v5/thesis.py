@@ -564,7 +564,8 @@ def build(signal, session, now, beliefs, historical=False, market=None, company=
     if signal.get('source') not in FACTORS:
         return None
     view = view or prepare(beliefs)
-    found = relations.links(event_record(signal, session), company)
+    record = event_record(signal, session)
+    found = relations.links(record, company)
     a = assess(signal, session, now, beliefs, historical, market, found, view)
     move = a['reaction']
     pricing = 'Recent price reaction was unavailable, so nothing can be said about what is priced in.' if not move else \
@@ -585,7 +586,7 @@ def build(signal, session, now, beliefs, historical=False, market=None, company=
             'title': title, 'original_title': signal.get('title'), 'url': signal.get('url'), 'session': session,
             'recorded_at': now.isoformat(), 'assessment': a, 'story': story(signal, a, found, view), 'evidence': evidence(signal, a, found, view), 'links': found, 'pricing': pricing,
             'invalidation': invalidation(a), 'timeline': [t for i, t in sorted(enumerate(timeline), key=lambda x: (x[1]['date'], x[0])) if t not in timeline[:i]],
-            'historical': historical, 'market': signal.get('market_context'),
+            'historical': historical, 'market': signal.get('market_context'), 'record': record,
             'excerpt': signal.get('excerpt'), 'owners': signal.get('owners'),
             'verdict': 'candidate' if a['qualified'] else 'rejected' if may_trade(signal, view) else 'watching',
             'why_not': [g['text'] for g in failed]}

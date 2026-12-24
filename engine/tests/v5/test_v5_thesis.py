@@ -226,6 +226,21 @@ def test_full_lifecycle_entry_then_time_exit(store):
     assert store.get_state(rt.RECORD+'e1')['title'].startswith('Insider bought $2.0 million')
 
 
+def test_many_records_for_one_company_on_one_day_do_not_stop_the_close(store):
+    # 34 Lockheed contracts arrived on 2026-12-23. The company memory keeps 20, and the one to buy was not among them.
+    rows = [{**live(5), 'signal_id': 'e1'}, *({**live(5, amount=30_000), 'signal_id': f'late{n}', 'market_context': None} for n in range(34))]
+    source_journal(store, DATES[5], rows)
+    assert rt.run_step(store, Broker(lambda s, i: 100.), cal(5), at(DATES[5]))['status'] == 'completed'
+    s = store.get_state(rt.STATE)
+    assert 'e1' not in {x['id'] for x in s['companies']['LMT']} and len(s['companies']['LMT']) == 20
+    frozen = s['open']['LMT']['entry_case']['record']
+    assert s['open']['LMT']['id'] == 'e1' and frozen == rt.clean(m.event_record(rows[0], DATES[5]))
+    # It is still judged again on later days.
+    source_journal(store, DATES[6])
+    assert rt.run_step(store, Broker(lambda s, i: 100.), cal(6), at(DATES[6]))['status'] == 'completed'
+    assert store.get_state(rt.STATE)['open']['LMT']['now']['session'] == DATES[6]
+
+
 def test_invalidation_by_underperformance(store):
     broker = Broker(lambda s, i: 100. if s == 'SPY' else (50. if i < 9 else 38.))
     for i in range(5, 12):

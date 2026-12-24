@@ -271,6 +271,15 @@ def test_overnight_uses_the_same_tests_and_limits(monkeypatch, market):
     assert not stopped['orders'] and {x['result'] for x in stopped['seen']} == {'loss_limit'}
 
 
+def test_overnight_survives_a_company_with_dozens_of_new_records(market):
+    state, lab = overnight_state('2026-12-21')
+    now = datetime(2026, 12, 22, 14, 5, tzinfo=UTC)
+    seen = (now-timedelta(hours=9)).isoformat()
+    rows = [signal('LMT', '2026-12-21', 0, observed_at=seen), *(signal('LMT', '2026-12-21', k, observed_at=seen, amount=30_000, market_context=None) for k in range(1, 35))]
+    r = funds.judge_overnight(state, lab, rows, {}, '2026-12-21', '2026-12-22', now)
+    assert r['orders']['LMT']['item']['entry_case']['record']['id'] == 'n-0'
+
+
 def test_overnight_distress_sells_what_is_held(market):
     state, lab = overnight_state('2026-12-21')
     state['ledger']['holdings'] = {'LMT': {'value': 500.}}
