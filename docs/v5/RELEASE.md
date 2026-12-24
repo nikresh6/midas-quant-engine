@@ -92,3 +92,13 @@ Checked: the real scheduler replayed from 2026-12-24 into February 2027 on inven
 Not checked: the daily file and the exchange calendar from Render itself, until the first run after release.
 
 Undo: revert the merge. The new keys `v5:sessions` and the daily file's status are ignored by the older version.
+
+## 5.1 follow-up: the older dividend check
+
+After a dividend, adjusted prices change, and the older matching model and market fingerprint are rebuilt only when a second download matches the first. The check also compared the newest session's volume, which is still being counted for hours after the close. On 2026-12-23 production logged "Verification refetch differs from research snapshot" for SPY, QQQ and IWM, and the fingerprint failed that day and the next. The old ETF control fund makes no new decision for an ETF while it is blocked.
+
+The rule is now `verified-vintage-revision-v2`. It ignores three fields of the newest session only: shares traded, trades counted and the volume-weighted average price. Every date, every open, high, low and close, and every field of earlier sessions must still match. Which field differed in production was not logged. The failure was reproduced with growing volume on invented prices.
+
+A rebuilt model starts a new record with no inherited sessions, as before. Old models, decisions and outcomes are kept. The three main funds do not use either model.
+
+Undo: revert the merge. Models rebuilt under v2 stay readable.
