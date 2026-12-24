@@ -3,7 +3,7 @@ import {useMemo, useRef, useState} from "react";
 import {ETFS, ETF_NAMES, REGIMES, SLEEVES, checksAt, day, etfReason, finite, marketPlace, num, owned, pct, plural, ruleName, share, tone, tradeVerb, usd} from "../../lib/v5.mjs";
 import {Cell, Term} from "./parts";
 import Stage, {fade, narrow} from "./stage";
-import {Check, Depth, Quiet, Segments, useApp, useResource} from "./ui";
+import {Check, Depth, Quiet, Segments, useApp, useOrderTime, useResource} from "./ui";
 
 const MOOD = {calm_up: ["is climbing calmly", "Prices are above their long-run average and moving a normal amount."], turbulent_up: ["is rising, but swinging hard", "Prices are above their long-run average, with unusually large moves."],
   calm_down: ["is sliding quietly", "Prices are below their long-run average, without panic."], turbulent_down: ["is falling with big swings", "Prices are below their long-run average, with unusually large moves."]};
@@ -24,9 +24,10 @@ function heldSpans(m) {
   return out.filter(([a]) => a >= 0);
 }
 function FundPanel({asset, holding, order}) {
+  const time = useOrderTime();
   if (!asset) return <Quiet>The first decision has not been recorded yet.</Quiet>;
   const now = holding?.weight || 0, cut = asset.base_weight - asset.target_weight, calm = asset.volatility < .12 ? "It swings less than most, so it gets a bigger share." : asset.volatility > .2 ? "It swings a lot, so it gets a smaller share." : "It swings a normal amount.";
-  return <><p className="verdict">{now > .0005 ? `Your fund holds ${share(now)} in this.` : "Your fund does not hold this yet."}</p><p>{order ? `It will ${order.side === "buy" ? "buy up to" : "trim to"} ${share(order.target)} at the next open.` : "No change is planned. Small differences are left alone to save costs."}</p>
+  return <><p className="verdict">{now > .0005 ? `Your fund holds ${share(now)} in this.` : "Your fund does not hold this yet."}</p><p>{order ? `${["due", "late"].includes(time(order.session).phase) ? "Its order is to" : "It will"} ${order.side === "buy" ? "buy up to" : "trim to"} ${share(order.target)} ${time(order.session).short}.` : "No change is planned. Small differences are left alone to save costs."}</p>
     <h3>How the share is set</h3><ul className="checks-list"><li><i className="unknown" /><span><b>{share(asset.base_weight)} from its price swings</b><small>{calm} Its yearly swing is about {share(asset.volatility)}.</small></span></li>
       <li>{cut > .0005 ? <Check passed={false} /> : <i className="unknown" />}<span><b>{cut > .0005 ? `Cut by ${num(cut * 100, 0)} points for timing` : "No cut for timing"}</b><small>{cut > .0005 ? "At least one rule that earned some trust here says step aside." : "No rule that has earned trust says step aside."}</small></span></li></ul>
     <h3>Which rules have earned trust?</h3><ul className="mini-bars">{asset.sleeves.map(s => <li key={s.sleeve}><span>{SLEEVES[s.sleeve]}</span><i><i style={{"--w": s.trust}} /></i><b>{s.trust < .005 ? "None" : share(s.trust)}</b></li>)}</ul><p className="note">Trust starts at none. It grows only if stepping aside on that rule has paid here, in markets like today's.</p>

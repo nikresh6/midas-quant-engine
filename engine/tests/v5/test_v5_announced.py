@@ -61,3 +61,23 @@ def test_missing_company_facts_never_stop_the_step(store, monkeypatch):
     collected(store, notice(25))
     source_journal(store, DATES[26])
     assert rt.run_step(store, Broker(lambda s, i: 100.), cal(26), at(DATES[26]))['status'] == 'completed'
+
+
+@pytest.mark.parametrize('reports,status,words', [
+    ({early.DOD: {'status': 'unavailable', 'http_status': 403, 'latest_list': '2026-12-23'}}, 'refused', 'refuses automated readers'),
+    ({early.DOD: {'status': 'unavailable', 'http_status': 429}}, 'problem', 'limits how often'),
+    ({early.DOD: {'status': 'unavailable', 'http_status': None}}, 'problem', 'keeps asking'),
+    ({early.DOD: {'status': 'partial'}}, 'working', None), ({}, 'not_reported', None)])
+def test_a_source_that_fails_says_why(store, reports, status, words):
+    store.set_state(early.KEY, {'observations': [], 'sources': reports})
+    row = next(r for r in views.sources(store) if r['key'] == early.DOD)
+    assert row['status'] == status and (words in row['why'] if words else row['why'] is None)
+
+
+def test_award_notices_work_when_either_official_route_does(store):
+    down, up = {'status': 'unavailable', 'http_status': None, 'checked_at': '2026-12-24T18:00:00+00:00'}, {'status': 'partial', 'count': 3, 'checked_at': '2026-12-24T13:00:00+00:00', 'last_success_at': '2026-12-24T13:00:00+00:00'}
+    for search, file, status in ((down, up, 'working'), (up, down, 'working'), (down, down, 'problem'), ({'status': 'setup_required'}, up, 'working'), ({'status': 'setup_required'}, down, 'problem')):
+        store.set_state(early.KEY, {'observations': [], 'sources': {early.SAM: search, early.SAM_FILE: file}})
+        row = next(r for r in views.sources(store) if r['key'] == early.SAM)
+        assert row['status'] == status and row['trades'] is False, 'award notices are still only watched'
+        assert row['checked_at'] == (up if status == 'working' else down)['checked_at']

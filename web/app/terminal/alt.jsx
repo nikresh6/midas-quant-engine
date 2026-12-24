@@ -3,9 +3,9 @@ import {useEffect, useMemo, useRef, useState} from "react";
 import {GROUPS, about, bp, day, decisions, finite, num, owned, pct, plural, share, soloRace, tone, usd, watched} from "../../lib/v5.mjs";
 import {safeSourceURL} from "../../lib/fund-workspace.mjs";
 import {EdgeDistribution, useWidth} from "./charts";
-import {FundHero, FundRules} from "./fund";
+import {FundHero, FundRules, Orders} from "./fund";
 import {Connections as Web, Large, Learning, Sources} from "./signals";
-import {Holding, Moves, orderWords} from "./home";
+import {Holding, Moves} from "./home";
 import {Cell, Chance, Term, Versus, useStep} from "./parts";
 import Stage, {ease, fade, narrow, still} from "./stage";
 import {Check, Depth, Evidence, Quiet, Roll, Segments, useApp, useResource} from "./ui";
@@ -172,13 +172,13 @@ function CheckNow() {
 }
 export default function Alt({id, v5, legacy}) {
   const f = legacy?.experimental_funds, fund = f?.alternative, spy = f?.benchmarks?.["alternative-benchmark-v1"], rows = useMemo(() => owned(fund, spy), [fund, spy]), living = useMemo(() => watched(v5), [v5]), moves = useMemo(() => decisions(legacy, v5, 200).filter(m => m.fund === "alt"), [legacy, v5]);
-  const recent = v5?.thesis?.recent || [], main = v5?.funds?.alternative, orders = orderWords(main), race = useMemo(() => fund ? soloRace("alt", fund, spy) : null, [fund, spy]), {data: d, loading} = useResource("/api/v5/signals");
+  const recent = v5?.thesis?.recent || [], main = v5?.funds?.alternative, race = useMemo(() => fund ? soloRace("alt", fund, spy) : null, [fund, spy]), {data: d, loading} = useResource("/api/v5/signals");
   const close = recent.filter(c => c.verdict === "candidate" && c.decision && !["buy_planned", "already_held"].includes(c.decision)).filter((c, i, all) => all.findIndex(x => x.symbol === c.symbol) === i).slice(0, 3);
   const limits = d?.limits, steps = [["Collect", "Every day it reads new public records about companies: insider purchases, contracts, lawmakers' trades and company reports."], ["Connect", "It looks for other records at the same company, and checks if they are separate facts or the same news twice."], ["Judge", "It estimates how much ideas like this have gained over SPY, and how sure it is. A good story counts for nothing without past results."], ["Buy", limits ? `Above ${share(limits.full)} confidence it takes a full position. Above ${share(limits.explore)} it takes a small test of ${share(limits.size)}.` : "The surer it is, the more it buys."], ["Learn", "Every idea is followed for a month, bought or not. The results change what it trusts next."]];
   if (id) return <Thesis key={id} id={id} />;
   return <div className="deck"><FundHero k="alt" ledger={fund} benchmark={spy} race={race} moves={moves} question="It reads public records about companies and asks if any of them say something useful about the share price." steps={steps} />
     <div className="cells two"><Cell title="What it owns, and why">{rows.length ? <ul className="holdings">{rows.map(p => { const t = living.get(`${p.symbol}:${p.since}`), now = t?.now?.probability ?? t?.probability, test = t?.track && t.track !== "full"; return <Holding key={p.symbol} symbol={p.symbol} why={<>{t ? about(p.symbol, t.title).replace(/^./, c => c.toUpperCase()) : p.reason.title || "No reason was stored"}.{test && <> <small className="mine">{t.track === "large_insider" ? "Large purchase test" : "Small test"}</small></>}{finite(now) && <span className="was-now"><Chance value={now} need={t ? needed(t) : .7} small />{share(t.probability)} sure at the start, {share(now)} now</span>}</>} {...p} page={t ? "alt" : null} id={t?.id} />; })}</ul> : <Quiet>{fund ? "Nothing right now. It is waiting in cash until an idea clears the bar." : "What it owns cannot be shown until the fund record can be read."}</Quiet>}{fund && <p className="cash-line"><span>Cash</span>{share(fund.cash / fund.equity)} of the fund, {usd(fund.cash, 0)}</p>}</Cell>
-      <Cell title="What it is doing next">{orders.length ? <ul className="next-list">{orders.map(o => <li key={o.symbol}><b>{o.verb} {o.symbol}</b><span>{o.reason?.title || "At the next open"}</span></li>)}</ul> : <p className="lead small">No trades planned for the next open.</p>}
+      <Cell title="What it is doing"><Orders ledger={main} text={o => o.reason?.title || "No reason was stored"} />
         {close.length > 0 && <><h3>Good enough, but not bought</h3><ul className="next-list">{close.map(c => <li key={c.id}><b>{c.symbol}</b><span>{NOT[c.decision] || "It did not fit the fund's limits"}</span></li>)}</ul></>}<h3>What changed lately</h3>{moves.length ? <Moves rows={moves.slice(0, 4)} /> : <Quiet>{fund ? "No trades recorded yet." : "Not available right now."}</Quiet>}</Cell></div>
     {d ? <><Web data={d.connections} /><Large data={d} /><Learning data={d} /><Sources rows={d.sources} /></> : <Cell title="How the pieces connect">{loading ? <p className="pulse">Reading the records</p> : <Quiet>The records could not be read right now.</Quiet>}</Cell>}
     <FundRules fund={v5?.funds?.alternative} />

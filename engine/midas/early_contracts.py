@@ -9,6 +9,8 @@ from hashlib import sha256
 from html.parser import HTMLParser
 from urllib.parse import urlparse,urljoin,urlunparse
 from zoneinfo import ZoneInfo
+import codecs
+import csv
 import json
 import logging
 import os
@@ -26,10 +28,21 @@ NY=ZoneInfo('America/New_York')
 KEY='early-contracts:v1:latest'
 DOD='Defense contract announcements'
 SAM='SAM.gov award notices'
+SAM_FILE=SAM+' daily file'
 IR='Issuer press releases'
 DOD_RSS='https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=400&Site=945&max=10'
 DOD_LIST='https://www.war.gov/News/Contracts/'
 SAM_URL='https://api.sam.gov/opportunities/v2/search'
+# GSA's public Contract Opportunities extract: every active notice, newest first,
+# rebuilt once a day. No key and no daily request limit.
+SAM_FILE_URL='https://falextracts.s3.amazonaws.com/Contract%20Opportunities/datagov/ContractOpportunitiesFullCSV.csv'
+SAM_FILE_COLUMNS={'NoticeId','PostedDate','Type','AwardNumber','AwardDate','Award$','Awardee'}
+MAX_FILE_BYTES=32_000_000   # about eight busy days of notices, read as a stream
+MAX_FILE_DAYS=7
+FILE_STALE_DAYS=5
+ANSWERED={'ok','completed','partial','empty','cached','not_modified'}
+REFUSED_AGAIN='72000'       # seconds: a site that refuses automated readers is asked once a day
+csv.field_size_limit(1_000_000)
 IR_FEEDS={
     'LMT':'https://investors.lockheedmartin.com/rss/news-releases.xml',
     'BA':'https://investors.boeing.com/rss/pressrelease.aspx',
@@ -101,7 +114,7 @@ def diagnostic(exc):
     elif isinstance(exc,requests.exceptions.ReadTimeout):reason='server response timed out'
     elif isinstance(exc,requests.exceptions.Timeout) or isinstance(exc,TimeoutError):reason='request timed out'
     elif isinstance(exc,requests.exceptions.ConnectionError):reason='network connection failed'
-    elif isinstance(exc,(ValueError,ET.ParseError)):reason='unexpected or invalid response format'
+    elif isinstance(exc,(ValueError,ET.ParseError,csv.Error)):reason='unexpected or invalid response format'
     else:reason=type(exc).__name__
     out={'error':type(exc).__name__,'http_status':code,'diagnostic':reason}
     retry=getattr(getattr(exc,'response',None),'headers',{}).get('Retry-After')
@@ -150,6 +163,65 @@ def fetch(url,hosts,params=None,headers=None):
                 if len(out)>MAX_BYTES:raise ValueError('source response exceeds byte limit')
             return bytes(out),{k:r.headers[k] for k in ('ETag','Last-Modified') if k in r.headers}
     raise ValueError('redirect limit')
+
+def text_lines(chunks,deadline,limit,cut):
+    """Decode a long download line by line. A last line cut by the limit is dropped."""
+    decoder=codecs.getincrementaldecoder('cp1252')('replace');rest='';size=0
+    for chunk in chunks:
+        if time.monotonic()>deadline:raise TimeoutError('source read deadline exceeded')
+        size+=len(chunk);rest+=decoder.decode(chunk)
+        *full,rest=rest.split('\n')
+        for line in full:yield line+'\n'
+        if size>=limit:
+            cut.append(size)
+            return
+        if len(rest)>1_000_000:raise ValueError('unexpected line length')
+    if rest:yield rest
+
+def sam_file_rows(since,etag=None):
+    """Award notices posted on or after ``since`` from the official daily file.
+
+    Only the newest part is downloaded, and reading stops at the first older
+    stretch. Returns None when the file has not changed since the last read.
+    """
+    headers={'Range':f'bytes=0-{MAX_FILE_BYTES-1}'}
+    if etag:headers['If-None-Match']=etag
+    with requests.get(SAM_FILE_URL,headers=headers,timeout=(8,20),stream=True,allow_redirects=False) as r:
+        if r.status_code==304:return None
+        r.raise_for_status()
+        if r.status_code not in (200,206):raise requests.HTTPError('unexpected source response',response=r)
+        cut=[]
+        reader=csv.reader(text_lines(r.iter_content(65536),time.monotonic()+40,MAX_FILE_BYTES,cut))
+        header=next(reader,[])
+        if not SAM_FILE_COLUMNS<=set(header):raise ValueError('unexpected SAM file columns')
+        rows=[];newest=None;notices=older=0
+        for cells in reader:
+            if len(cells)!=len(header):continue
+            row=dict(zip(header,cells));day=row['PostedDate'][:10]
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day):continue
+            newest=max(newest or day,day)
+            if day<since:
+                older+=1
+                if older>=50:break
+                continue
+            older=0;notices+=1
+            if row['Type']=='Award Notice':rows.append({k:row[k] for k in SAM_FILE_COLUMNS})
+        if not newest:raise ValueError('no dated notices in the SAM file')
+        return {'rows':rows,'newest':newest,'notices':notices,'complete':older>=50 or not cut,'etag':r.headers.get('ETag')}
+
+ADDRESS_RE=re.compile(r"(?:\d\S* [^,]{2,80} )?[A-Za-z.'-]+(?: [A-Za-z.'-]+){0,3} [A-Z]{2}(?: \d{5}(?:-\d{4})?)? USA")
+NOT_ADDRESS_RE=re.compile(r'\b(?:LLC|INC|INCORPORATED|CORP|CORPORATION|COMPANY|CO|LP|LLP|LTD|SERVICES?|SYSTEMS?|DIVISION|JOINT|VENTURE|DBA|AND|SUBSIDIARY|HOLDINGS?|GROUP|SOLUTIONS|TECHNOLOG(?:Y|IES)|INTERNATIONAL)\b',re.I)
+
+def exact_recipient(text,names):
+    """The daily file prints the address after the name. Only an exact reviewed name,
+    alone or followed by nothing but an address, is accepted."""
+    text=' '.join(str(text or '')[:300].split())
+    if ingest.normalized(text) in names:return text
+    for m in reversed(list(re.finditer(' ',text))):
+        head,tail=text[:m.start()],text[m.end():]
+        if ingest.normalized(head) in names:
+            return head if ADDRESS_RE.fullmatch(tail) and not NOT_ADDRESS_RE.search(tail) else None
+    return None
 
 def rss(raw,now,hosts,diagnostics=None):
     if not raw or re.search(br'<!DOCTYPE|<!ENTITY',raw,re.I):raise ValueError('unsafe or empty RSS')
@@ -380,7 +452,11 @@ def link_evidence(observations,transactions):
     return out[:MAX_ITEMS]
 
 def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
-    """Bounded independent lease: defense every half hour, IR hourly, SAM twice daily."""
+    """Bounded independent lease: defense every half hour, IR hourly, SAM twice daily.
+
+    A refusal (403) or rate limit (429) is waited out. A timeout or dropped
+    connection may be asked again sooner, within each provider's daily limit.
+    """
     local=now.astimezone(NY)
     if local.weekday()>=5 or not 7<=local.hour<23:return {'status':'outside_window'}
     slot=now.astimezone(timezone.utc).strftime('%Y%m%d:%H')+('00' if now.minute<30 else '30')
@@ -392,19 +468,22 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
     issuers=cache.get('issuers',{}) if ingest.age(now,cache.get('checked_at'))<=30*86400 else {}
     names=name_map(issuers,legacy)
     def current():return max(now,clock())
-    def run(source,fn,interval):
+    def run(source,fn,interval,again=None):
         prev=meta.get(source,{})
-        if ingest.age(now,prev.get('attempted_at'))<interval:return
+        if ingest.age(now,prev.get('attempted_at'))<(again if again and prev.get('no_answer') else interval):return
         try:
             if datetime.fromisoformat(prev.get('retry_at',''))>now:return
         except (TypeError,ValueError):pass
         meta[source]={**prev,'attempted_at':now.isoformat()}
-        meta[source].pop('retry_at',None)
+        meta[source].pop('retry_at',None);meta[source].pop('no_answer',None)
+        before=sources.get(source) or {}
+        answered=before.get('last_success_at') or (before.get('checked_at') if before.get('status') in ANSWERED else None)
         try:
             rows,detail=fn(prev)
             new.extend(rows)
             sources[source]={'status':detail.pop('status','partial'),'count':len(rows),
                              'checked_at':current().isoformat(),**detail}
+            if sources[source]['status'] in ANSWERED:answered=sources[source]['checked_at']
             if detail.get('http_status') in (403,429):
                 meta[source]['retry_at']=retry_time(detail,current()).isoformat()
                 sources[source]['retry_at']=meta[source]['retry_at']
@@ -416,9 +495,11 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
                 retry=retry_time(info,current())
                 meta[source]['retry_at']=retry.isoformat()
                 info['retry_at']=retry.isoformat()
+            else:meta[source]['no_answer']=True
             sources[source]={'status':'unavailable','count':0,'checked_at':current().isoformat(),
                              **info,'note':'Source unavailable: '+info['diagnostic']+'. No inference of absent disclosures.'}
             log.warning('midas_source_probe source=%s status=unavailable http=%s detail=%s',source,code,info['diagnostic'])
+        if answered:sources[source]['last_success_at']=answered
     def dod(prev):
         hosts={'www.war.gov','www.defense.gov'}
         articles,mode,feed_error=defense_articles(current(),hosts)
@@ -446,9 +527,14 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
         failure=article_failures[-1] if article_failures else {}
         blocked=next((x for x in article_failures if x['http_status'] in (403,429)),None)
         if blocked:failure=blocked
+        latest=max((a for a in candidates if a.get('publication_date')),key=lambda a:a['publication_date'],default=None)
+        # The feed only says that a list exists. The list itself refuses automated
+        # readers. Respect that, never disguise the reader, and ask once a day.
+        if blocked and blocked['http_status']==403:failure={**failure,'retry_after':failure.get('retry_after',REFUSED_AGAIN)}
         note=f'{len(candidates)} official article links, {parsed_articles} parsed, {paragraph_count} paragraphs, {unknown_timing} missing publication dates, {len(rows)} matching awards.'
         if failure:note+=' Article failure: '+failure['diagnostic']+'.'
         return rows,{'status':'unavailable' if blocked or (processed and errors==processed) else 'partial' if candidates else 'empty','feed_items':len(candidates),
+                     'latest_list':latest['publication_date'] if latest else None,
                      'articles_attempted':processed,'article_errors':errors,'article_failure_details':article_failures,'unknown_article_timing':unknown_timing,
                      'collection_mode':mode,'feed_error':feed_error,**failure,
                      'note':note+' Exact recipients only; joint awards and corrections excluded.'}
@@ -462,10 +548,13 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
                     'postedTo':day.strftime('%m/%d/%Y'),'limit':100,'offset':page}
             try:raw,_=fetch(SAM_URL,{'api.sam.gov'},params=params)
             except requests.HTTPError as exc:
-                if ingest.status(exc)!=404:raise
+                if ingest.status(exc)!=404 and not pages:raise
                 # GSA documents 404 as no data on this exact search endpoint.
                 # Preserve already retrieved pages; do not call it a network failure.
-                last_code=404
+                last_code=ingest.status(exc) if pages or ingest.status(exc)==404 else last_code
+                break
+            except (requests.exceptions.Timeout,requests.exceptions.ConnectionError,TimeoutError):
+                if not pages:raise
                 break
             payload=json.loads(raw);pages+=1
             if not isinstance(payload,dict):raise ValueError('unexpected SAM payload')
@@ -478,9 +567,37 @@ def scan(store,now,legacy,clock=lambda:datetime.now(timezone.utc)):
         return results,{'status':'partial' if returned else 'empty','http_status':last_code,'pages':pages,'returned_records':returned,
                         'total_records':total if type(total) is int else None,'pagination_truncated':truncated,
                         'note':f'SAM search HTTP {last_code}: {returned} award notices returned, {len(results)} exact issuer matches. Latest notice versions; bounded pages and unknown first publication.'}
+    def sam_file(prev):
+        day=current().astimezone(NY).date();floor=(day-timedelta(days=MAX_FILE_DAYS)).isoformat()
+        try:through=str(ingest.iso_day(prev.get('through')))
+        except ValueError:through=None
+        # Read one day back again: a notice can be added late to a day already read.
+        since=max(floor,str(ingest.iso_day(through)-timedelta(days=1)) if through else (day-timedelta(days=3)).isoformat())
+        got=sam_file_rows(since,prev.get('etag'))
+        newest=got['newest'] if got else through
+        old=not newest or newest<(day-timedelta(days=FILE_STALE_DAYS)).isoformat()
+        detail={'newest_notice':newest,'http_status':304 if got is None else 200}
+        if old:detail.update(status='unavailable',diagnostic=f'the official file has no notice after {newest}')
+        if got is None:
+            return [],{**detail,'status':detail.get('status','not_modified'),'note':f'The official daily file has not changed. Its newest notice is from {newest}.'}
+        results=[]
+        for row in got['rows']:
+            name=exact_recipient(row['Awardee'],names)
+            if not name:continue
+            for item in sam_records({'opportunitiesData':[{'type':row['Type'],'noticeId':row['NoticeId'],'postedDate':row['PostedDate'],
+                                     'award':{'number':row['AwardNumber'].strip(),'amount':row['Award$'].replace('$','').strip(),'date':row['AwardDate'],'awardee':{'name':name}}}]},names,issuers,legacy,current()):
+                item['provenance']['collected_from']='official daily file'
+                results.append(item)
+        missed=through if through and through<floor else None
+        meta[SAM_FILE].update(through=min(newest,day.isoformat()),etag=got['etag'])
+        note=f"{len(got['rows'])} award notices among {got['notices']} notices posted since {since}, {len(results)} exact issuer matches of $1 million or more."
+        if not got['complete']:note+=' The read stopped at its size limit, so older days may be missing.'
+        if missed:note+=f' Notices between {missed} and {floor} were not read.'
+        return results,{**detail,'status':detail.get('status','partial' if got['rows'] else 'empty'),'returned_records':len(got['rows']),'since':since,'pagination_truncated':not got['complete'],'missed_after':missed,'note':note}
     try:
         run(DOD,dod,1800)
-        run(SAM,sam,43200)
+        run(SAM,sam,43200,10800)
+        run(SAM_FILE,sam_file,21600,3600)
         for symbol,url in IR_FEEDS.items():
             source=IR+' '+symbol
             def ir(prev,symbol=symbol,url=url):

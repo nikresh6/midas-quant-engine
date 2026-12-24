@@ -50,7 +50,7 @@ def test_lockheed_official_fallback_only_for_timeout(store,monkeypatch,code):
             raise requests.HTTPError('fixture',response=SimpleNamespace(status_code=code,headers={'Retry-After':'14400'}))
         if url==e.LMT_NEWSROOM:return FEED,{}
         return b'<rss><channel><title>Empty</title></channel></rss>',{}
-    monkeypatch.setattr(e,'fetch',fixture)
+    monkeypatch.setattr(e,'fetch',fixture);monkeypatch.setattr(e,'sam_file_rows',lambda *a:None)
     assert e.scan(store,NOW,LEGACY,clock=lambda:NOW)['status']=='completed'
     state=store.get_state(e.KEY)
     info=state['sources'][e.IR+' LMT']

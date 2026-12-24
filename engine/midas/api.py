@@ -34,6 +34,8 @@ def memory_mb():
     except (OSError, KeyError, ValueError):
         return None
 
+SAVED_CLOSES = {'alternative_data': 'v5:fund:alternative:', 'balanced_etf': 'v5:fund:quant:', 'adaptive_quant': 'v5:quant:'}
+
 @app.get('/health')
 def health():
     # Only operational metadata is public, never account or strategy results.
@@ -41,7 +43,11 @@ def health():
               'checked_at':datetime.now(timezone.utc).isoformat(),
               'commit':os.getenv('RENDER_GIT_COMMIT'),'memory_mb':memory_mb()}
     try:
-        readiness = research_health(Storage())
+        store = Storage()
+        readiness = research_health(store)
+        # Step names, dates and error classes. No value, holding, URL or message.
+        result.update(closes_saved={name: (store.newest_completed(prefix) or '')[len(prefix):len(prefix)+10] or None for name, prefix in SAVED_CLOSES.items()},
+                      failing=[{'step': i['key'], 'status': i['status'], 'reason': i['reason'] if re.fullmatch(r'\w{1,60}', i['reason']) else 'see the system page'} for i in readiness['issues']][:10])
         result.update(storage_status='connected', scheduler_status=readiness['status'],
                       last_tick=readiness['last_tick'],
                       last_completed_at=readiness['last_completed_at'])

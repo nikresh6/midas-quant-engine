@@ -6,15 +6,15 @@ import {Cell} from "./parts";
 import {Depth, Evidence, Quiet, Segments, useApp} from "./ui";
 
 export const SHORT = {"SEC Form 4": "Insider purchase", USAspending: "Federal contract", "Congressional disclosures": "Lawmaker's trade", "SEC 13D": "New large owner", "SEC 8-K": "Company report", "Defense contract announcements": "Defence announcement", "SAM.gov award notices": "Award notice", "Issuer press releases": "Press release"};
-const STATE = {working: ["Working", "ok"], problem: ["Not answering", "bad"], not_reported: ["Not checked yet", ""]};
+const STATE = {working: ["Working", "ok"], problem: ["Not answering", "bad"], refused: ["Refuses access", "bad"], not_reported: ["Not checked yet", ""]};
 const MATTERS = {supported: "Held up, so it counts", possible: "Leaning one way, not proven", no_effect: "Tested, no effect found", unproven: "Not proven yet"};
 const ago = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
 
 /** Every source: is it answering, what did it bring, and has any of it mattered? */
 export function Sources({rows}) {
-  const down = rows.filter(r => r.status === "problem"), fine = rows.filter(r => r.status === "working").length;
+  const down = rows.filter(r => ["problem", "refused"].includes(r.status)), fine = rows.filter(r => r.status === "working").length;
   return <Cell title="Where the information comes from" note={`${fine} of ${rows.length} free, public sources answered at the last check.${down.length ? ` ${down.map(r => r.label).join(" and ")} did not.` : ""}`}>
-    <ul className="sources">{rows.map(r => <li key={r.key}><div><b>{r.label}</b><small>{r.plain}</small></div><span className={`light ${STATE[r.status]?.[1] || ""}`}>{STATE[r.status]?.[0] || r.status}</span>
+    <ul className="sources">{rows.map(r => <li key={r.key}><div><b>{r.label}</b><small>{r.plain}</small>{r.why && <small className="why">{r.why}{r.latest_list ? ` Its newest list is from ${day(r.latest_list)}.` : ""}{r.last_answer ? ` Last usable answer: ${day(r.last_answer)}.` : ""}</small>}</div><span className={`light ${STATE[r.status]?.[1] || ""}`}>{STATE[r.status]?.[0] || r.status}</span>
       <span className="source-n"><b>{r.recent}</b><small>lately</small></span><span className="source-n"><b>{r.learned}</b><small>followed to the end</small></span>
       <span className="source-is"><b>{r.held ? `Behind ${plural(r.held, "holding")}` : r.trades ? "Can lead to a trade" : "Only watched"}</b><small>{r.learned ? MATTERS[r.counts] || MATTERS.unproven : "Nothing to judge yet"}{r.result && r.learned >= 5 ? `. ${pct(r.result.mean_excess, 1)} against SPY so far` : ""}</small></span></li>)}</ul>
     <Depth from="analyst"><table className="small-table"><thead><tr><th>Source</th><th className="n">Average against SPY</th><th className="n">Likely range</th><th className="n">Beat SPY</th><th>Last answer</th></tr></thead><tbody>{rows.map(r => <tr key={r.key}><td>{r.label}</td><td className="n">{r.result ? pct(r.result.mean_excess, 2) : "None"}</td><td className="n">{r.result && finite(r.result.low) ? `${pct(r.result.low, 1)} to ${pct(r.result.high, 1)}` : "None"}</td><td className="n">{r.result ? share(r.result.hit_rate) : "None"}</td><td>{r.checked_at ? `${day(r.checked_at)}, ${r.detail}` : "None"}</td></tr>)}</tbody></table></Depth></Cell>;

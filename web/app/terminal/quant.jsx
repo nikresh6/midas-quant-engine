@@ -3,10 +3,10 @@ import {useMemo, useState} from "react";
 import {REFUSED, REGIME_KEYS, day, decisions, finite, num, owned, plural, share, soloRace, stance, usd} from "../../lib/v5.mjs";
 import {path, useWidth} from "./charts";
 import Explorer from "./explorer";
-import {FundHero, SameDay} from "./fund";
-import {Holding, Moves, orderWords} from "./home";
+import {FundHero, Orders, SameDay} from "./fund";
+import {Holding, Moves} from "./home";
 import {Cell, Versus} from "./parts";
-import {Check, Depth, Evidence, Quiet, useApp, useResource} from "./ui";
+import {Check, Depth, Evidence, Quiet, useApp, useOrderTime, useResource} from "./ui";
 
 /** What $1 became in the historical test, on a scale where equal steps are equal percentages. */
 function PastCurve({rows}) {
@@ -39,9 +39,9 @@ function Learned({q}) {
     <Depth from="analyst"><p className="formula">Finished setups learned from: {q.live.trades}. Being followed now: {q.live.following}. Weight of each opinion: {Object.entries({all: "all trades", trend: "same direction", mood: "calm or wild", regime: "same regime", similar: "similar moments", market: "same kind of market"}).map(([k, v]) => `${v} ${share(q.live.voice[k])}`).join(", ")}. Month-long checks start every day for every ETF, so they overlap.</p></Depth></Cell>;
 }
 function Board({q}) {
-  const {go} = useApp();
+  const {go} = useApp(), time = useOrderTime();
   return <Cell title="The ten markets today" note="Each one has its own mood, and six strategies watching it, one dot each. Open one to see its chart, its rules and similar moments in history."><ul className="board">{q.assets.map(a => { const g = q.regimes[a.regime], kind = REGIME_KEYS.indexOf(a.regime); return <li key={a.symbol}><button onClick={() => go("quant", a.symbol)}>
-    <span className="board-name"><b>{a.symbol}</b><small>{q.names[a.symbol]}</small></span><span className={`mood mood-${kind >> 1} ${kind % 2 ? "wild" : ""}`}><i aria-hidden="true" />{g.label}</span><span className="board-does">{stance(a, q)}</span>
+    <span className="board-name"><b>{a.symbol}</b><small>{q.names[a.symbol]}</small></span><span className={`mood mood-${kind >> 1} ${kind % 2 ? "wild" : ""}`}><i aria-hidden="true" />{g.label}</span><span className="board-does">{stance(a, q, time(q.pending[a.symbol]?.session))}</span>
     <span className="dots" aria-hidden="true">{Object.keys(q.strategies).map(k => <i key={k} title={q.strategies[k].label} className={`stage-${a.strategies.find(s => s.strategy === k)?.stage}`} />)}</span></button></li>; })}</ul>
     <p className="dot-key"><span><i className="stage-trade" />Owned</span><span><i className="stage-setup" />New setup</span><span><i className="stage-followed" />Watched, not bought</span><span><i className="stage-close" />Getting close</span><span><i className="stage-quiet" />Nothing yet</span></p></Cell>;
 }
@@ -58,10 +58,10 @@ export default function Quant({id, v5, legacy}) {
   const steps = [["Read the market", "Each ETF is sorted into one of six moods, from calm climb to sell-off. That says how rough the ride is."], ["Look for a setup", "Six strategies check the ten ETFs after every close. A setup counts only on the day it starts."], ["Ask if it has worked", "MiDAS looks at past trades like this one, in similar markets. If they did not cover costs, it passes."], ["Buy small, with a way out", "Every trade has a rule for selling, a stop below the price and a time limit."], ["Learn from every setup", "Bought or not, each one is followed to its end. The results change what it trusts."]];
   if (!q) return <div className="deck"><section className="hero"><p className="ticker">Adaptive Quant<span>New fund</span></p><h1>{v5 ? "It starts with $10,000 at the next close." : "The fund record could not be read."}</h1><p className="lead">{idea} {v5 && "Its first trades follow at the open after that. Every trade is simulated, with paper money."}</p>
     {v5 && <ol className="explain">{steps.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}</ol>}</section>{v5 && <Past />}</div>;
-  const rows = owned(q, q.spy), orders = orderWords(q), near = q.assets.flatMap(a => a.strategies.filter(s => s.stage === "close" && !q.open[a.symbol]).map(s => ({...s, symbol: a.symbol}))).sort((a, b) => a.gap - b.gap).filter((s, i, all) => all.findIndex(x => x.symbol === s.symbol) === i).slice(0, 3), refused = q.decisions.filter(d => d.refused && d.refused !== "held").slice(0, 3);
+  const rows = owned(q, q.spy), near = q.assets.flatMap(a => a.strategies.filter(s => s.stage === "close" && !q.open[a.symbol]).map(s => ({...s, symbol: a.symbol}))).sort((a, b) => a.gap - b.gap).filter((s, i, all) => all.findIndex(x => x.symbol === s.symbol) === i).slice(0, 3), refused = q.decisions.filter(d => d.refused && d.refused !== "held").slice(0, 3);
   return <div className="deck"><FundHero k="quant" ledger={q} benchmark={q.spy} race={race} moves={moves} question={idea} steps={steps} tag={`Opened ${day(q.since, true)}`} />
     <div className="cells two"><Cell title="What it owns, and why">{rows.length ? <ul className="holdings">{rows.map(p => { const o = q.open[p.symbol], n = o?.now; return <Holding key={p.symbol} {...p} name={q.names[p.symbol]} page="quant" id={`${p.symbol}/${o?.strategy || ""}`} why={o ? <>{q.strategies[o.strategy].label}. {q.strategies[o.strategy].idea}{finite(n?.stop) && <small className="stop-line">Sells below {usd(n.stop)}{finite(n.left) ? `, or in ${plural(n.left, "day")} at the latest` : ""}</small>}</> : p.reason.title} />; })}</ul> : <Quiet>Nothing. It is waiting in cash for a setup worth buying.</Quiet>}<p className="cash-line"><span>Cash</span>{share(q.cash / q.equity)} of the fund, {usd(q.cash, 0)}</p></Cell>
-      <Cell title="What it is doing next">{orders.length ? <ul className="next-list">{orders.map(o => <li key={o.symbol}><b>{o.verb} {o.symbol}</b><span>{o.reason.title}</span></li>)}</ul> : <p className="lead small">No trades planned for the next open.</p>}
+      <Cell title="What it is doing"><Orders ledger={q} text={o => o.reason.title} />
         {near.length > 0 && <><h3>Getting close</h3><ul className="next-list">{near.map(s => <li key={s.symbol + s.strategy}><b>{s.symbol}</b><span>{q.strategies[s.strategy].label}. {plural(s.missing, "condition")} left to meet.</span></li>)}</ul></>}
         {refused.length > 0 && <><h3>Passed on lately</h3><ul className="next-list">{refused.map(d => <li key={d.id}><b>{d.symbol}</b><span>{q.strategies[d.strategy].label}, {day(d.session)}. {REFUSED[d.refused]}.</span></li>)}</ul></>}</Cell></div>
     <Board q={q} /><Learned q={q} /><Past q={q} />

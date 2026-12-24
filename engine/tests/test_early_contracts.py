@@ -59,7 +59,7 @@ def test_scan_is_bounded_and_separate(store,monkeypatch):
     def fixture(url,hosts,**kwargs):
         calls.append(url)
         return b'<rss><channel><title>Fixture</title></channel></rss>',{}
-    monkeypatch.setattr(e,'fetch',fixture)
+    monkeypatch.setattr(e,'fetch',fixture);monkeypatch.setattr(e,'sam_file_rows',lambda *a:None)
     r=e.scan(store,NOW,LEGACY,clock=lambda:NOW)
     assert r['status']=='completed' and len(calls)==3
     state=store.get_state(e.KEY)

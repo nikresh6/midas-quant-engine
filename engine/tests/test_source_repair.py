@@ -28,7 +28,7 @@ def test_sam_http_diagnostic_no_credential_leak(store,monkeypatch,code,expected)
         if url==e.SAM_URL:
             raise requests.HTTPError('url?api_key='+secret,response=SimpleNamespace(status_code=code))
         return b'<rss><channel><title>Fixture</title></channel></rss>',{}
-    monkeypatch.setattr(e,'fetch',fixture)
+    monkeypatch.setattr(e,'fetch',fixture);monkeypatch.setattr(e,'sam_file_rows',lambda *a:None)
     assert e.scan(store,NOW,LEGACY,clock=lambda:NOW)['status']=='completed'
     state=store.get_state(e.KEY)
     info=state['sources'][e.SAM]

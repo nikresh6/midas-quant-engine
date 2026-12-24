@@ -171,7 +171,9 @@ Each becomes a number from 0 to 1. Unknown stays unknown.
 
 General 8-K events never open positions. Lawmakers' purchases and new large owners start the same way, but may open one once MiDAS's own live results show that the source alone has a positive effect that holds up. Past data is not enough.
 
-**Pentagon announcements.** Defence awards reach the full spending data 90 days late, but the Defense Department announces them the same day. MiDAS reads that list and judges each clear notice as an ordinary contract that is not late. The announced value is often a ceiling over many years, so only the money obligated now is compared with revenue. Without that figure the size stays unknown, and the event is learned from but never bought. The same award can appear again 90 days later as old news.
+**Pentagon announcements.** Defence awards reach the full spending data 90 days late, but the Defense Department announces them the same day. MiDAS reads that list and judges each clear notice as an ordinary contract that is not late. The announced value is often a ceiling over many years, so only the money obligated now is compared with revenue. Without that figure the size stays unknown, and the event is learned from but never bought. The same award can appear again 90 days later as old news. The Pentagon's website currently refuses automated readers: its feed says that a list exists, but the list itself answers "forbidden". MiDAS does not work around a refusal. It asks once a day, and the page says so.
+
+**Award notices.** SAM.gov is read in two official ways: the search interface twice a day, and GSA's public daily file of all active notices, which needs no key and has no request limit. The file is sorted newest first, so only the last few days are downloaded. A recipient counts only when its exact reviewed name stands alone or before an address. Notices include defence awards within a day or so, but they carry no obligated amount and no exact time. They are only watched and never lead to a trade.
 
 **Large new owners.** Anyone who passes 5% of a company and may seek to influence it must file a Schedule 13D within five business days. MiDAS reads each new one the next morning: the stake, the date it passed 5%, and the stated purpose. It then measures the return against SPY at 1, 5, 10, 20 and 60 sessions.
 
@@ -258,6 +260,8 @@ A tighter brake on the ETF fund was tested once, at 12%. It lowered the return a
 - Dividends and splits are included in v5 ledgers through adjusted returns.
 - After a release, a new model shows what the old one had learned until its own first close. Nothing is written early.
 - Each session is written once. A missed session is recorded as a gap: holdings keep earning, and no decision is invented.
+- An order decided after one close fills at the opening price of the next session on the exchange's own calendar. The record is written after 16:30 New York time, also on days that close at 13:00, because the official prices are needed. Between the open and that record, the site calls the orders today's trades with the price not saved yet, never plans and never fills.
+- If the evening is lost to an outage, orders already decided still fill at the opening price of their own day when the record is caught up.
 - All keys start `v5:`. Older records are read, never changed.
 
 ## Is timing earning anything?

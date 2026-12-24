@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {QUANT_ETFS, about, bp, checksAt, clock, closeness, decisions, edgeCurve, enginePath, etfReason, fundRace, legacyCurve, mainFunds, marketPlace, owned, parseRoute, patternName, pct, rebase, routeHash, share, soloRace, stance, usd, visibleMarkers} from "../lib/v5.mjs";
+import {QUANT_ETFS, about, bp, checksAt, clock, closeness, decisions, edgeCurve, enginePath, etfReason, fundRace, legacyCurve, mainFunds, marketMoment, marketPlace, newYork, orderStory, orderTime, owned, parseRoute, patternName, pct, rebase, routeHash, share, soloRace, stance, usd, valuesFrom, visibleMarkers} from "../lib/v5.mjs";
 
 test("proxy only forwards known resources", () => {
   assert.equal(enginePath(["overview"]), "/v1/v5/overview");
@@ -128,4 +128,34 @@ test("the state of each market is said in words that match the record", () => {
   assert.equal(stance(asset("quiet"), {...fund, open: {SPY: {strategy: "trend"}}}), "Holding, on trend following");
   assert.equal(stance(asset("quiet"), {...fund, pending: {SPY: {side: "buy", reason: {strategy: "trend"}}}}), "Buying at the next open, on trend following");
   assert.deepEqual([.2, .5, .8, 1.4].map(closeness), ["Very close", "Close", "Loose", "Weak"]);
+});
+
+const EXCHANGE = [["2026-12-23", "16:00"], ["2026-12-24", "13:00"], ["2026-12-28", "16:00"], ["2026-12-29", "16:00"], ["2026-12-30", "16:00"], ["2026-12-31", "16:00"], ["2027-01-04", "16:00"]].map(([date, close]) => ({date, open: "09:30", close}));
+const at = s => Date.parse(s);
+test("an order moves from planned to waiting for its price, and is never called future after its open", () => {
+  // Dec 24 2026 opens at 9:30 AM ET, which is 14:30 UTC, and trading ends early at 1:00 PM.
+  const before = orderTime("2026-12-23", EXCHANGE, at("2026-12-24T14:29:59Z")), open = orderTime("2026-12-23", EXCHANGE, at("2026-12-24T14:30:00Z")), midday = orderTime("2026-12-23", EXCHANGE, at("2026-12-24T17:43:00Z")), shut = orderTime("2026-12-23", EXCHANGE, at("2026-12-24T20:00:00Z"));
+  assert.deepEqual([before, open, midday, shut].map(t => t.phase), ["planned", "due", "due", "due"]);
+  assert.equal(before.own, "today's open"); assert.match(orderStory(before).title, /^Planned for today's open$/); assert.match(orderStory(before).note, /ends early that day, at 1:00 PM ET/);
+  const story = orderStory(midday);
+  assert.equal(story.title, "Today's trades"); assert.match(story.note, /no longer plans/); assert.match(story.note, /ends early, at 1:00 PM ET/);
+  assert.doesNotMatch(`${story.title} ${story.state} ${story.note} ${midday.short}`, /next open/);
+  const late = orderTime("2026-12-23", EXCHANGE, at("2026-12-24T23:30:00Z")); assert.equal(late.phase, "late"); assert.match(orderStory(late).note, /still the price they will use/);
+  assert.equal(orderTime("2026-12-23", EXCHANGE, at("2026-12-26T17:00:00Z")).short, "at the open on Thu, Dec 24");
+});
+test("holidays and weekends are skipped, and the year end too", () => {
+  const eve = orderTime("2026-12-24", EXCHANGE, at("2026-12-24T22:00:00Z")), day = orderTime("2026-12-24", EXCHANGE, at("2026-12-25T17:00:00Z"));
+  for (const t of [eve, day]) assert.deepEqual([t.phase, t.date, t.short, t.early], ["planned", "2026-12-28", "at the open on Mon, Dec 28", false]);
+  assert.equal(orderTime("2026-12-31", EXCHANGE, at("2027-01-02T17:00:00Z")).short, "at the open on Mon, Jan 4");
+  const asset = {symbol: "SPY", strategies: [{strategy: "trend", stage: "quiet"}]}, fund = {strategies: {trend: {label: "Trend following"}}, open: {}, pending: {SPY: {side: "buy", reason: {strategy: "trend"}}}};
+  assert.equal(stance(asset, fund, orderTime("2026-12-23", EXCHANGE, at("2026-12-24T17:43:00Z"))), "Buying at today's open, on trend following");
+});
+test("without a calendar nothing is claimed about the date", () => {
+  for (const rows of [undefined, [], EXCHANGE.slice(2)]) { const t = orderTime("2026-12-23", rows, at("2026-12-24T17:43:00Z")); assert.equal(t.phase, "unknown"); assert.equal(t.short, "at the next open"); assert.equal(orderStory(t).title, "Planned for the next open"); }
+  assert.equal(orderTime(undefined, EXCHANGE, 0).phase, "unknown"); assert.equal(orderTime("2027-01-04", EXCHANGE, at("2027-01-05T17:00:00Z")).phase, "unknown");
+});
+test("values say which close they are from, and New York time survives the clock change", () => {
+  assert.equal(valuesFrom("2026-12-24", EXCHANGE, at("2026-12-25T17:00:00Z")).waiting, null); assert.equal(valuesFrom("2026-12-23", EXCHANGE, at("2026-12-24T17:43:00Z")).waiting.today, true);
+  assert.equal(new Date(newYork("2026-12-24", "09:30")).toISOString(), "2026-12-24T14:30:00.000Z"); assert.equal(new Date(newYork("2027-03-15", "09:30")).toISOString(), "2027-03-15T13:30:00.000Z"); assert.equal(new Date(newYork("2027-07-01", "18:00")).toISOString(), "2027-07-01T22:00:00.000Z");
+  const m = t => marketMoment(EXCHANGE, at(t)); assert.equal(m("2026-12-24T15:00:00Z"), m("2026-12-24T20:00:00Z")); assert.notEqual(m("2026-12-24T14:29:00Z"), m("2026-12-24T14:31:00Z")); assert.notEqual(m("2026-12-24T22:59:00Z"), m("2026-12-24T23:01:00Z"));
 });

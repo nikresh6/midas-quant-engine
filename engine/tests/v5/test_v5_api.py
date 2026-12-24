@@ -122,6 +122,16 @@ def test_health_reports_memory_without_a_token(client):
     assert not {'equity', 'positions', 'funds'} & set(x)
 
 
+def test_health_names_the_last_saved_close_and_the_failing_step(client, store):
+    assert client.get('/health').json()['closes_saved'] == {'alternative_data': None, 'balanced_etf': None, 'adaptive_quant': None}
+    for key, status, result in (('v5:fund:alternative:2026-12-23:2116', 'completed', {}), ('v5:fund:alternative:2026-12-24:2116', 'completed', {}), ('v5:fund:quant:2026-12-24:2116', 'failed', {'error_type': 'TimeoutError'}),
+                                ('v5:fund:quantum:2026-12-31:2116', 'completed', {}), ('v5:quant:2026-12-23:2030', 'completed', {}), ('v5:thesis:2026-12-24:2116', 'failed', {'error': 'cash 9,900 at https://example.com?key=1'})):
+        assert store.claim_job(key); store.complete_job(key, status, result)
+    x = client.get('/health').json()
+    assert x['closes_saved'] == {'alternative_data': '2026-12-24', 'balanced_etf': None, 'adaptive_quant': '2026-12-23'}
+    assert {'step': 'v5:thesis:2026-12-24:2116', 'status': 'failed', 'reason': 'see the system page'} in x['failing'] and 'example.com' not in str(x), 'messages stay private'
+
+
 def test_every_trial_is_logged_once():
     from midas.v5 import research_log as log
     ids = [t['id'] for t in log.TRIALS]

@@ -1,9 +1,25 @@
 "use client";
 import {createContext, useCallback, useMemo, useContext, useEffect, useId, useRef, useState} from "react";
-import {REGIMES, tone} from "../../lib/v5.mjs";
+import {REGIMES, marketMoment, orderTime, tone} from "../../lib/v5.mjs";
 
 export const App = createContext({level: "simple", theme: "dark", go: () => {}, inspect: () => {}});
 export const useApp = () => useContext(App);
+/** Says which open an order belongs to, from the exchange calendar and the clock. */
+export function useOrderTime() {
+  const {sessions, now} = useApp();
+  return useCallback(decided => orderTime(decided, sessions, now || Date.now()), [sessions, now]);
+}
+/** The time, moving only when the market opens, a record is overdue or the day changes. */
+export function useMarketClock(sessions) {
+  const [now, set] = useState(() => Date.now());
+  useEffect(() => {
+    const check = () => set(old => { const next = Date.now(); return marketMoment(sessions, old) === marketMoment(sessions, next) ? old : next; });
+    check(); document.addEventListener("visibilitychange", check);
+    const t = setInterval(check, 20000);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", check); };
+  }, [sessions]);
+  return now;
+}
 const RANK = {simple: 0, analyst: 1, math: 2};
 /** Shows children from this depth of explanation upward. */
 export function Depth({from, children}) {

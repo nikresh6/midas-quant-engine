@@ -10,8 +10,8 @@ from pathlib import Path
 import os
 import numpy as np
 from midas.storage import Storage
-from midas import experimental_funds as funds, matching, simulation as sim
-from midas.v5 import adaptive, etf_runtime, funds as main_funds, ownership, thesis_runtime, thesis, intraday, feed
+from midas import early_contracts, experimental_funds as funds, matching, simulation as sim
+from midas.v5 import adaptive, etf_runtime, funds as main_funds, ownership, sessions, thesis_runtime, thesis, intraday, feed
 
 UTC = timezone.utc
 ETFS = ('SPY', 'QQQ', 'IWM', 'TLT', 'GLD')
@@ -222,6 +222,15 @@ def main():
         book['history'].append({'session': d, 'equity': book['equity']})
         book['session'] = d
     store.set_state(intraday.STATE, book)
+    # The real exchange calendar after the last invented day, with a short day, a holiday and a weekend in it.
+    ahead = [d for d in calendar_days(24, date(2027, 1, 8)) if d not in ('2026-12-25', '2027-01-01')]
+    at = now.isoformat()
+    store.set_state(early_contracts.KEY, {'observations': [], 'sources': {
+        early_contracts.DOD: {'status': 'unavailable', 'http_status': 403, 'checked_at': at, 'count': 0, 'latest_list': days[-1], 'note': '10 official article links, 0 parsed. Article failure: access forbidden (HTTP 403).'},
+        early_contracts.SAM: {'status': 'unavailable', 'checked_at': at, 'count': 0, 'note': 'Source unavailable: server response timed out.'},
+        early_contracts.SAM_FILE: {'status': 'partial', 'checked_at': at, 'last_success_at': at, 'count': 2, 'newest_notice': days[-1], 'note': '436 award notices, 2 exact issuer matches.'},
+        **{early_contracts.IR+' '+s: {'status': 'partial', 'checked_at': at, 'last_success_at': at, 'count': 0} for s in early_contracts.IR_FEEDS}}})
+    store.set_state(sessions.KEY, {'checked': days[-1], 'saved_at': now.isoformat(), 'rows': [{'date': d, 'open': '09:30', 'close': '13:00' if d == '2026-12-24' else '16:00'} for d in ahead]})
     store.set_state('scheduler_heartbeat', {'started_at': datetime.now(UTC).isoformat(), 'finished_at': datetime.now(UTC).isoformat()})
     print('Synthetic v5 demo database created at', path)
 

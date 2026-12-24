@@ -30,6 +30,45 @@ export function stamp(v) {
   return typeof v === "string" && !Number.isNaN(+d) ? d.toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York"}) + " ET" : NONE;
 }
 export const clock = m => finite(m) ? `${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, "0")} ${m >= 720 ? "pm" : "am"}` : NONE;
+// ---------- which open an order belongs to ----------
+const NEW_YORK = {timeZone: "America/New_York"};
+const nyDay = now => new Date(now).toLocaleDateString("sv-SE", NEW_YORK);
+/** The moment a New York wall-clock time happens. Clocks change on Sundays, so a trading day has one offset. */
+export function newYork(date, time) {
+  const guess = Date.parse(`${date}T${time}:00Z`);
+  return 2 * guess - Date.parse(new Date(guess).toLocaleString("sv-SE", NEW_YORK).replace(" ", "T") + "Z");
+}
+const weekday = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
+const hour = t => { const [h, m] = t.split(":").map(Number); return `${(h + 11) % 12 + 1}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"} ET`; };
+/** The daily record needs the official prices, so it is never written before this, even when trading ends early. */
+export const SAVED_AFTER = "16:30", EXPECTED_BY = "18:00";
+/** Where an order decided after one close stands now: planned, waiting to be saved, or late.
+ *  It uses the exchange's own calendar, so holidays and short days are right. It never reports a price. */
+export function orderTime(decided, sessions, now) {
+  const rows = sessions || [], at = rows.findIndex(r => r.date > decided), row = rows[at];
+  if (!decided || !row || rows[0].date > decided) return {phase: "unknown", decided, own: "the next open", short: "at the next open"};
+  const today = nyDay(now), isToday = row.date === today, open = newYork(row.date, row.open), when = weekday(row.date), early = row.close < "16:00";
+  const phase = now < open ? "planned" : now < newYork(row.date, EXPECTED_BY) ? "due" : "late";
+  return {phase, decided, date: row.date, today: isToday, early, opens: hour(row.open), closes: hour(row.close), when: isToday ? "today" : when,
+    own: isToday ? "today's open" : `the open on ${when}`, short: isToday ? "at today's open" : `at the open on ${when}`};
+}
+/** The plain words for that moment. "Planned" and "today's trades" are different things, so they never share a sentence. */
+export function orderStory(t) {
+  const early = t.early ? t.phase === "planned" ? ` Trading ends early that day, at ${t.closes}.` : ` Trading ends early, at ${t.closes}, but the record still waits for the official prices.` : "";
+  if (t.phase === "unknown") return {title: "Planned for the next open", state: "Not traded yet", note: "They will use the opening price of the next trading day."};
+  if (t.phase === "planned") return {title: `Planned for ${t.own}`, state: "Not traded yet", note: `They will use the opening price at ${t.opens}.${early}`};
+  const title = t.today ? "Today's trades" : `Trades for ${t.when}`;
+  if (t.phase === "late") return {title, state: "Record is late", note: `They were due at ${t.own}, and that is still the price they will use. The day's record is not saved yet. MiDAS keeps trying on its own.`};
+  return {title, state: "Price not saved yet", note: `The market opened at ${t.opens}, so these are no longer plans. They use that opening price. The exact price and amount are saved after 4:30 PM ET, and then they move to the latest trades.${early}`};
+}
+/** Changes only when a sentence about time would change, so a page can watch it without redrawing. */
+export const marketMoment = (sessions, now) => `${nyDay(now)}:${(sessions || []).filter(r => newYork(r.date, r.open) <= now).length}:${(sessions || []).filter(r => newYork(r.date, EXPECTED_BY) <= now).length}`;
+/** The day a fund's values belong to, and if a newer day is under way but not saved yet. */
+export function valuesFrom(last, sessions, now) {
+  const next = orderTime(last, sessions, now);
+  return {day: last, waiting: ["due", "late"].includes(next.phase) ? next : null};
+}
+
 export const tone = v => !finite(v) || Math.abs(v) < 5e-7 ? "" : v > 0 ? "up" : "down";
 
 /** Allow-list for the server proxy. Anything else is refused before a request is made. */
@@ -246,9 +285,9 @@ export const STAGES = {trade: {label: "In a trade", plain: "The fund owns this s
   close: {label: "Getting close", plain: "Within about a day's normal move of starting."}, under_way: {label: "Already moving", plain: "The conditions hold, but the move started earlier. This strategy only buys at the start."}, quiet: {label: "Nothing yet", plain: "The conditions are not met."}};
 export const REFUSED = {evidence: "Its past results do not cover trading costs", held: "The fund already owned this ETF", full: "The fund already held six positions", loss_limit: "The fund was at its loss limit", room: "There was no room left under the fund's limits"};
 /** One plain sentence about what the fund is doing with an ETF. */
-export function stance(asset, fund) {
+export function stance(asset, fund, time) {
   const next = fund.pending[asset.symbol], own = fund.open[asset.symbol], best = asset.strategies[0], name = k => fund.strategies[k].label.toLowerCase();
-  if (next) return next.side === "buy" ? `Buying at the next open, on ${name(next.reason.strategy)}` : "Selling at the next open";
+  if (next) return next.side === "buy" ? `Buying ${time?.short || "at the next open"}, on ${name(next.reason.strategy)}` : `Selling ${time?.short || "at the next open"}`;
   if (own) return `Holding, on ${name(own.strategy)}`;
   if (best.stage === "setup") return `New ${name(best.strategy)} setup, not bought`;
   const close = asset.strategies.find(s => s.stage === "close");

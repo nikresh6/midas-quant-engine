@@ -4,7 +4,7 @@ import {QUANT_ETFS, REFUSED, REGIME_KEYS, STAGES, amount, day, finite, num, pct,
 import {Cell} from "./parts";
 import Similar from "./similar";
 import Stage, {fade, narrow} from "./stage";
-import {Check, Depth, Evidence, Quiet, Segments, useApp, useResource} from "./ui";
+import {Check, Depth, Evidence, Quiet, Segments, useApp, useOrderTime, useResource} from "./ui";
 
 const LINES = {a20: ["20-day average", "gold"], a50: ["50-day average", "ink"], a200: ["200-day average", "spy"], a5: ["5-day average", "gold"], high55: ["Highest close of 55 days", "gold"], low20: ["Lowest close of 20 days", "spy"], low_band: ["Lower band", "gold"]};
 const SHOWS = {trend: ["a20", "a50", "a200"], momentum: [], breakout: ["high55", "low20"], pullback: ["a5", "a200"], reversion: ["low_band", "a20"], strength: []};
@@ -30,12 +30,12 @@ const trades = (d, k) => { const c = d.cells[k], live = c?.trade && ["open", "le
   return [...live, ...d.closed.filter(t => t.strategy === k)]; };
 
 /** The life of one setup, from nothing to closed. */
-function Journey({cell, trade, info}) {
-  const over = trade && !trade.live, bought = trade && finite(trade.size), missing = cell.conditions.filter(c => c.passed !== true).length, at = !trade ? cell.stage === "quiet" ? 0 : cell.stage === "close" ? 1 : 2 : over ? 4 : trade.status === "ordered" ? 2 : 3;
+function Journey({cell, trade, info, last}) {
+  const time = useOrderTime(), over = trade && !trade.live, bought = trade && finite(trade.size), missing = cell.conditions.filter(c => c.passed !== true).length, at = !trade ? cell.stage === "quiet" ? 0 : cell.stage === "close" ? 1 : 2 : over ? 4 : trade.status === "ordered" ? 2 : 3;
   const steps = [["Waiting", trade ? "" : missing ? `${plural(missing, "condition")} not met` : "Moved too early to join"], ["Developing", !trade && cell.stage === "close" ? "Within a day's normal move" : ""], ["Setup", trade ? day(trade.day) : cell.stage === "setup" ? "Met at the last close" : ""],
     [trade && !bought ? "Followed" : "In the trade", trade?.entry ? `${day(trade.day)}, at about ${usd(trade.entry)}` : ""], ["Closed", over ? `${day(trade.closed)}, ${pct(trade.gain, 1)}` : ""]];
   return <><ol className="journey" aria-label={`Where this ${info.label.toLowerCase()} setup stands`}>{steps.map(([t, s], i) => <li key={i} className={i < at ? "past" : i === at ? "here" : ""} aria-current={i === at ? "step" : undefined}><b>{t}</b><small>{s}</small></li>)}</ol>
-    {trade && <p className="journey-note">{bought ? <><Evidence kind="live" /> The fund put {share(trade.size)} of its money into this.</> : <><Evidence kind="signal" /> {REFUSED[trade.refused] || "The fund did not buy it"}. MiDAS followed it anyway, to learn if that was right.</>}{over ? ` ${WHY[trade.why]} after ${plural(trade.held, "day")}.` : trade.status === "open" ? ` It is ${pct(trade.gain, 1)} so far. The stop is ${usd(trade.stop)}, and it has at most ${plural(trade.left, "day")} left.` : trade.status === "leaving" ? ` ${WHY[trade.why]}, so it ends at the next open.` : " It starts at the next open."}</p>}</>;
+    {trade && <p className="journey-note">{bought ? <><Evidence kind="live" /> The fund put {share(trade.size)} of its money into this.</> : <><Evidence kind="signal" /> {REFUSED[trade.refused] || "The fund did not buy it"}. MiDAS followed it anyway, to learn if that was right.</>}{over ? ` ${WHY[trade.why]} after ${plural(trade.held, "day")}.` : trade.status === "open" ? ` It is ${pct(trade.gain, 1)} so far. The stop is ${usd(trade.stop)}, and it has at most ${plural(trade.left, "day")} left.` : trade.status === "leaving" ? ` ${WHY[trade.why]}, so it ends ${time(last).short}.` : ` It starts ${time(trade.day).short}.`}</p>}</>;
 }
 function Panel({d, k, cell, i, hovered}) {
   const info = d.strategies[k], h = d.history[k], regime = d.regime_now, fit = h.regimes[regime], sure = x => Math.abs(x.r) > 1.64 * x.error;
@@ -49,7 +49,7 @@ function Panel({d, k, cell, i, hovered}) {
 }
 
 function Desk({d, k, pick}) {
-  const cell = d.cells[k], info = d.strategies[k], list = trades(d, k), chart = useRef(null), [lesson, setLesson] = useState(null), [chosen, setChosen] = useState(list[0]?.id || null), [at, setAt] = useState(null);
+  const time = useOrderTime(), cell = d.cells[k], info = d.strategies[k], list = trades(d, k), chart = useRef(null), [lesson, setLesson] = useState(null), [chosen, setChosen] = useState(list[0]?.id || null), [at, setAt] = useState(null);
   const steps = useMemo(() => lessons(k, info, cell), [k, info, cell]), step = lesson === null ? null : steps[lesson], trade = list.find(t => t.id === chosen) || null, end = d.dates.length - 1, i = at ?? end;
   const where = x => d.dates.indexOf(x), on = l => !step || step.show.includes(l) ? 1 : .13;
   const spots = useMemo(() => list.map(t => { const from = where(t.day) + 1, to = t.closed ? where(t.closed) : t.status === "ordered" ? from : end; return {...t, from, to, bought: finite(t.size)}; }).filter(t => t.from > 0 && t.from <= end), [d, k]); // eslint-disable-line
@@ -75,14 +75,14 @@ function Desk({d, k, pick}) {
     onClick(q) { const t = spots.find(t => q >= t.from - 1 && q <= t.to + 1); if (t) setChosen(t.id); }};
   return <Cell className="sunken desk-cell" title={`What each strategy sees in ${d.symbol}`} note="Six strategies watch this ETF. Pick one to see its lines, its rules and its trades.">
     <div className="lenses quant-lenses" role="group" aria-label="Strategy">{Object.entries(d.strategies).map(([key, s]) => <button key={key} aria-pressed={key === k} onClick={() => pick(key)}><b>{s.label}</b><small className={`stage-${d.cells[key]?.stage}`}>{STAGES[d.cells[key]?.stage]?.label || "No data"}</small></button>)}</div>
-    {!cell ? <Quiet>This strategy had no price at the last close, so it could not be checked.</Quiet> : <><Journey cell={cell} trade={trade} info={info} />
+    {!cell ? <Quiet>This strategy had no price at the last close, so it could not be checked.</Quiet> : <><Journey cell={cell} trade={trade} info={info} last={d.dates.at(-1)} />
     <div className="desk"><div><div className="desk-tools"><div className="legend-row">{SHOWS[k].map(l => <span key={l} className="legend" style={{opacity: on(l) === 1 ? 1 : .4}}><i className="swatch" style={{color: token(LINES[l][1])}} />{LINES[l][0]}{finite(d.lines[l][i]) && <b>{num(d.lines[l][i])}</b>}</span>)}{k === "pullback" && <span className="legend">Two-day strength index<b>{num(d.rsi2[i], 0)}</b></span>}{k === "strength" && <span className="legend">Rank<b>{num(d.place[i], 0)} of 10</b></span>}</div>
         <button className="button" aria-expanded={lesson !== null} onClick={() => setLesson(lesson === null ? 0 : null)}>{lesson === null ? "Explain this strategy" : "Close the lesson"}</button></div>
       {step && <div className="teach" aria-live="polite"><div key={lesson}><p><b>{step.title}</b><small>{lesson + 1} of {steps.length}</small></p><p>{step.text}</p></div><div className="step-buttons"><button className="button quiet-button" disabled={!lesson} onClick={() => setLesson(lesson - 1)}>Back</button><button className="button" onClick={() => setLesson(lesson === steps.length - 1 ? null : lesson + 1)}>{lesson === steps.length - 1 ? "Done" : "Next"}</button></div></div>}
       <p className="readout"><b>{day(d.dates[i], true)}</b><span>Close {num(d.close[i])}</span><span>{d.regimes[REGIME_KEYS[d.regime[i]]].label}</span></p>
       <Stage key={d.symbol} handle={chart} options={options} from={Math.max(0, end - (narrow() ? 46 : 130))} className="desk-chart" label={`${d.symbol} daily prices with the ${info.label.toLowerCase()} strategy's lines and trades.`} />
       <div className="desk-foot"><p className="hint">The strip under the prices is the market's mood. Green is rising, grey is mixed, red is falling. Taller means wilder days. Drag to go back in time.</p><div className="step-buttons"><button className="button quiet-button" onClick={() => chart.current.zoom(1.35)} aria-label="Zoom out">−</button><button className="button quiet-button" onClick={() => chart.current.zoom(.74)} aria-label="Zoom in">+</button></div></div>
-      {list.length > 0 ? <><h3>Setups MiDAS has followed here</h3><ul className="setups">{list.slice(0, 8).map(t => <li key={t.id}><button aria-pressed={t.id === chosen} onClick={() => show(t)}><time>{day(t.day)}</time><span>{finite(t.size) ? "Bought" : "Not bought"}<small>{t.live ? "Still running" : WHY[t.why]}</small></span><b className={tone(t.gain)}>{finite(t.gain) ? pct(t.gain, 1) : "Starts next open"}</b></button></li>)}</ul></> : <p className="note">No {info.label.toLowerCase()} setup has started here since the fund opened.</p>}</div>
+      {list.length > 0 ? <><h3>Setups MiDAS has followed here</h3><ul className="setups">{list.slice(0, 8).map(t => <li key={t.id}><button aria-pressed={t.id === chosen} onClick={() => show(t)}><time>{day(t.day)}</time><span>{finite(t.size) ? "Bought" : "Not bought"}<small>{t.live ? "Still running" : WHY[t.why]}</small></span><b className={tone(t.gain)}>{finite(t.gain) ? pct(t.gain, 1) : ["due", "late"].includes(time(t.day).phase) ? "Started, not saved" : "Starts next open"}</b></button></li>)}</ul></> : <p className="note">No {info.label.toLowerCase()} setup has started here since the fund opened.</p>}</div>
       <Panel d={d} k={k} cell={cell} i={i} hovered={at !== null} /></div></>}</Cell>;
 }
 
@@ -97,10 +97,10 @@ function Mood({d}) {
 }
 
 export default function Explorer({id, fund}) {
-  const {go} = useApp(), [symbol, wanted] = id.split("/"), {data: d, error, loading} = useResource(`/api/v5/quant/${symbol}`), ready = d?.symbol === symbol;
+  const {go} = useApp(), time = useOrderTime(), [symbol, wanted] = id.split("/"), {data: d, error, loading} = useResource(`/api/v5/quant/${symbol}`), ready = d?.symbol === symbol;
   const best = ready ? wanted && d.strategies[wanted] ? wanted : fund?.open?.[symbol]?.strategy || fund?.assets.find(a => a.symbol === symbol)?.strategies[0].strategy || "trend" : "trend", r = ready && d.regimes[d.regime_now], own = fund?.open?.[symbol], next = fund?.pending?.[symbol];
   return <div className="deck"><section className="hero"><button className="back" onClick={() => go("quant")}>Adaptive Quant</button><Segments label="ETF" value={symbol} onChange={s => go("quant", wanted ? `${s}/${wanted}` : s)} options={QUANT_ETFS.map(s => ({value: s, label: s}))} />
-    {ready ? <><h1 className="spaced">{d.name}: {r.label.toLowerCase()}.</h1><p className="lead">{r.meaning} {next ? next.side === "buy" ? "The fund buys it at the next open." : "The fund sells it at the next open." : own ? `The fund holds it on ${d.strategies[own.strategy].label.toLowerCase()}, ${pct(own.now?.gain, 1)} so far.` : "The fund does not own it."}</p></> : <h1 className="spaced">{loading ? <span className="pulse">Opening {symbol}</span> : error === "Not recorded yet" ? "Nothing is recorded for this ETF yet." : "This ETF could not be opened."}</h1>}</section>
+    {ready ? <><h1 className="spaced">{d.name}: {r.label.toLowerCase()}.</h1><p className="lead">{r.meaning} {next ? `The fund ${next.side === "buy" ? "buys" : "sells"} it ${time(next.session).short}.` : own ? `The fund holds it on ${d.strategies[own.strategy].label.toLowerCase()}, ${pct(own.now?.gain, 1)} so far.` : "The fund does not own it."}</p></> : <h1 className="spaced">{loading ? <span className="pulse">Opening {symbol}</span> : error === "Not recorded yet" ? "Nothing is recorded for this ETF yet." : "This ETF could not be opened."}</h1>}</section>
     {ready && <><Cell title="What kind of market is this?"><Mood d={d} /></Cell><Desk d={d} k={best} pick={k => go("quant", `${symbol}/${k}`)} /><Similar key={symbol} data={d} />
       <Cell title="Where these prices come from"><p>{d.series.map((x, i) => `${x.name} from ${x.from.slice(0, 4)}`).join(". Then ").replaceAll("Then The ", "Then the ")}. {d.series.length > 1 ? "The older record stands in for an ETF that did not exist yet, so its results count for half as much." : ""}</p><p className="note">{d.adjustment} Historical results are simulated and include trading costs.</p></Cell></>}</div>;
 }
