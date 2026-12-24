@@ -57,3 +57,12 @@ One merge. Render deploys the engine and Netlify publishes the site by themselve
 - Adaptive Quant's first live run against Alpaca. The price reader is the one the Balanced ETF fund already uses.
 - Memory on Render with every job in one tick. `/health` now reports it.
 - The Pentagon source from Render. The site may refuse automated readers. If it does, the Alternative Data page says so and the slower source still works.
+
+## 5.1 follow-up: the fund state outgrew one database value
+
+On 2026-12-23 the Alternative Data fund did not record its close. The likely cause, reproduced on TiDB 7.5.6 but not read from the production log: the older fund's working state passed TiDB's 6,291,456-byte limit for one value (error 8025), which refuses every later save.
+
+- Large fund states and journals are now stored in the packed format the engine already used for research audits. A 3.1 MB state becomes 0.2 MB. Nothing is dropped or changed.
+- A failed fund close is tried three times an hour until midnight New York time, not three times a day.
+- A failure now records the database's error number.
+- Undo: 5.1.0 already reads the packed format, so rolling back to `d7339e0` is safe, but large saves would fail again.

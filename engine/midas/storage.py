@@ -100,6 +100,9 @@ SQLITE_PAPER_SCHEMAS = [
 def _utc_naive():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
+PACK_ABOVE = 1_000_000
+MAX_UNPACKED = 16_000_000
+
 def _decoded(value, include_audit=True):
     if value is None: return None
     parsed=json.loads(value) if isinstance(value,(str,bytes)) else value
@@ -108,7 +111,7 @@ def _decoded(value, include_audit=True):
             return {k:v for k,v in parsed.items() if k!='_audit_zlib_v1'}
         import base64,zlib
         decoder=zlib.decompressobj()
-        raw=decoder.decompress(base64.b64decode(parsed['_audit_zlib_v1']),16_000_000)
+        raw=decoder.decompress(base64.b64decode(parsed['_audit_zlib_v1']),MAX_UNPACKED)
         if decoder.unconsumed_tail or not decoder.eof:
             raise ValueError('Audit archive exceeds bounded decode size or is incomplete')
         return json.loads(raw)
@@ -128,6 +131,20 @@ def _research_json(value):
     summary=dashboard_payload(value)
     summary['_audit_zlib_v1']=base64.b64encode(zlib.compress(raw.encode(),6)).decode()
     return json.dumps(summary,separators=(',',':'),allow_nan=False)
+
+def _state_json(value, visible):
+    """One stored value, losslessly packed once it is large.
+
+    TiDB refuses any value above 6,291,456 bytes (error 8025), and its JSON is
+    larger than the text. A fund's working state passes that after a few weeks
+    of busy days, and then no close can ever be saved. Every reader already
+    unpacks this format. `visible` fields stay readable in the database.
+    """
+    import base64,zlib
+    raw=json.dumps(value,allow_nan=False,separators=(',',':'))
+    if len(raw)<PACK_ABOVE:return raw
+    if len(raw)>MAX_UNPACKED:raise ValueError('stored state is too large to read back')
+    return json.dumps({**{k:value.get(k) for k in visible},'_audit_zlib_v1':base64.b64encode(zlib.compress(raw.encode(),6)).decode()},separators=(',',':'))
 
 from .research_store import ResearchStore
 
@@ -602,8 +619,8 @@ class Storage(ResearchStore):
         key='simulation:family:v2:'+family
         journal='simulation:session:v2:'+family+':'+session
         mark='%s' if self.host else '?'
-        current=json.dumps(state,allow_nan=False,separators=(',',':'))
-        recorded=json.dumps(snapshot,allow_nan=False,separators=(',',':'))
+        current=_state_json(state,('family','last_session'))
+        recorded=_state_json(snapshot,('family','session'))
         with self.connect() as db:
             cur=db.cursor()
             if not self.host:cur.execute('BEGIN IMMEDIATE')

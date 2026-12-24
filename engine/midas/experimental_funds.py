@@ -712,7 +712,9 @@ def run_job(store=None,broker=None,now=None):
             if family_now.astimezone(NY).date()!=local.date():
                 outcomes[family]={'status':'deferred','reason':'session_rolled_over'}
                 continue
-            key='funds:forward:v2:'+family+':'+local.date().isoformat()
+            # Three attempts an hour until midnight, so one bad quarter of an hour cannot
+            # lose the day. A session that is already saved is never run again.
+            key='funds:forward:v2:'+family+':'+local.date().isoformat()+f':{local.hour:02d}'
             if not store.claim_job(key):
                 outcomes[family]={'status':'already_running_or_complete'}
                 continue
@@ -722,7 +724,9 @@ def run_job(store=None,broker=None,now=None):
                 store.complete_job(key,'completed' if status in ('completed','already_saved','not_session') else 'failed',result)
                 outcomes[family]=result
             except Exception as exc:
-                store.complete_job(key,'failed',{'error_type':type(exc).__name__})
+                # A numeric driver code says what the database refused without exposing SQL.
+                code=exc.args[0] if exc.args and type(exc.args[0]) is int else None
+                store.complete_job(key,'failed',{'error_type':type(exc).__name__+(f' {code}' if code else '')})
                 log.exception('midas_funds family=%s failed',family)
                 outcomes[family]={'status':'failed','error_type':type(exc).__name__}
         except Exception as exc:
