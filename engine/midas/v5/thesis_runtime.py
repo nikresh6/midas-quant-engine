@@ -231,8 +231,9 @@ MAIN = 'alternative-primary'
 
 def case(t, state):
     """The facts a thesis was judged on, frozen so it can be judged again later."""
-    return {'source': t['source'], 'factors': t['assessment']['factors'], 'context': t['assessment']['context'], 'links': t['links'],
-            'record': next(x for x in state['companies'][t['symbol']] if x['id'] == t['id'])}
+    # The company memory keeps only the newest records, and one busy day can hold more, so the thesis carries its own.
+    record = t.get('record') or next(x for x in state['companies'][t['symbol']] if x['id'] == t['id'])
+    return {'source': t['source'], 'factors': t['assessment']['factors'], 'context': t['assessment']['context'], 'links': t['links'], 'record': clean(record)}
 
 
 def follow_main(state, journal, theses):
