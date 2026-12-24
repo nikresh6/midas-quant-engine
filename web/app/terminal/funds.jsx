@@ -1,8 +1,8 @@
 "use client";
 import {useState} from "react";
-import {PORTFOLIO_NAMES, REGIMES, clock, day, etfReason, finite, legacyCurve, pct, plural, rebase, share, stamp, usd} from "../../lib/v5.mjs";
+import {PORTFOLIO_NAMES, REGIMES, clock, day, etfReason, finite, legacyCurve, orderStory, pct, plural, rebase, share, stamp, usd} from "../../lib/v5.mjs";
 import {Lines} from "./charts";
-import {Change, Check, Depth, Evidence, Quiet, Roll, Section, Segments, Table, useApp} from "./ui";
+import {Change, Check, Depth, Evidence, Quiet, Roll, Section, Segments, Table, useApp, useOrderTime} from "./ui";
 
 export function fundSeries(family, v5, legacy) {
   const etf = family === "etf", state = etf ? v5?.etf : v5?.thesis;
@@ -55,7 +55,7 @@ function legacyPortfolio(old) {
 
 function Family({family, v5, legacy}) {
   const etf = family === "etf", {old, model, list} = fundSeries(family, v5, legacy), {go} = useApp();
-  const state = etf ? v5?.etf : v5?.thesis;
+  const state = etf ? v5?.etf : v5?.thesis, waiting = orderStory(useOrderTime()(state?.last_session)).title;
   const books = etf ? Object.entries(state?.portfolios || {}) : state ? [["thesis-v7", state.portfolio], ["spy-hold-v5", state.benchmark]] : [];
   const [book, setBook] = useState(etf ? "adaptive-etf-v5" : "thesis-v7"), chosen = books.find(([k]) => k === book)?.[1] || model;
   const aligned = rebase(etf && state ? [...list.filter(s => s.key !== "bench"), {key: "control", label: "No-timing control", token: "--c3", dates: state.portfolios["risk-balanced-v5"].curve.dates, values: state.portfolios["risk-balanced-v5"].curve.equity}, ...list.filter(s => s.key === "bench")] : list);
@@ -88,7 +88,7 @@ function Family({family, v5, legacy}) {
       </Section>
     </div>
     {etf && state && <Section title="Has timing earned anything?" note={state.promotion.note}><ul className="checks">{state.promotion.checks.map((c, i) => <li key={c.label}><Check passed={c.passed} delay={i * 90} /><span>{c.label}</span><b>{i === 0 ? c.value : pct(c.value, 1)}</b></li>)}</ul></Section>}
-    <div className="split even"><Section title="Waiting for the next open"><Planned v5={etf ? {etf: state} : {thesis: state}} /></Section>
+    <div className="split even"><Section title={waiting}><Planned v5={etf ? {etf: state} : {thesis: state}} /></Section>
       <Section title="Missed closes">{state?.gaps?.length ? <ul className="plain">{state.gaps.slice(-6).reverse().map((g, i) => <li key={i}><b>{g.from ? `${day(g.from)} to ${day(g.to)}` : plural(g.sessions.length, "session")}</b><p>{g.effect}</p></li>)}</ul> : <Quiet>None. Every close since the start was recorded on time.</Quiet>}</Section></div>
     {!etf && <p><button className="text-button" onClick={() => go("alt")}>Browse every idea, including the ones it passed on</button></p>}
   </>;

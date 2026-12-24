@@ -1,6 +1,6 @@
 """Bounded read models for the dashboard. Reads recorded state; computes no signals."""
 from datetime import datetime, timezone
-from . import engine, funds, jobs, relations, etf_runtime as etf, thesis as model, thesis_runtime as alt, intraday, ownership, feed, quant, research_log, ledger as book
+from . import engine, funds, jobs, relations, etf_runtime as etf, thesis as model, thesis_runtime as alt, intraday, ownership, feed, quant, research_log, sessions as exchange, ledger as book
 
 MIN_FORWARD = 60
 
@@ -120,7 +120,7 @@ def overview(store, now=None):
     journal = store.get_state(etf.JOURNAL+e['last_session']) if e and e.get('last_session') else None
     out = {'generated_at': now.isoformat(), 'fixture': store.get_state('v5:fixture'), 'model': {'etf': engine.VERSION, 'thesis': model.VERSION, 'intraday': intraday.VERSION, 'adaptive': quant.VERSION},
            'feed': (store.get_state(feed.KEY) or {}).get('items', [])[:40], 'etf': None, 'thesis': None, 'intraday': None,
-           'ownership': ownership.status(store)}
+           'ownership': ownership.status(store), 'sessions': exchange.view(store)}
     # With v5 switched off the site goes back to the old funds, which never stopped.
     live = jobs.enabled()
     from .views import adaptive_fund

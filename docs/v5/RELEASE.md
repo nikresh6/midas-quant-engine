@@ -75,3 +75,20 @@ The company memory keeps the newest 20 records for each company. On that day 48 
 
 - Each new thesis now carries its own record, so the frozen reasons no longer depend on the company memory. The values are the same as before.
 - No rule, threshold, size or limit changes, so the version stays `thesis-v7`.
+
+## 5.1 follow-up: sources, market hours and unattended running
+
+No strategy, threshold, size, limit or research rule changes, so every version string stays the same.
+
+- **Award notices.** The keyed search was not answering on 2026-12-24, for a reason only the system page shows, and one failure used to stop it for 12 hours. It now asks again after 3 hours when a site does not respond, which is at most 6 requests a day against a free limit of 10. A refusal or a rate limit is still waited out. GSA's public daily file is read as a second official route. It needs no key.
+- **Pentagon announcements.** Not repaired, and not repairable by permitted means today: production logged HTTP 403 for the article pages on 2026-12-23, and the feed holds no contract text. MiDAS now asks once a day instead of every 6 hours, and says why.
+- **Market hours.** `v5:sessions` saves the exchange calendar once a day. The site uses it to tell planned orders from today's trades and from a late record.
+- **Health.** `/health` names the last saved close of each fund and any failing step. It publishes dates, step names and error classes only.
+
+First run: the daily file adds award notices from the last three days as watched records, first seen at that moment. Later runs read what is new.
+
+Checked: the real scheduler replayed from 2026-12-24 into February 2027 on invented prices, with a short day, three holidays, 4% of requests timing out and one whole evening offline. Every new fill used the opening price of its own day. The two ETF funds caught up the next morning. Alternative Data recorded the lost evening as a gap: its holdings kept earning and no decision was invented.
+
+Not checked: the daily file and the exchange calendar from Render itself, until the first run after release.
+
+Undo: revert the merge. The new keys `v5:sessions` and the daily file's status are ignored by the older version.

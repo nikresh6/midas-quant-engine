@@ -106,9 +106,30 @@ SOURCES = {'SEC Form 4': ('Insider purchases', 'When a company\'s own managers a
            'SEC 13D': ('New large owners', 'Someone passed 5% of a company and may want a say in it.'),
            'SEC 8-K': ('Company reports', 'News a company must report within four working days, such as deals, new managers or trouble.'),
            'Defense contract announcements': ('Defence announcements', 'The Pentagon\'s daily list of large contracts. Months faster than the full spending data.'),
-           'SAM.gov award notices': ('Award notices', 'Official notices of newly awarded contracts.'),
+           'SAM.gov award notices': ('Award notices', 'The government\'s own daily list of newly awarded contracts, defence included.'),
            'Issuer press releases': ('Company press releases', 'Contract news published by the companies themselves.')}
 FINE = {'ok', 'completed', 'partial', 'empty', 'cached', 'not_modified'}
+
+
+def answer(reports):
+    """One verdict for a source with several official routes: it works if any of them does."""
+    fine = [r for r in reports if r.get('status') in FINE]
+    best = max(fine or reports, key=lambda r: r.get('checked_at') or r.get('last_success_at') or '', default={})
+    out = {'status': 'working' if fine else 'problem' if best.get('status') else 'not_reported', 'detail': best.get('status'), 'why': None,
+           'checked_at': best.get('checked_at') or best.get('last_success_at'), 'last_answer': max((r['last_success_at'] for r in reports if r.get('last_success_at')), default=None)}
+    if out['status'] == 'problem':
+        code = best.get('http_status')
+        if code == 403:
+            out.update(status='refused', why='Its website refuses automated readers. MiDAS respects that and asks again later.')
+        elif code == 429:
+            out['why'] = 'It limits how often it can be asked. MiDAS is waiting before it asks again.'
+        elif code == 401 or best.get('status') == 'setup_required':
+            out['why'] = 'It needs a free access key that works.'
+        elif best.get('newest_notice'):
+            out['why'] = 'It has published nothing new for several days.'
+        else:
+            out['why'] = 'It did not give a usable answer at the last check. MiDAS keeps asking.'
+    return out
 
 
 def sources(store):
@@ -125,18 +146,21 @@ def sources(store):
         held[name] = held.get(name, 0)+1
     out = []
     for key, (label, plain) in SOURCES.items():
-        report = early.get(key) or next((v for k, v in early.items() if k.startswith(key)), None) or scanned.get(key) or {}
+        reports = [v for k, v in early.items() if k.startswith(key)] or [scanned.get(key) or {}]
         if key == ownership.SOURCE:
             own = ownership.status(store) or {}
-            report = {'status': own.get('status'), 'checked_at': own.get('checked_at'), 'count': (own.get('last') or {}).get('read')}
+            reports = [{'status': own.get('status'), 'checked_at': own.get('checked_at'), 'count': (own.get('last') or {}).get('read')}]
         seen, short = lab['beliefs']['by_source'].get(key) or {}, relations.SHORT.get(key)
         # Pentagon announcements are judged as contracts, and shown under their own name.
         early_one = key == DOD
         recent = [c for c in lab['recent'] if announced.mine(c['id']) == early_one and (early_one or c['source'] == key)] if key in (DOD, announced.SOURCE) else [c for c in lab['recent'] if c['source'] == key]
         month = tallies.get('source:announced', {}).get('20') if early_one else (tallies.get('source:'+key) or tallies.get(key) or {}).get('20')
         tiers = [r['tier'] for k, r in table.items() if short and k.startswith(f'signal:{short}:')]
-        out.append({'key': key, 'label': label, 'plain': plain, 'status': 'working' if report.get('status') in FINE else 'problem' if report.get('status') else 'not_reported', 'detail': report.get('status'),
-                    'checked_at': report.get('checked_at') or report.get('last_success_at'), 'found': report.get('count', report.get('observations')), 'recent': len(recent),
+        verdict = answer(reports)
+        if early_one and verdict['status'] == 'refused':
+            verdict['why'] = 'The Pentagon\'s website refuses automated readers. MiDAS respects that and asks once a day. Until it opens, defence awards arrive through Award notices and, 90 days later, through Federal contracts.'
+        out.append({'key': key, 'label': label, 'plain': plain, **verdict,
+                    'latest_list': next((r['latest_list'] for r in reports if r.get('latest_list')), None), 'found': sum(r.get('count', r.get('observations')) or 0 for r in reports), 'recent': len(recent),
                     'learned': (month or {}).get('events', 0) if early_one else seen.get('events', 0), 'result': month, 'held': held.get(key, 0), 'trades': early_one or key in model.TRADEABLE,
                     'counts': 'supported' if 'supported' in tiers else 'possible' if 'possible' in tiers else 'unproven' if short or early_one else 'context'})
     return out

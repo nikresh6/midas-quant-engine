@@ -365,6 +365,16 @@ class Storage(ResearchStore):
             row = cur.fetchone()
         return {'status':row[0], 'attempts':row[1]} if row else None
 
+    def newest_completed(self, prefix):
+        """The last completed job key under a prefix whose keys sort by date."""
+        mark = '%s' if self.host else '?'
+        with self.connect() as db:
+            cur = db.cursor()
+            cur.execute('SELECT MAX(job_key) FROM research_jobs WHERE status='+mark+' AND job_key>='+mark+' AND job_key<'+mark,
+                        ('completed', prefix, prefix[:-1]+chr(ord(prefix[-1])+1)))
+            row = cur.fetchone()
+        return row[0] if row else None
+
     def recent_jobs(self, limit=8):
         with self.connect() as db:
             cur = db.cursor()

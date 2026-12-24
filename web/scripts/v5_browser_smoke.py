@@ -1,5 +1,7 @@
 """Real browser check of the v5 site on synthetic local data. No credentials, no orders."""
 import os
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from playwright.sync_api import expect, sync_playwright
 
 BASE = os.environ.get('MIDAS_SMOKE_BASE', 'http://127.0.0.1:3000')
@@ -46,12 +48,22 @@ with sync_playwright() as p:
         # Every fund answers the same five questions, explains itself, and hides the detail until asked.
         for name in FUNDS:
             open_page(name)
-            for heading in ('What it owns, and why', 'What it is doing next', 'What has it learned?', 'Its safety rules'):
+            for heading in ('What it owns, and why', 'What it is doing', 'What has it learned?', 'Its safety rules'):
                 page.get_by_role('heading', name=heading).wait_for()
             page.get_by_role('button', name='Explain strategy').click(); expect(page.locator('.explain li').first).to_be_visible(); fits(f'{name} explained')
             more = page.get_by_role('button', name='View detailed analysis').first
             more.wait_for(); before = body.inner_text(); more.click()
             page.get_by_role('button', name='Hide detailed analysis').first.wait_for(); assert len(body.inner_text()) > len(before), name; fits(f'{name} in detail')
+        # An order is a plan before the open, today's trade after it, and late only when the record is overdue.
+        plan = data.json(); orders = plan['funds']['alternative']['pending']; decided = next(iter(orders.values()))['session']
+        due = next(r for r in plan['sessions'] if r['date'] > decided)
+        clock = context.new_page()
+        clock.clock.install()
+        for time, title, state in (('08:00', "Planned for today's open", 'Not traded yet'), ('12:45', "Today's trades", 'Price not saved yet'), ('21:00', "Today's trades", 'Record is late')):
+            clock.clock.set_fixed_time(datetime.fromisoformat(f"{due['date']}T{time}").replace(tzinfo=ZoneInfo('America/New_York')))
+            clock.goto(BASE+'/#/alt'); clock.reload(); line = clock.locator('.order-state').first
+            expect(line).to_contain_text(title); expect(line).to_contain_text(state); expect(clock.locator('.values-from').first).to_contain_text('Values are from')
+        clock.close()
         # A holding opens its thesis: the short case, the connections, then the timeline.
         open_page('Alternative Data')
         page.locator('.holdings button', has_text=held['symbol']).first.click()
@@ -76,6 +88,8 @@ with sync_playwright() as p:
         if step_on.count():
             step_on.click(); page.wait_for_function('t => document.querySelector(".link-detail").innerText !== t', arg=first)
         expect(body).to_contain_text('Close in time does not mean one caused the other')
+        # A source that is down says why, in plain words.
+        expect(page.locator('.sources li', has_text='Defence announcements')).to_contain_text('refuses automated readers'); expect(page.locator('.sources li', has_text='Award notices').last).to_contain_text('Working')
         f = data.json()['funds']
         assert f['quant']['strategy']['id'] == 'adaptive-etf-v5' and len(f['quant']['strategies']) == 2 and f['adaptive']['since'] > f['quant']['history'][0]['session']
         # The balanced fund shows each holding's own chart.

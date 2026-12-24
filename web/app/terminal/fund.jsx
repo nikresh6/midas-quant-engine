@@ -1,9 +1,27 @@
 "use client";
 import {useState} from "react";
-import {FUNDS, day, finite, pct, plural, share, stamp, usd} from "../../lib/v5.mjs";
+import {FUNDS, day, finite, orderStory, pct, plural, share, stamp, usd, valuesFrom} from "../../lib/v5.mjs";
 import {Cell, Term, Versus} from "./parts";
 import Race from "./race";
-import {Check, Depth, Evidence, Quiet, useApp} from "./ui";
+import {Check, Depth, Evidence, Quiet, useApp, useOrderTime} from "./ui";
+
+export const orderWords = l => Object.entries(l?.pending || {}).map(([s, p]) => ({symbol: s, ...p, verb: p.side === "buy" ? p.now > .0005 ? "Add to" : "Buy" : p.target > .0005 ? "Trim" : "Sell"}));
+/** What the fund has decided, and how far each trade has got: planned, waiting for its price to be saved, or late. */
+export function Orders({ledger, text, idle}) {
+  const time = useOrderTime(), orders = orderWords(ledger), t = time(orders[0]?.session || ledger?.last_session), busy = ["due", "late"].includes(t.phase);
+  if (!orders.length) return <>{ledger && <p className="lead small">{busy ? `No trades ${t.today ? "today" : `on ${t.when}`}. It decides again after the close.` : t.phase === "planned" ? `No trades planned for ${t.own}.` : "No trades planned for the next open."}</p>}{idle}</>;
+  const story = orderStory(t), steps = [["Decided", `After the ${day(t.decided)} close`], ["Opening price", t.phase === "unknown" ? "Next trading day" : `${t.today ? "Today" : t.when}, ${t.opens}`], ["Saved", t.phase === "late" ? "Still trying" : "After 4:30 PM ET"]], done = busy ? 2 : 1;
+  return <div className={`orders ${t.phase}`}><p className="order-state"><b>{story.title}</b><span>{story.state}</span></p>
+    <ul className="next-list">{orders.map(o => <li key={o.symbol}><b>{o.verb} {o.symbol}</b><span>{text(o)}</span></li>)}</ul>
+    <ol className="order-steps" aria-label="How far these trades have got">{steps.map(([title, when], i) => <li key={title} className={i < done ? "done" : i === done ? "next" : ""} aria-current={i === done ? "step" : undefined}><b>{title}</b><span>{when}</span></li>)}</ol>
+    <p className="note">{story.note}</p></div>;
+}
+/** The day the numbers on a page belong to. During a trading day that is still the last saved close. */
+export function ValuesFrom({last}) {
+  const {sessions, now} = useApp(), v = valuesFrom(last, sessions, now || Date.now());
+  if (!last) return null;
+  return <p className="values-from">Values are from the {day(last)} close.{v.waiting && (v.waiting.phase === "late" ? ` The ${day(v.waiting.date)} close is not saved yet.` : ` ${v.waiting.today ? "Today's" : `Those for ${v.waiting.when}`} are saved after 4:30 PM ET.`)}</p>;
+}
 
 /** The top of every fund page: how it is doing, in one sentence and one chart, and how it works for whoever asks. */
 export function FundHero({k, ledger, benchmark, race, moves, question, tag, steps, children}) {
@@ -11,7 +29,7 @@ export function FundHero({k, ledger, benchmark, race, moves, question, tag, step
   if (!ledger) return <section className="hero"><p className="ticker">{FUNDS[k].label}</p><h1>The fund record could not be read.</h1><p className="lead">Nothing is estimated while it is away. The saved history is not affected.</p></section>;
   const gain = ledger.equity / ledger.capital - 1, spy = benchmark ? benchmark.equity / benchmark.capital - 1 : null, cash = ledger.cash / ledger.equity, lead = finite(spy) ? gain - spy : null;
   return <section className="hero fund-top" style={{"--own": `var(${FUNDS[k].token})`}}><p className="ticker"><i className="fund-mark" />{FUNDS[k].label}{tag && <span>{tag}</span>}</p>
-    <h1>{usd(ledger.equity, 0)}, {gain < 0 ? "down" : "up"} {share(Math.abs(gain), 1)}. {finite(spy) && <span><Term name="spy">SPY</Term> is {spy < 0 ? "down" : "up"} {share(Math.abs(spy), 1)}.</span>}</h1>
+    <h1>{usd(ledger.equity, 0)}, {gain < 0 ? "down" : "up"} {share(Math.abs(gain), 1)}. {finite(spy) && <span><Term name="spy">SPY</Term> is {spy < 0 ? "down" : "up"} {share(Math.abs(spy), 1)}.</span>}</h1><ValuesFrom last={ledger.last_session} />
     <div className="fund-intro"><p className="lead">{question}</p><button className="button quiet-button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close" : "Explain strategy"}</button></div>
     {open && <ol className="explain">{steps.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}</ol>}
     {race ? <Race race={race} moves={moves} solo={k} /> : <Quiet>The chart starts after two recorded closes.</Quiet>}

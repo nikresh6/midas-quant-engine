@@ -28,3 +28,6 @@ not established. Fresh backup/restore and broker flag values unavailable.
 No changes to paper funds, Netlify, schema, or execution permissions.
 Acceptance: exact CI green; actual production scan confirms returned
 records; no simulated fixture can establish live access.
+
+Update Dec 24: the Pentagon's article pages answer HTTP 403 and SAM.gov now has a
+second official route. See docs/v5/RELEASE.md, last section.

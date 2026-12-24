@@ -3,7 +3,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {flushSync} from "react-dom";
 import "./terminal/terminal.css";
 import {PAGES, QUANT_ETFS, day, mainFunds, parseRoute, routeHash, stamp} from "../lib/v5.mjs";
-import {App, Drawer, Icon, transition, useResource} from "./terminal/ui";
+import {App, Drawer, Icon, transition, useMarketClock, useResource} from "./terminal/ui";
 import Home from "./terminal/home";
 import Alt from "./terminal/alt";
 import Etfs from "./terminal/etfs";
@@ -52,7 +52,8 @@ export default function Terminal() {
     const t = transition(apply);
     (t?.finished || Promise.resolve()).finally(() => document.documentElement.classList.remove("theme-change"));
   }, []);
-  const context = useMemo(() => ({level: "simple", theme, go, inspect: setDetail}), [theme, go]);
+  const sessions = v5.data?.sessions, now = useMarketClock(sessions);
+  const context = useMemo(() => ({level: "simple", theme, go, inspect: setDetail, sessions, now}), [theme, go, sessions, now]);
   const funds = useMemo(() => mainFunds(legacy.data, v5.data), [legacy.data, v5.data]);
   const refresh = () => { v5.reload(); legacy.reload(); lab.reload(); };
   const busy = v5.loading || legacy.loading, page = route.page, View = VIEWS[page][1], waking = (!v5.data && !v5.error) || (["home", "alt", "etfs"].includes(page) && !legacy.data && !legacy.error && !v5.data?.funds?.quant);

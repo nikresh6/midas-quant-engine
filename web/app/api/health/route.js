@@ -36,6 +36,8 @@ export async function GET() {
       max_forward_sessions:Math.max(0,...(saved.strategies || []).map(s=>s.forward?.observations || 0)),
       scheduler_status:alive.scheduler_status || 'unverified',
       last_tick:alive.last_tick || null,
+      closes_saved:alive.closes_saved || null,
+      failing:Array.isArray(alive.failing) ? alive.failing : null,
       research:jobHealth(Array.isArray(saved.jobs) ? saved.jobs : []),
     },{status:ready ? 200 : 503,headers});
   } catch {
