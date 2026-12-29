@@ -117,15 +117,16 @@ def run_step(store, broker, calendar, now=None):
     local = now.astimezone(live.NY)
     if 8 <= local.hour < 19 and local.weekday() < 5:
         return {'status': 'waiting_for_close'}
-    state = store.get_state(STATE) or initial()
-    if state['cursor'] > LAST:
+    cursor = (store.state_fields(STATE, 'cursor') or initial())['cursor']
+    if cursor > LAST:
         return {'status': 'already_saved'}
-    start = date.fromisoformat(state['cursor'])
+    start = date.fromisoformat(cursor)
     end = min(start+timedelta(days=CHUNK_DAYS-1), date.fromisoformat(LAST))
     key = f'v5:intraday:study:{start}:{local:%Y%m%d%H}'
     if not store.claim_job(key):
         return {'status': 'already_running_or_complete'}
     try:
+        state = store.get_state(STATE) or initial()
         sessions = broker.get('/v2/calendar', params={'start': start.isoformat(), 'end': end.isoformat()})
         noon = lambda d: datetime(d.year, d.month, d.day, tzinfo=live.NY)
         raw = live.fetch(broker, '5Min', noon(start), noon(end+timedelta(days=1)))

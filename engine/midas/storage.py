@@ -4,6 +4,7 @@ Local sqlite is for development only, never a production fallback if TiDB fails.
 """
 import os, json, sqlite3, time, ssl, threading
 from datetime import datetime,timezone
+from collections import OrderedDict
 from contextlib import contextmanager
 
 _schema_ready = set()
@@ -116,6 +117,52 @@ def _decoded(value, include_audit=True):
             raise ValueError('Audit archive exceeds bounded decode size or is incomplete')
         return json.loads(raw)
     return parsed
+
+
+def _without_audit(column, host):
+    """The same column, with the packed audit left in the database. `_decoded` would only drop it after the transfer."""
+    return f"{'JSON_REMOVE' if host else 'json_remove'}({column},'$._audit_zlib_v1')"
+
+
+# Research rows are never changed once written, so one already read does not have to be sent again.
+# Kept compressed and bounded: the engine has 512 MB, and the site asks for the same rows on every visit.
+_kept=OrderedDict()
+_kept_lock=threading.Lock()
+KEEP_BYTES=24_000_000
+
+
+def immutable_rows(cur, place, table, identity, column, ids, mark):
+    """Stored text of the given immutable rows, in order. Only rows not read before leave the database."""
+    import zlib
+    found={}
+    with _kept_lock:
+        for i in ids:
+            if (place,table,i) in _kept:
+                _kept.move_to_end((place,table,i));found[i]=_kept[place,table,i]
+    missing=[i for i in dict.fromkeys(ids) if i not in found]
+    for n in range(0,len(missing),100):
+        part=missing[n:n+100]
+        cur.execute(f'SELECT {identity},{column} FROM {table} WHERE {identity} IN ('+','.join([mark]*len(part))+')',tuple(part))
+        for i,text in cur.fetchall():
+            raw=text if isinstance(text,bytes) else (text if isinstance(text,str) else json.dumps(text)).encode()
+            found[i]=zlib.compress(raw,1)
+    with _kept_lock:
+        for i in missing:
+            if i in found:_kept[place,table,i]=found[i]
+        size=sum(map(len,_kept.values()))
+        while size>KEEP_BYTES:size-=len(_kept.popitem(last=False)[1])
+    return [zlib.decompress(found[i]) for i in ids if i in found]
+
+
+def failure_reason(exc):
+    """A public name for why the database refused. Never the message, which can hold a host or a user."""
+    code=exc.args[0] if exc.args and isinstance(exc.args[0],int) else None
+    text=' '.join(str(a) for a in exc.args).lower()
+    # TiDB Cloud sends its monthly allowance refusal under its general error code, so only the words tell.
+    if 'quota' in text or 'spending limit' in text:return 'monthly_allowance_used'
+    if code in (1044,1045):return 'login_refused'
+    if code in (2002,2003,2006,2013) or isinstance(exc,(TimeoutError,ConnectionError)):return 'unreachable'
+    return 'refused' if code else 'unknown'
 
 
 def _research_json(value):
@@ -259,9 +306,21 @@ class Storage(ResearchStore):
             cur.execute('INSERT INTO research_results(created_at,strategy_key,result_json) VALUES ('+
                 ('%s,%s,%s' if self.host else '?,?,?')+')',(now,result.get('strategy_key',result['name']),payload))
 
+    def _place(self):
+        return (self.host,self.config['database']) if self.host else ('sqlite',self.path)
+
+    def _summaries(self, cur, table, ids):
+        """Research rows without their packed audit, which stays in the database."""
+        identity,column={'research_results':('id','result_json'),'research_experiments':('experiment_key','experiment_json')}[table]
+        return [_decoded(raw,include_audit=False) for raw in immutable_rows(
+            cur,self._place(),table,identity,_without_audit(column,self.host),ids,'%s' if self.host else '?')]
+
     def recent_research(self,limit=25,include_audit=True):
         with self.connect() as db:
             cur=db.cursor()
+            if not include_audit:
+                cur.execute('SELECT id FROM research_results ORDER BY id DESC LIMIT '+str(int(min(limit,50))))
+                return self._summaries(cur,'research_results',[r[0] for r in cur.fetchall()])
             cur.execute('SELECT result_json FROM research_results ORDER BY id DESC LIMIT '+str(int(min(limit,50))))
             rows=cur.fetchall()
         return [_decoded(r[0],include_audit=include_audit) for r in rows]
@@ -304,6 +363,10 @@ class Storage(ResearchStore):
     def recent_experiments(self,limit=15,include_audit=True):
         with self.connect() as db:
             cur=db.cursor()
+            if not include_audit:
+                cur.execute("SELECT experiment_key FROM research_experiments ORDER BY created_at DESC LIMIT "
+                            +str(min(30,max(1,int(limit)))))
+                return self._summaries(cur,'research_experiments',[r[0] for r in cur.fetchall()])
             cur.execute("SELECT experiment_json FROM research_experiments ORDER BY created_at DESC LIMIT "
                         +str(min(30,max(1,int(limit)))))
             rows=cur.fetchall()
@@ -515,11 +578,15 @@ class Storage(ResearchStore):
             for symbol in symbols for s in candidates}
         with self.connect() as db:
             cur = db.cursor()
-            cur.execute('SELECT e.experiment_json FROM research_experiments e JOIN '
+            experiment, column = ('e.experiment_json','result_json') if include_audit else ('e.experiment_key','id')
+            def decoded(table, found):
+                if include_audit:return [_decoded(r[0]) for r in found]
+                return self._summaries(cur,table,[r[0] for r in found])
+            cur.execute('SELECT '+experiment+' FROM research_experiments e JOIN '
                         '(SELECT symbol,period,MAX(created_at) AS latest FROM research_experiments '
                         'GROUP BY symbol,period) x ON e.symbol=x.symbol AND e.period=x.period '
                         'AND e.created_at=x.latest ORDER BY e.created_at DESC LIMIT 30')
-            experiments = [_decoded(r[0],include_audit=include_audit) for r in cur.fetchall()]
+            experiments = decoded('research_experiments',cur.fetchall())
             research = []
             mark = '%s' if self.host else '?'
             def field(name):
@@ -536,14 +603,14 @@ class Storage(ResearchStore):
                     if e.get(name):
                         filters.append(field(name)+'='+mark)
                         params.append(e[name])
-                cur.execute('SELECT result_json FROM research_results WHERE '+
+                cur.execute('SELECT '+column+' FROM research_results WHERE '+
                             ' AND '.join(filters)+' ORDER BY id DESC LIMIT 1', tuple(params))
                 row = cur.fetchone()
                 if row:
-                    research.append(_decoded(row[0],include_audit=include_audit))
+                    research += decoded('research_results',[row])
             if not experiments:
-                cur.execute('SELECT result_json FROM research_results ORDER BY id DESC LIMIT 30')
-                research = [_decoded(r[0],include_audit=include_audit) for r in cur.fetchall()]
+                cur.execute('SELECT '+column+' FROM research_results ORDER BY id DESC LIMIT 30')
+                research = decoded('research_results',cur.fetchall())
         for e in experiments:
             for trial in e.get('trials', []):
                 key = f"{e['symbol']}:{trial['family']}:{trial['fast']}:{trial['slow']}"
@@ -588,6 +655,35 @@ class Storage(ResearchStore):
             cur.execute('SELECT value_json FROM engine_state WHERE state_key='+mark,(key,))
             row = cur.fetchone()
         return _decoded(row[0]) if row else None
+
+    def state_fields(self, key, *names):
+        """A few top-level fields of one stored value, read without moving the value. None if the key is absent.
+
+        The scheduler asks every five minutes whether anything is new. A working state is close to a
+        megabyte, and the database counts every kilobyte it sends against a monthly allowance.
+        """
+        if not names or not all(n.isidentifier() for n in names):raise ValueError('Invalid field name')
+        mark='%s' if self.host else '?'
+        read=(lambda n:f"JSON_EXTRACT(value_json,'$.{n}')") if self.host else (lambda n:f"json_quote(json_extract(value_json,'$.{n}'))")
+        packed="JSON_CONTAINS_PATH(value_json,'one','$._audit_zlib_v1')" if self.host else "json_type(value_json,'$._audit_zlib_v1') IS NOT NULL"
+        with self.connect() as db:
+            cur=db.cursor()
+            cur.execute('SELECT '+', '.join([packed,*map(read,names)])+' FROM engine_state WHERE state_key='+mark,(key,))
+            row=cur.fetchone()
+        if not row:return None
+        if row[0]:  # Packed: a field may only exist inside the archive.
+            value=self.get_state(key)
+            return {n:value.get(n) for n in names}
+        return {n:json.loads(v) if isinstance(v,(str,bytes)) else v for n,v in zip(names,row[1:])}
+
+    def newest_key(self, prefix):
+        """The last stored key under a prefix whose keys sort by date."""
+        mark='%s' if self.host else '?'
+        with self.connect() as db:
+            cur=db.cursor()
+            cur.execute('SELECT MAX(state_key) FROM engine_state WHERE state_key>='+mark+' AND state_key<'+mark,(prefix,prefix[:-1]+chr(ord(prefix[-1])+1)))
+            row=cur.fetchone()
+        return row[0] if row else None
 
     def set_state(self, key, value):
         payload = json.dumps(value, allow_nan=False)

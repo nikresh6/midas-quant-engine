@@ -59,13 +59,15 @@ class ResearchStore:
     def quality_summaries(self):
         with self.connect() as db:
             cur=db.cursor()
-            cur.execute('SELECT e.strategy_key,e.summary_json FROM research_evidence e JOIN '
+            cur.execute('SELECT e.strategy_key,e.evidence_id FROM research_evidence e JOIN '
                         '(SELECT strategy_key,MAX(asof) AS latest FROM research_evidence WHERE period=\'daily\' GROUP BY strategy_key) x '
                         'ON e.strategy_key=x.strategy_key AND e.asof=x.latest WHERE e.period=\'daily\' ORDER BY e.recorded_at DESC LIMIT 1000')
-            result={}
-            for key,value in cur.fetchall():
-                result.setdefault(key,json.loads(value) if isinstance(value,str) else value)
-            return result
+            newest={}
+            for key,identity in cur.fetchall():
+                newest.setdefault(key,identity)
+            from .storage import immutable_rows
+            rows=immutable_rows(cur,self._place(),'research_evidence','evidence_id','summary_json',list(newest.values()),'%s' if self.host else '?')
+            return dict(zip(newest,map(json.loads,rows)))
 
     def enqueue_stress(self, key, fingerprint, returns, priority=0):
         import numpy as np
@@ -114,6 +116,12 @@ class ResearchStore:
                         " AND status='running' AND attempts="+mark,
                         ('failed' if error else 'completed',json.dumps(payload,allow_nan=False),task['task_id'],task['attempt']))
             return cur.rowcount == 1
+
+    def stress_counts(self):
+        with self.connect() as db:
+            cur=db.cursor()
+            cur.execute('SELECT status,COUNT(*) FROM stress_queue GROUP BY status')
+            return dict(cur.fetchall())
 
     def stress_status(self):
         with self.connect() as db:

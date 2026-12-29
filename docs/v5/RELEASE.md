@@ -102,3 +102,24 @@ The rule is now `verified-vintage-revision-v2`. It ignores three fields of the n
 A rebuilt model starts a new record with no inherited sessions, as before. Old models, decisions and outcomes are kept. The three main funds do not use either model.
 
 Undo: revert the merge. Models rebuilt under v2 stay readable.
+
+## 5.1 follow-up: the database allowance
+
+On 2026-12-28 TiDB Cloud refused every connection from about 7:05 PM ET. Its console showed "Quota exhausted": 59.7M request units used, against 50M free a month. The engine answered the scheduler with HTTP 503, and cron-job.org switched the job off after 26 of them in a row.
+
+The database counts every kilobyte it sends. Every five minutes, 5.x loaded whole working states only to find nothing new. A replayed trading day read 1,151 MB, against 172 MB before 5.0. Each `/v1/overview` call, made by the home page and by the site's `/api/health`, read another 36 MB, before and after 5.0.
+
+- **Idle ticks.** Each v5 job first asks for one small field, the last saved close, and loads its state only when there is work. The same replayed day now reads 129 MB.
+- **Overview.** Research rows never change once written. Their packed audit stays in the database, and a row already read is kept compressed in memory, at most 24 MB. A repeat call reads 0.8 MB. The response is byte for byte the same.
+- **Scheduler.** When the allowance is used up, the tick answers 200 with `accepted: false`, so the scheduler stays on and work resumes after the reset. `/health` stays 503. Every other storage failure still answers 503.
+- **Health.** `storage_reason` names the kind of failure. It never shows the message.
+
+No strategy, threshold, size, limit or learning rule changes, so every version string stays the same. A full trading day replayed with the old and the new code saved the same 1,331 values, apart from clock times.
+
+A replayed outage of three sessions: the first tick afterwards brought Balanced ETF and Adaptive Quant up to date from observed prices, and Alternative Data followed at the next close. All of them recorded the missed sessions as gaps. No decision was invented.
+
+Not checked: the exact share each reader had of the 59.7M, and the exact wording of TiDB Cloud's refusal. After release, `/health` should say `monthly_allowance_used`. If it says `refused`, the scheduler is still answered with 503.
+
+Watch: "Capacity used this month" in the TiDB console, a week after release. Row storage was 2 GiB of 5 GiB free.
+
+Undo: revert the merge. Nothing stored changes.

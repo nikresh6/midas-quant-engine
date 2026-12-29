@@ -19,7 +19,7 @@ import json
 import logging
 import numpy as np
 from . import ledger as book, quant as q, sleeve
-from .etf_runtime import NY, clean, lease, next_open_deadline
+from .etf_runtime import NY, clean, last_session, lease, next_open_deadline
 from .feed import publish
 
 STATE = 'v5:quant:state'
@@ -352,6 +352,8 @@ def run_step(store, broker, calendar, now=None, data=None):
     expected = completed_session(calendar, now)
     if not expected:
         return {'status': 'calendar_unavailable'}
+    if (last_session(store, STATE) or '') >= expected:
+        return {'status': 'already_saved'}
     state = store.get_state(STATE)
     if state is None:
         store.state_once(STATE, initial())

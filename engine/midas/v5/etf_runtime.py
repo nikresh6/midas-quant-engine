@@ -56,6 +56,11 @@ def lease(key, now):
     return f'{key}:{now.astimezone(NY):%d%H}'
 
 
+def last_session(store, key):
+    """The last close saved under a key, without loading the state. Most ticks have nothing new to do."""
+    return (store.state_fields(key, 'last_session') or {}).get('last_session')
+
+
 def clean(x, digits=6):
     if isinstance(x, dict):
         return {k: clean(v, digits) for k, v in x.items()}
@@ -232,6 +237,8 @@ def run_step(store, broker, calendar, now=None, history=None):
     expected = completed_session(calendar, now)
     if not expected:
         return {'status': 'calendar_unavailable'}
+    if (last_session(store, STATE) or '') >= expected:
+        return {'status': 'already_saved'}
     state = store.get_state(STATE)
     if state is None:
         store.state_once(STATE, initial())

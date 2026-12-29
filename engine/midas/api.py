@@ -13,7 +13,7 @@ from .pipeline import SYMBOLS
 from .diagnostics import research_health, dashboard_payload
 from fastapi.middleware.cors import CORSMiddleware
 from .alpaca import Alpaca, AlpacaError
-from .storage import Storage
+from .storage import Storage, failure_reason
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +55,7 @@ def health():
         result.update(status='degraded', storage_status='unavailable', scheduler_status='unknown')
         # Numeric driver codes aid diagnosis without publishing SQL or credentials.
         result['storage_error_code']=exc.args[0] if exc.args and isinstance(exc.args[0],int) else None
+        result['storage_reason']=failure_reason(exc)
         return JSONResponse(status_code=503, content=result)
     return result
 
@@ -319,7 +320,11 @@ def cron_tick(background_tasks: BackgroundTasks,
     try:
         Storage().ping()
     except Exception as exc:
-        logger.warning("Cron tick rejected: storage unavailable (%s)", type(exc).__name__)
+        logger.warning("Cron tick rejected: storage unavailable (%s, %s)", type(exc).__name__, failure_reason(exc))
+        if failure_reason(exc) == 'monthly_allowance_used':
+            # No retry can help before the allowance resets, and a scheduler that sees errors for two hours switches
+            # itself off for good. Say plainly that nothing ran, so the first tick after the reset can. /health stays 503.
+            return JSONResponse(status_code=200, content={"accepted":False, "reason":"monthly_allowance_used", "message":"Tick was NOT queued"})
         raise HTTPException(503, "Research storage unavailable; tick was NOT queued") from exc
     background_tasks.add_task(tick)
     return {"accepted":True, "message":"Research tick queued, not yet completed"}
@@ -347,7 +352,7 @@ def bootstrap_research(background_tasks: BackgroundTasks,
     try:
         Storage().ping()
     except Exception as exc:
-        logger.warning("Bootstrap rejected: storage unavailable (%s)", type(exc).__name__)
+        logger.warning("Bootstrap rejected: storage unavailable (%s, %s)", type(exc).__name__, failure_reason(exc))
         raise HTTPException(503, "Research storage unavailable; bootstrap was NOT queued") from exc
     background_tasks.add_task(_bootstrap_research)
     return {"accepted":True,"message":"First real-data research job queued"}
@@ -412,7 +417,7 @@ def daily_research(background_tasks: BackgroundTasks,
     try:
         Storage().ping()
     except Exception as exc:
-        logger.warning("Daily research rejected: storage unavailable (%s)", type(exc).__name__)
+        logger.warning("Daily research rejected: storage unavailable (%s, %s)", type(exc).__name__, failure_reason(exc))
         raise HTTPException(503, "Research storage unavailable; job was NOT queued") from exc
     background_tasks.add_task(_scheduled_daily_research)
     background_tasks.add_task(_fund_job)
