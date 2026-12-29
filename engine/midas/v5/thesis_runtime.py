@@ -11,7 +11,7 @@ import numpy as np
 from ..alternative_history import price_context
 from ..forward_evidence import HORIZONS, outcome
 from . import announced, ledger as book, ownership, relations, thesis as model
-from .etf_runtime import bar_maps, clean, lease, next_open_deadline
+from .etf_runtime import bar_maps, clean, last_session, lease, next_open_deadline
 from .feed import publish
 
 STATE = 'v5:thesis:state:v7'
@@ -487,6 +487,9 @@ def chart(symbol, rows, sessions=180):
 
 def run_step(store, broker, calendar, now=None):
     now = now or datetime.now(timezone.utc)
+    done = last_session(store, STATE)
+    if done and (store.newest_key(SOURCE_JOURNAL) or '')[len(SOURCE_JOURNAL):] <= done:
+        return {'status': 'waiting_for_source_session'}
     state = store.get_state(STATE)
     if state is None:
         store.state_once(STATE, begin(store))

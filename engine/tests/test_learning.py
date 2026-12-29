@@ -110,7 +110,7 @@ def test_cron_tick_deduplicates_noon_job(monkeypatch):
             if key in claimed:return False
             claimed.add(key)
             return True
-        def stress_status(self): return {"counts":{}}
+        def stress_counts(self): return {}
         def complete_job(self,key,status,result): pass
         def set_state(self,key,value): pass
     def research(period,now,**kwargs):

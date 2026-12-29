@@ -15,7 +15,7 @@ from time import monotonic
 import logging
 import numpy as np
 from . import engine, etf_runtime as etf, ledger as book, relations, thesis as model, thesis_runtime as alt
-from .etf_runtime import bar_maps, clean, lease, next_open_deadline
+from .etf_runtime import bar_maps, clean, last_session, lease, next_open_deadline
 from .feed import publish
 
 VERSION = 'main-funds-v1'
@@ -181,6 +181,12 @@ def load(store, family):
     return state
 
 
+def settled(store, family, source):
+    """True when this fund already holds the last close its model has saved."""
+    session = last_session(store, source)
+    return bool(session) and (last_session(store, STATE+family) or '') >= session
+
+
 def start_day(session, days):
     return (datetime.fromisoformat(session)-timedelta(days=days)).date().isoformat()
 
@@ -249,6 +255,8 @@ def guarded(store, key, work):
 
 def run_quant(store, broker, calendar, now=None):
     now = now or datetime.now(timezone.utc)
+    if settled(store, 'quant', etf.STATE):
+        return {'status': 'already_saved'}
     lab = store.get_state(etf.STATE) or {}
     session = lab.get('last_session')
     if not session:
@@ -316,6 +324,8 @@ def save(store, family, state, previous, taken, record, events, now):
 
 def run_alternative(store, broker, calendar, now=None):
     now = now or datetime.now(timezone.utc)
+    if settled(store, 'alternative', alt.STATE):
+        return {'status': 'already_saved'}
     lab = store.get_state(alt.STATE) or {}
     session = lab.get('last_session')
     if not session:
@@ -466,19 +476,19 @@ def before_open(calendar, session, now):
 def run_preopen(store, broker, calendar, now=None):
     """Judge what became public overnight, once, before the open it trades at."""
     now, began = now or datetime.now(timezone.utc), monotonic()
-    state, lab = store.get_state(STATE+'alternative') or {}, store.get_state(alt.STATE) or {}
-    session = state.get('last_session')
-    if not session or lab.get('last_session') != session:
+    session = last_session(store, STATE+'alternative')
+    if not session or last_session(store, alt.STATE) != session:
         return {'status': 'waiting_for_source_session'}
     possible, opens = before_open(calendar, session, now)
     if not possible:
         return {'status': 'waiting_for_close'}
-    if store.get_state(PREOPEN+session):
+    if store.newest_key(PREOPEN+session) == PREOPEN+session:
         return {'status': 'already_saved'}
     from ..experimental_funds import OVERNIGHT
     news = store.get_state(OVERNIGHT)
     if not news or news['session'] != session or not str(news['recorded_at'])[:10] >= opens:
         return {'status': 'waiting_for_index'}
+    state, lab = store.get_state(STATE+'alternative'), store.get_state(alt.STATE)
 
     def work():
         spy = bar_maps(alt.fetch_bars(broker, set(), [start_day(session, 420)], now))['SPY']
