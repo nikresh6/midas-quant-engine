@@ -12,6 +12,7 @@ from .adaptive import registered_candidates, LATEST_KEY
 from .pipeline import SYMBOLS
 from .diagnostics import research_health, dashboard_payload
 from fastapi.middleware.cors import CORSMiddleware
+from . import kept
 from .alpaca import Alpaca, AlpacaError
 from .storage import Storage, failure_reason
 
@@ -36,6 +37,25 @@ def memory_mb():
 
 SAVED_CLOSES = {'alternative_data': 'v5:fund:alternative:', 'balanced_etf': 'v5:fund:quant:', 'adaptive_quant': 'v5:quant:'}
 
+RESEARCH_STEPS = ('Macro refresh', 'Macro analogues', 'ETF history refresh', 'Market matching', 'Shadow', 'ETF ensemble outcome calendar',
+                  'ETF ensemble', 'Adaptive learning', 'Market fingerprint', 'Market comparison', 'Research score snapshot')
+
+
+def public_reason(job):
+    """Which step failed and with what kind of error. Messages can hold an address or an account, so they stay private."""
+    result = job.get('result') or {}
+    plain = str(result.get('error') or result.get('error_type') or '')
+    if re.fullmatch(r'\w{1,60}', plain):
+        return plain
+    found = []
+    for line in result.get('errors') or []:
+        step = next((n for n in RESEARCH_STEPS if str(line).startswith(n)), None)
+        if step:
+            kind = re.match(r'(?: [A-Z]{1,5})?: (\w{1,50}(?:Error|Exception|Timeout|Backoff))(?=:|$)', str(line)[len(step):])
+            found.append(step+(': '+kind.group(1) if kind else ''))
+    return ', '.join(dict.fromkeys(found))[:200] or 'see the system page'
+
+
 @app.get('/health')
 def health():
     # Only operational metadata is public, never account or strategy results.
@@ -45,9 +65,12 @@ def health():
     try:
         store = Storage()
         readiness = research_health(store)
+        jobs = {j['key']: j for j in readiness['latest_jobs'].values()}
         # Step names, dates and error classes. No value, holding, URL or message.
         result.update(closes_saved={name: (store.newest_completed(prefix) or '')[len(prefix):len(prefix)+10] or None for name, prefix in SAVED_CLOSES.items()},
-                      failing=[{'step': i['key'], 'status': i['status'], 'reason': i['reason'] if re.fullmatch(r'\w{1,60}', i['reason']) else 'see the system page'} for i in readiness['issues']][:10])
+                      failing=[{'step': i['key'], 'status': i['status'], 'reason': public_reason(jobs[i['key']])} for i in readiness['issues']][:10],
+                      # Estimated from what the database itself reports. Names of tables and stored keys only.
+                      database_use=kept.place(store._place()).report())
         result.update(storage_status='connected', scheduler_status=readiness['status'],
                       last_tick=readiness['last_tick'],
                       last_completed_at=readiness['last_completed_at'])

@@ -306,12 +306,13 @@ def test_transient_tidb_handshake_retries_without_repeating_transaction(monkeypa
                 raise FakeOperationalError(2013, 'transient handshake failure')
             return FakeConnection()
     store = object.__new__(Storage)
-    store.host = "example.invalid"
+    store.host = "retry.invalid"
     store.mysql = FakeDriver()
     store.config = {}
     monkeypatch.setattr(storage_module.time, 'sleep', lambda seconds: attempts.append("sleep"))
     store.ping()
-    assert attempts == ["connect", "sleep", "connect", "commit", "close"]
+    # The connection stays open for the next question instead of being closed.
+    assert attempts == ["connect", "sleep", "connect", "commit"]
 
 
 def test_transient_tidb_retry_stops_after_two_attempts(monkeypatch):
@@ -325,7 +326,7 @@ def test_transient_tidb_retry_stops_after_two_attempts(monkeypatch):
             calls.append("connect")
             raise FakeOperationalError(2013, 'database unavailable')
     store = object.__new__(Storage)
-    store.host = "example.invalid"
+    store.host = "offline.invalid"
     store.mysql = FakeDriver()
     store.config = {}
     monkeypatch.setattr(storage_module.time, 'sleep', lambda seconds: None)

@@ -1,6 +1,6 @@
 "use client";
 import {useState} from "react";
-import {FUNDS, day, finite, orderStory, pct, plural, share, stamp, usd, valuesFrom} from "../../lib/v5.mjs";
+import {FUNDS, day, finite, missedNote, orderStory, pct, plural, share, stamp, usd, valuesFrom} from "../../lib/v5.mjs";
 import {Cell, Term, Versus} from "./parts";
 import Race from "./race";
 import {Check, Depth, Evidence, Quiet, useApp, useOrderTime} from "./ui";
@@ -17,9 +17,10 @@ export function Orders({ledger, text, idle}) {
     <p className="note">{story.note}</p></div>;
 }
 /** The day the numbers on a page belong to. During a trading day that is still the last saved close. */
-export function ValuesFrom({last}) {
+export function ValuesFrom({last, valued}) {
   const {sessions, now} = useApp(), v = valuesFrom(last, sessions, now || Date.now());
   if (!last) return null;
+  if (valued) return <p className="values-from">Values are from the {day(last)} close. It decides again after the next close.</p>;
   return <p className="values-from">Values are from the {day(last)} close.{v.waiting && (v.waiting.phase === "late" ? ` The ${day(v.waiting.date)} close is not saved yet.` : ` ${v.waiting.today ? "Today's" : `Those for ${v.waiting.when}`} are saved after 4:30 PM ET.`)}</p>;
 }
 
@@ -29,7 +30,7 @@ export function FundHero({k, ledger, benchmark, race, moves, question, tag, step
   if (!ledger) return <section className="hero"><p className="ticker">{FUNDS[k].label}</p><h1>The fund record could not be read.</h1><p className="lead">Nothing is estimated while it is away. The saved history is not affected.</p></section>;
   const gain = ledger.equity / ledger.capital - 1, spy = benchmark ? benchmark.equity / benchmark.capital - 1 : null, cash = ledger.cash / ledger.equity, lead = finite(spy) ? gain - spy : null;
   return <section className="hero fund-top" style={{"--own": `var(${FUNDS[k].token})`}}><p className="ticker"><i className="fund-mark" />{FUNDS[k].label}{tag && <span>{tag}</span>}</p>
-    <h1>{usd(ledger.equity, 0)}, {gain < 0 ? "down" : "up"} {share(Math.abs(gain), 1)}. {finite(spy) && <span><Term name="spy">SPY</Term> is {spy < 0 ? "down" : "up"} {share(Math.abs(spy), 1)}.</span>}</h1><ValuesFrom last={ledger.last_session} />
+    <h1>{usd(ledger.equity, 0)}, {gain < 0 ? "down" : "up"} {share(Math.abs(gain), 1)}. {finite(spy) && <span><Term name="spy">SPY</Term> is {spy < 0 ? "down" : "up"} {share(Math.abs(spy), 1)}.</span>}</h1><ValuesFrom last={ledger.last_session} valued={ledger.valued} />
     <div className="fund-intro"><p className="lead">{question}</p><button className="button quiet-button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close" : "Explain strategy"}</button></div>
     {open && <ol className="explain">{steps.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}</ol>}
     {race ? <Race race={race} moves={moves} solo={k} /> : <Quiet>The chart starts after two recorded closes.</Quiet>}
@@ -66,7 +67,7 @@ export function FundRules({fund}) {
       <div><h3>Who has run it</h3><ol className="moves">{fund.strategies.map((s, i) => <li key={s.id + s.from}><div><time>{day(s.from)}</time><b className={`verb ${i === fund.strategies.length - 1 ? "acted" : ""}`}>{i === fund.strategies.length - 1 ? "Now" : "Before"}</b><span><b>{s.label}</b> {usd(s.equity, 0)} at the start. {s.decided_by}.</span></div></li>)}</ol>
         {last?.why && <p className="note">{last.why}</p>}</div></div>
     {alt && o && <p className="cash-line"><span>Before the open</span>On {stamp(o.recorded_at)} it read {plural(o.read, "new event")} and {o.ordered.length ? `ordered ${o.ordered.join(", ")}` : "ordered nothing"}{o.exits.length ? `, and marked ${o.exits.join(", ")} for sale` : ""}.</p>}
-    {fund.gaps.length > 0 && <p className="note warn">{plural(fund.gaps.reduce((n, x) => n + x.sessions.length, 0), "close")} passed without a decision. Values were filled from official prices, and no trades were added afterwards.</p>}
+    {missedNote(fund) && <Depth from="analyst"><p className="note">{missedNote(fund)}</p></Depth>}
     <Depth from="analyst"><p className="note">One account since {day(fund.history[0]?.session, true)}. Results before {day(fund.handover, true)} use raw prices without dividends. Later ones include dividends. Neither is ever recalculated.</p></Depth></Cell>;
 }
 

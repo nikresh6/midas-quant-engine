@@ -123,3 +123,37 @@ Not checked: the exact share each reader had of the 59.7M, and the exact wording
 Watch: "Capacity used this month" in the TiDB console, a week after release. Row storage was 2 GiB of 5 GiB free.
 
 Undo: revert the merge. Nothing stored changes.
+
+## 5.1 follow-up: a wide margin, and the days that were lost
+
+The database and the host came back with the new month, on 2027-01-01. The last follow-up was not enough on its own. It counted bytes, but the database also bills its own work and every write.
+
+**Cause.** An open page asked for both overviews again and again. Each repeat of `/v1/overview` cost about 4,600 units and each `/v1/v5/overview` about 1,900. Separately, research saved about 50 MB of rows a day, which would have filled the free 5 GiB in about three months.
+
+- **Reads.** A value the engine has read stays in memory, compressed, at most 16 MB, until the engine writes it again. A commit still compares the stored row under its lock and never trusts memory. Nothing is kept in the first 15 minutes of a process, when an older one may still be writing during a release. Everything is read afresh every six hours.
+- **Connections.** One idle connection is reused for up to 45 seconds.
+- **Research rows.** New rows share their repeated columns through a new table, `research_parts`, which the engine creates by itself. A row is packed only if unpacking returns exactly the same record. Otherwise it is stored as before. Old rows are not touched.
+- **Meter.** `/health` shows `database_use`: estimated units an hour, and the largest readers by name.
+- **Failed research steps.** `/health` names the step and the kind of error, never the message.
+
+No feature, strategy, threshold, size, limit or learning rule changes.
+
+**The lost closes, 2026-12-29 to 12-31.** Balanced ETF and Adaptive Quant already hold their values for those days, from official prices. Alternative Data records them for good at its next close. Until then the page shows a copy, worked out with the same step on the same prices, under `v5:fund:valued:alternative`. The fund never reads that copy. No decision is added for a day MiDAS was away, and the detailed analysis of each fund still says which days those were.
+
+Measured on a local TiDB 7.5 with the same invented test data. Units are estimates, and TiDB Cloud may count differently.
+
+| | Before | After |
+|---|---|---|
+| `/v1/overview`, repeated | 4,626 units | 275 |
+| `/v1/v5/overview`, repeated | 1,875 units | 0 |
+| A full trading day of scheduler ticks | 147,000 units | 63,000 |
+| Research storage added in a trading day | 51 MB | 9.6 MB |
+| Connections opened in a trading day, on SQLite | 12,785 | 5,718 |
+
+With a page left open all day, that is about 150,000 units a day, or 4.5M of the 50M a month. Before, it was about 2.8M a day, which uses up a month in under three weeks.
+
+**Checked.** The same trading day was replayed with the old and the new code. Of 6,788 records, 6,787 were the same apart from clock times. The other one is a source check that fell due a few milliseconds later and ran half an hour afterwards. Every page sent the same answer, apart from the server's own memory and CPU readings. The 1,212 engine tests pass both normally and with memory on from the first second. An outage of three closes was replayed and looked at in a browser, at 1440 and 390 px.
+
+**Not checked.** The real use on TiDB Cloud. `database_use` shows it after release.
+
+**Undo.** Turn MiDAS 5 off with the stop switch, or fix forward. Rolling the engine back was tried: every page still opens and the funds are the same, but the older release cannot read research rows saved in the new form, so some research detail is missing from the older pages and its learning would skip or fail on them. No record is damaged.

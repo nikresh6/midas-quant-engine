@@ -159,3 +159,13 @@ test("values say which close they are from, and New York time survives the clock
   assert.equal(new Date(newYork("2026-12-24", "09:30")).toISOString(), "2026-12-24T14:30:00.000Z"); assert.equal(new Date(newYork("2027-03-15", "09:30")).toISOString(), "2027-03-15T13:30:00.000Z"); assert.equal(new Date(newYork("2027-07-01", "18:00")).toISOString(), "2027-07-01T22:00:00.000Z");
   const m = t => marketMoment(EXCHANGE, at(t)); assert.equal(m("2026-12-24T15:00:00Z"), m("2026-12-24T20:00:00Z")); assert.notEqual(m("2026-12-24T14:29:00Z"), m("2026-12-24T14:31:00Z")); assert.notEqual(m("2026-12-24T22:59:00Z"), m("2026-12-24T23:01:00Z"));
 });
+
+test("missed closes are named once, with where the values came from", async () => {
+  const {missedNote} = await import("../lib/v5.mjs");
+  assert.equal(missedNote({gaps: []}), null);
+  assert.equal(missedNote(undefined), null);
+  const some = missedNote({gaps: [{sessions: ["2026-12-29", "2026-12-30"]}], valued: {sessions: ["2026-12-30", "2026-12-31"]}});
+  assert.match(some, /on Dec 29, Dec 30 and Dec 31\. .*official prices\. It decided nothing new on those days, and nothing was added afterwards\.$/);
+  assert.match(missedNote({gaps: [{sessions: ["2026-12-29"]}]}), /on Dec 29\. .*that day/);
+  assert.match(missedNote({gaps: [{sessions: Array.from({length: 9}, (_, i) => `2026-12-0${i + 1}`)}]}), /on 9 days between Dec 1 and Dec 9\./);
+});
