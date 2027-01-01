@@ -146,10 +146,11 @@ Measured on a local TiDB 7.5 with the same invented test data. Units are estimat
 |---|---|---|
 | `/v1/overview`, repeated | 4,626 units | 275 |
 | `/v1/v5/overview`, repeated | 1,875 units | 0 |
+| A full trading day of scheduler ticks | 147,000 units | 63,000 |
 | Research storage added in a trading day | 51 MB | 9.6 MB |
 | Connections opened in a trading day, on SQLite | 12,785 | 5,718 |
 
-A full trading day of ticks costs about 63,000 units with the new code. Together with a page left open all day, that is about 150,000 a day, or 4.5M of the 50M a month.
+With a page left open all day, that is about 150,000 units a day, or 4.5M of the 50M a month. Before, it was about 2.8M a day, which uses up a month in under three weeks.
 
 **Checked.** The same trading day was replayed with the old and the new code. Of 6,788 records, 6,787 were the same apart from clock times. The other one is a source check that fell due a few milliseconds later and ran half an hour afterwards. Every page sent the same answer, apart from the server's own memory and CPU readings. The 1,212 engine tests pass both normally and with memory on from the first second. An outage of three closes was replayed and looked at in a browser, at 1440 and 390 px.
 
