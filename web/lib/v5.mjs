@@ -145,6 +145,14 @@ export function mainFunds(legacy, v5) {
 /** What a recorded trade did to the position. Old records traded whole positions only. */
 export const tradeVerb = t => t.side === "buy" ? t.weight_before > .0005 ? "Added" : "Bought" : t.weight_after > .0005 ? "Trimmed" : "Sold";
 
+/** Closes that passed while MiDAS was away: which days, where the values came from, and that nothing was decided. */
+export function missedNote(fund) {
+  const days = [...new Set([...(fund?.gaps || []).flatMap(g => g.sessions || []), ...(fund?.valued?.sessions || [])])].sort();
+  if (!days.length) return null;
+  const names = days.map(d => day(d)), list = names.length === 1 ? names[0] : names.length <= 6 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : `${names.length} days between ${names[0]} and ${names.at(-1)}`;
+  return `MiDAS was away at the close on ${list}. What the fund owned, and any trade it had already decided, carried on at official prices. It decided nothing new ${days.length === 1 ? "that day" : "on those days"}, and nothing was added afterwards.`;
+}
+
 /** The funds and SPY from their first shared complete close, each set to $10,000 there. Gaps stay gaps. */
 export function fundRace(legacy, v5) {
   const f = legacy?.experimental_funds;

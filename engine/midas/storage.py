@@ -6,6 +6,7 @@ import os, json, sqlite3, time, ssl, threading
 from datetime import datetime,timezone
 from collections import OrderedDict
 from contextlib import contextmanager
+from . import kept, research_pack
 
 _schema_ready = set()
 _schema_lock = threading.Lock()
@@ -131,14 +132,16 @@ _kept_lock=threading.Lock()
 KEEP_BYTES=24_000_000
 
 
-def immutable_rows(cur, place, table, identity, column, ids, mark):
-    """Stored text of the given immutable rows, in order. Only rows not read before leave the database."""
+def immutable_rows(cur, place, table, identity, column, ids, mark, kind='row'):
+    """Stored text of the given immutable rows, in order. Only rows not read before leave the database.
+
+    `kind` names what `column` selects, when it is not the row itself."""
     import zlib
     found={}
     with _kept_lock:
         for i in ids:
-            if (place,table,i) in _kept:
-                _kept.move_to_end((place,table,i));found[i]=_kept[place,table,i]
+            if (place,table,kind,i) in _kept:
+                _kept.move_to_end((place,table,kind,i));found[i]=_kept[place,table,kind,i]
     missing=[i for i in dict.fromkeys(ids) if i not in found]
     for n in range(0,len(missing),100):
         part=missing[n:n+100]
@@ -148,10 +151,24 @@ def immutable_rows(cur, place, table, identity, column, ids, mark):
             found[i]=zlib.compress(raw,1)
     with _kept_lock:
         for i in missing:
-            if i in found:_kept[place,table,i]=found[i]
-        size=sum(map(len,_kept.values()))
-        while size>KEEP_BYTES:size-=len(_kept.popitem(last=False)[1])
+            if i in found:_kept[place,table,kind,i]=found[i]
+        _trim_kept()
     return [zlib.decompress(found[i]) for i in ids if i in found]
+
+
+def _keep_summary(place, table, i, record):
+    """What the pages show of a research row, kept so they need not open the whole record."""
+    import zlib
+    from .diagnostics import dashboard_payload
+    packed=zlib.compress(json.dumps(dashboard_payload(record),separators=(',',':'),allow_nan=False).encode(),1)
+    with _kept_lock:
+        _kept[place,table,'row',i]=packed
+        _trim_kept()
+
+
+def _trim_kept():
+    size=sum(map(len,_kept.values()))
+    while size>KEEP_BYTES:size-=len(_kept.popitem(last=False)[1])
 
 
 def failure_reason(exc):
@@ -193,6 +210,18 @@ def _state_json(value, visible):
     if len(raw)>MAX_UNPACKED:raise ValueError('stored state is too large to read back')
     return json.dumps({**{k:value.get(k) for k in visible},'_audit_zlib_v1':base64.b64encode(zlib.compress(raw.encode(),6)).decode()},separators=(',',':'))
 
+def _quietly(run):
+    try:run()
+    except Exception:pass
+
+
+class _Sqlite(sqlite3.Connection):
+    def cursor(self):
+        return super().cursor(_SqliteCursor)
+
+
+_SqliteCursor=kept.watched(sqlite3.Cursor)
+
 from .research_store import ResearchStore
 
 class Storage(ResearchStore):
@@ -207,7 +236,8 @@ class Storage(ResearchStore):
                            'user':os.environ['TIDB_USER'],'password':os.environ['TIDB_PASSWORD'],
                            'database':os.getenv('TIDB_DATABASE','test'),
                            'ssl':ssl.create_default_context(),'connect_timeout':10,
-                           'read_timeout':15, 'write_timeout':15, 'autocommit':False}
+                           'read_timeout':15, 'write_timeout':15, 'autocommit':False,
+                           'cursorclass':kept.metered(pymysql.cursors.Cursor)}
         else:
             if os.getenv('MIDAS_ENV') == 'production':
                 raise RuntimeError('Production requires TiDB, will not silently use ephemeral SQLite')
@@ -225,14 +255,39 @@ class Storage(ResearchStore):
         be repeated or turn into a duplicate broker intent.
         """
         if not self.host:
-            return sqlite3.connect(self.path, timeout=10)
+            return self._noting(sqlite3.connect(self.path, timeout=10, factory=_Sqlite))
+        where=kept.place(self._place())
+        with where.lock:spare,where.idle=where.idle,None
+        if spare:
+            # A new connection costs the database a handshake and five statements. Ask an old one if it still answers.
+            try:
+                if time.monotonic()-spare[1]<kept.IDLE:
+                    spare[0].ping(reconnect=False)
+                    return self._noting(spare[0])
+            except Exception:pass
+            _quietly(spare[0].close)
         for attempt in range(2):
             try:
-                return self.mysql.connect(**self.config)
+                return self._noting(self.mysql.connect(**self.config))
             except self.mysql.err.OperationalError as exc:
                 if attempt == 1 or not exc.args or exc.args[0] not in (2002, 2003, 2006, 2013):
                     raise
                 time.sleep(1)
+
+    def _noting(self, db):
+        db.midas_touched,db.midas_place=set(),self._place()
+        return db
+
+    def _done_with(self, db, clean):
+        """Tell the kept values what was written, then close, or leave one clean connection for the next caller."""
+        notes=getattr(db,'midas_touched',None)
+        where=kept.place(self._place())
+        if notes:where.written(notes)
+        if clean and self.host and notes is not None:
+            with where.lock:
+                if where.idle is None:
+                    where.idle=(db,time.monotonic());return
+        db.close()
 
     def ping(self):
         """Read-only readiness check for cron admission, not proof a job completed."""
@@ -246,14 +301,18 @@ class Storage(ResearchStore):
             yield active
             return
         db = self._open_db()
+        clean = False
         try:
             yield db
+            notes = getattr(db, 'midas_touched', None)
+            if notes: kept.place(self._place()).writing(notes)
             db.commit()
+            clean = True
         except Exception:
             db.rollback()
             raise
         finally:
-            db.close()
+            self._done_with(db, clean)
 
     @contextmanager
     def read_snapshot(self):
@@ -268,14 +327,18 @@ class Storage(ResearchStore):
             yield self
             return
         db = self._open_db()
+        clean = False
         try:
+            self._read_session.asof = kept.place(self._place()).commits
             db.cursor().execute('START TRANSACTION WITH CONSISTENT SNAPSHOT' if self.host else 'BEGIN')
             self._read_session.db = db
             yield self
         finally:
             self._read_session.db = None
-            try: db.rollback()
-            finally: db.close()
+            try:
+                db.rollback()
+                clean = True
+            finally: self._done_with(db, clean)
 
     def init(self):
         with self.connect() as db:
@@ -301,19 +364,51 @@ class Storage(ResearchStore):
             from hashlib import sha256
             cur=db.cursor()
             mark='%s' if self.host else '?'
+            # Named after the long form, so a result saved before this format is still recognised.
             cur.execute(('INSERT IGNORE' if self.host else 'INSERT OR IGNORE')+' INTO research_write_keys(write_id) VALUES ('+mark+')',(sha256(payload.encode()).hexdigest(),))
             if cur.rowcount!=1:return False
+            payload=self._packed(cur,result,payload)
             cur.execute('INSERT INTO research_results(created_at,strategy_key,result_json) VALUES ('+
                 ('%s,%s,%s' if self.host else '?,?,?')+')',(now,result.get('strategy_key',result['name']),payload))
+            identity=cur.lastrowid
+        _keep_summary(self._place(),'research_results',identity,result)
+
+    def _packed(self, cur, record, long=None):
+        """The short form of a research record, its parts saved in the same transaction."""
+        found=research_pack.pack(record)
+        if not found:return long or _research_json(record)
+        row,parts=found
+        mark='%s' if self.host else '?'
+        cur.execute('SELECT part_hash FROM research_parts WHERE part_hash IN ('+','.join([mark]*len(parts))+')',tuple(parts))
+        known={r[0] for r in cur.fetchall()}
+        for name,body in parts.items():
+            if name not in known:
+                cur.execute(('INSERT IGNORE' if self.host else 'INSERT OR IGNORE')+' INTO research_parts(part_hash,body) VALUES ('+mark+','+mark+')',(name,body))
+        return row
+
+    def _whole(self, cur, value):
+        """A stored research record with everything it was saved with, whichever form it is in."""
+        row=json.loads(value) if isinstance(value,(str,bytes)) else value
+        if not isinstance(row,dict) or research_pack.ROW not in row:return _decoded(row)
+        names=list(dict.fromkeys(row[research_pack.ROW]['parts']))
+        cur.execute('SELECT part_hash,body FROM research_parts WHERE part_hash IN ('+','.join(['%s' if self.host else '?']*len(names))+')',tuple(names))
+        return research_pack.unpack(row,dict(cur.fetchall()).__getitem__)
 
     def _place(self):
-        return (self.host,self.config['database']) if self.host else ('sqlite',self.path)
+        return (self.host,self.config.get('database')) if self.host else ('sqlite',self.path)
 
     def _summaries(self, cur, table, ids):
         """Research rows without their packed audit, which stays in the database."""
         identity,column={'research_results':('id','result_json'),'research_experiments':('experiment_key','experiment_json')}[table]
-        return [_decoded(raw,include_audit=False) for raw in immutable_rows(
-            cur,self._place(),table,identity,_without_audit(column,self.host),ids,'%s' if self.host else '?')]
+        from .diagnostics import dashboard_payload
+        out=[]
+        for i,raw in zip(ids,immutable_rows(cur,self._place(),table,identity,_without_audit(column,self.host),ids,'%s' if self.host else '?')):
+            row=_decoded(raw,include_audit=False)
+            if research_pack.ROW in row:
+                row=dashboard_payload(self._whole(cur,row))
+                _keep_summary(self._place(),table,i,row)
+            out.append(row)
+        return out
 
     def recent_research(self,limit=25,include_audit=True):
         with self.connect() as db:
@@ -322,8 +417,7 @@ class Storage(ResearchStore):
                 cur.execute('SELECT id FROM research_results ORDER BY id DESC LIMIT '+str(int(min(limit,50))))
                 return self._summaries(cur,'research_results',[r[0] for r in cur.fetchall()])
             cur.execute('SELECT result_json FROM research_results ORDER BY id DESC LIMIT '+str(int(min(limit,50))))
-            rows=cur.fetchall()
-        return [_decoded(r[0],include_audit=include_audit) for r in rows]
+            return [self._whole(cur,r[0]) for r in cur.fetchall()]
 
     def add_experiment(self, period, result):
         """Idempotently persist every scored parameter set, not just the winner.
@@ -349,7 +443,6 @@ class Storage(ResearchStore):
                 "validation_return_boundaries":optimization["validation_return_boundaries"],
                 "method":optimization["method"], "trials":optimization["trials"],
                 "holdout_used_for_selection":False}
-        payload = _research_json(data)
         now = _utc_naive().isoformat(timespec='microseconds')
         mark = "%s" if self.host else "?"
         sql = ('INSERT IGNORE' if self.host else 'INSERT OR IGNORE') + (
@@ -357,8 +450,12 @@ class Storage(ResearchStore):
             + ','.join([mark]*6) + ')')
         with self.connect() as db:
             cur = db.cursor()
-            cur.execute(sql,(key,now,period,result["symbol"],result["strategy_key"],payload))
-            return cur.rowcount == 1
+            cur.execute('SELECT 1 FROM research_experiments WHERE experiment_key='+mark,(key,))
+            if cur.fetchone():return False
+            cur.execute(sql,(key,now,period,result["symbol"],result["strategy_key"],self._packed(cur,data)))
+            added=cur.rowcount == 1
+        if added:_keep_summary(self._place(),'research_experiments',key,data)
+        return added
 
     def recent_experiments(self,limit=15,include_audit=True):
         with self.connect() as db:
@@ -369,8 +466,7 @@ class Storage(ResearchStore):
                 return self._summaries(cur,'research_experiments',[r[0] for r in cur.fetchall()])
             cur.execute("SELECT experiment_json FROM research_experiments ORDER BY created_at DESC LIMIT "
                         +str(min(30,max(1,int(limit)))))
-            rows=cur.fetchall()
-        return [_decoded(row[0],include_audit=include_audit) for row in rows]
+            return [self._whole(cur,r[0]) for r in cur.fetchall()]
 
     def event(self,kind,details):
         payload=json.dumps(details,separators=(',',':'),allow_nan=False)
@@ -580,7 +676,7 @@ class Storage(ResearchStore):
             cur = db.cursor()
             experiment, column = ('e.experiment_json','result_json') if include_audit else ('e.experiment_key','id')
             def decoded(table, found):
-                if include_audit:return [_decoded(r[0]) for r in found]
+                if include_audit:return [self._whole(cur,r[0]) for r in found]
                 return self._summaries(cur,table,[r[0] for r in found])
             cur.execute('SELECT '+experiment+' FROM research_experiments e JOIN '
                         '(SELECT symbol,period,MAX(created_at) AS latest FROM research_experiments '
@@ -589,25 +685,27 @@ class Storage(ResearchStore):
             experiments = decoded('research_experiments',cur.fetchall())
             research = []
             mark = '%s' if self.host else '?'
-            def field(name):
-                value = f"JSON_EXTRACT(result_json,'$.{name}')"
-                return f'JSON_UNQUOTE({value})' if self.host else value
-            # The latest experiment already identifies the selected model and
-            # exact data vintage. Use indexed point lookups instead of grouping
-            # every historical JSON archive (which can exhaust TiDB memory).
+            # The latest experiment already identifies the selected model and exact data vintage. Saved results
+            # never change, so what one is about is read once. Filtering on the JSON itself made the database
+            # open every archive of a strategy, on every visit.
+            names = ('period', 'asof', 'evaluation_version', 'data_fingerprint')
+            about = ("JSON_OBJECT('id',id,"+','.join(f"'{n}',JSON_EXTRACT(result_json,'$.{n}')" for n in names)+')')
             for e in experiments:
-                filters = ['strategy_key='+mark, field('period')+'='+mark,
-                           field('asof')+'='+mark]
-                params = [e['selected'], e['period'], e['asof']]
-                for name in ('evaluation_version', 'data_fingerprint'):
-                    if e.get(name):
-                        filters.append(field(name)+'='+mark)
-                        params.append(e[name])
-                cur.execute('SELECT '+column+' FROM research_results WHERE '+
-                            ' AND '.join(filters)+' ORDER BY id DESC LIMIT 1', tuple(params))
-                row = cur.fetchone()
-                if row:
-                    research += decoded('research_results',[row])
+                cur.execute('SELECT id FROM research_results WHERE strategy_key='+mark+' ORDER BY id DESC', (e['selected'],))
+                ids = [r[0] for r in cur.fetchall()]
+                wanted = {n: e[n] for n in names if n in names[:2] or e.get(n)}
+                for n in range(0, len(ids), 8):
+                    part = ids[n:n+8]
+                    rows_about = map(json.loads, immutable_rows(cur, self._place(), 'research_results', 'id', about, part, mark, kind='about'))
+                    match = next((r['id'] for r in rows_about if all(r[k] is not None and str(r[k]) == str(w) for k, w in wanted.items())), None)
+                    if match is None:
+                        continue
+                    if include_audit:
+                        cur.execute('SELECT result_json FROM research_results WHERE id='+mark, (match,))
+                        research += decoded('research_results', cur.fetchall())
+                    else:
+                        research += decoded('research_results', [(match,)])
+                    break
             if not experiments:
                 cur.execute('SELECT '+column+' FROM research_results ORDER BY id DESC LIMIT 30')
                 research = decoded('research_results',cur.fetchall())
@@ -646,15 +744,30 @@ class Storage(ResearchStore):
             cur.execute('SELECT result_json FROM research_results WHERE strategy_key='+mark+
                         ' ORDER BY id DESC LIMIT 1',(key,))
             row = cur.fetchone()
-        return _decoded(row[0]) if row else None
+            return self._whole(cur, row[0]) if row else None
+
+    def _stored(self, key, slot, sql, text):
+        """One row about one stored key, from memory while nothing has written that key since."""
+        where=kept.place(self._place())
+        reading=getattr(getattr(self,'_read_session',None),'db',None)
+        asof=self._read_session.asof if reading is not None else where.commits
+        # Inside one transaction its own unsaved write comes first, and is not kept.
+        unsaved=key in getattr(reading,'midas_touched',())
+        if not unsaved:
+            found,value=where.read(key,slot,asof)
+            if found:return value
+        with self.connect() as db:
+            cur=db.cursor()
+            cur.execute(sql+('%s' if self.host else '?'),(key,))
+            row=cur.fetchone()
+        value=text(row) if row else None
+        if not unsaved and getattr(cur,'midas_watched',False):where.keep(key,slot,value,asof)
+        return value
 
     def get_state(self, key):
-        mark = '%s' if self.host else '?'
-        with self.connect() as db:
-            cur = db.cursor()
-            cur.execute('SELECT value_json FROM engine_state WHERE state_key='+mark,(key,))
-            row = cur.fetchone()
-        return _decoded(row[0]) if row else None
+        value=self._stored(key,'value','SELECT value_json FROM engine_state WHERE state_key=',
+                           lambda row:row[0] if isinstance(row[0],(str,bytes)) else json.dumps(row[0]))
+        return _decoded(value) if value is not None else None
 
     def state_fields(self, key, *names):
         """A few top-level fields of one stored value, read without moving the value. None if the key is absent.
@@ -666,11 +779,10 @@ class Storage(ResearchStore):
         mark='%s' if self.host else '?'
         read=(lambda n:f"JSON_EXTRACT(value_json,'$.{n}')") if self.host else (lambda n:f"json_quote(json_extract(value_json,'$.{n}'))")
         packed="JSON_CONTAINS_PATH(value_json,'one','$._audit_zlib_v1')" if self.host else "json_type(value_json,'$._audit_zlib_v1') IS NOT NULL"
-        with self.connect() as db:
-            cur=db.cursor()
-            cur.execute('SELECT '+', '.join([packed,*map(read,names)])+' FROM engine_state WHERE state_key='+mark,(key,))
-            row=cur.fetchone()
-        if not row:return None
+        text=self._stored(key,names,'SELECT '+', '.join([packed,*map(read,names)])+' FROM engine_state WHERE state_key=',
+                          lambda row:json.dumps([bool(row[0]),*(v.decode() if isinstance(v,bytes) else v for v in row[1:])]))
+        if text is None:return None
+        row=json.loads(text)
         if row[0]:  # Packed: a field may only exist inside the archive.
             value=self.get_state(key)
             return {n:value.get(n) for n in names}

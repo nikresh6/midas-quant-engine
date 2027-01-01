@@ -69,6 +69,11 @@ def main_fund(store, family):
     state = store.get_state(funds.STATE+family)
     if not state or not state.get('last_session'):
         return None
+    decided, valued = state['last_session'], None
+    if family == 'alternative' and (valued := store.get_state(funds.VALUED)) and valued['base'] == decided:
+        state = {**state, 'ledger': valued['ledger'], 'spy': valued['spy'], 'last_session': valued['through']}
+    else:
+        valued = None
     l, moved = state['ledger'], state['handover']
     frozen = store.get_state(f'{funds.JOURNAL}{family}:{moved}')['handover']
     old = (store.get_state(funds.OLD[family]) or {}).get('primary') or {}
@@ -77,7 +82,7 @@ def main_fund(store, family):
     now_ = book.weights(l)
     orders = {s: {'side': 'buy' if w > now_.get(s, 0.) else 'sell', 'session': pending['session'], 'target': w, 'now': now_.get(s, 0.), 'reason': pending['reasons'].get(s) or {}}
               for s, w in pending['targets'].items()}
-    early = store.get_state(funds.PREOPEN+state['last_session']) if family == 'alternative' else None
+    early = store.get_state(funds.PREOPEN+decided) if family == 'alternative' and not valued else None
     for s, o in ((early or {}).get('orders') or {}).items():
         orders[s] = {'side': 'buy', 'session': state['last_session'], 'target': o['size'], 'now': 0., 'reason': o['reason']}
     for s, r in ((early or {}).get('exits') or {}).items():
@@ -95,6 +100,8 @@ def main_fund(store, family):
                               'old_rules': grown(since(old.get('history') or []), old.get('equity')), 'old_session': old.get('last_session'), 'sessions': len(l['history'])-1},
            'peak': l['peak'], 'fall': l['equity']/l['peak']-1, 'deepest': min(l.get('deepest', 0.), 0.),
            'guard': {**(state['guard'] or {}), 'limit': funds.LIMITS[family]['fall'], 'text': funds.LIMITS[family]['text']}, 'trial': state.get('trial'), 'paused': state.get('paused', False),
+           # Closes valued from official prices while the fund waits for its next decision.
+           'valued': {'decided': decided, 'sessions': [r['session'] for r in l['history'] if r['session'] > decided]} if valued else None,
            'notes': state.get('notes', []), 'gaps': state['gaps'], 'spy': {'capital': state['spy']['capital'], 'equity': state['spy']['equity'], 'last_session': state['last_session'],
                                                                           'history': [past_row(r) for r in [*(r for r in frozen['spy']['history'] if r['session'] < state['spy']['history'][0]['session']), *state['spy']['history']]]}}
     if family == 'alternative':

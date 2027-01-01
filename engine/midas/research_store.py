@@ -2,6 +2,7 @@
 import json
 from datetime import datetime, timezone
 from hashlib import sha256
+from .research_pack import pack_evidence, unpack_evidence
 
 
 def schema(mysql):
@@ -17,7 +18,9 @@ def schema(mysql):
         task_id {text} PRIMARY KEY, strategy_key {text} NOT NULL,
         created_at {stamp} NOT NULL, status VARCHAR(24) NOT NULL,
         priority INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
-        started_at {stamp} NULL, payload_json {blob} NOT NULL)''']
+        started_at {stamp} NULL, payload_json {blob} NOT NULL)''',
+        f'''CREATE TABLE IF NOT EXISTS research_parts (
+        part_hash CHAR(64) PRIMARY KEY, body {'MEDIUMBLOB' if mysql else 'BLOB'} NOT NULL)''']
 
 
 class ResearchStore:
@@ -53,7 +56,7 @@ class ResearchStore:
         sql = ('INSERT IGNORE' if self.host else 'INSERT OR IGNORE') + ' INTO research_evidence VALUES ('+','.join([mark]*6)+')'
         with self.connect() as db:
             cur=db.cursor()
-            cur.execute(sql,(identity,key,period,asof,datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),json.dumps(summary,allow_nan=False)))
+            cur.execute(sql,(identity,key,period,asof,datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),pack_evidence(summary)))
             return cur.rowcount == 1
 
     def quality_summaries(self):
@@ -67,7 +70,7 @@ class ResearchStore:
                 newest.setdefault(key,identity)
             from .storage import immutable_rows
             rows=immutable_rows(cur,self._place(),'research_evidence','evidence_id','summary_json',list(newest.values()),'%s' if self.host else '?')
-            return dict(zip(newest,map(json.loads,rows)))
+            return {k:unpack_evidence(json.loads(r)) for k,r in zip(newest,rows)}
 
     def enqueue_stress(self, key, fingerprint, returns, priority=0):
         import numpy as np

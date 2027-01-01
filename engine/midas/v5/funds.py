@@ -22,6 +22,7 @@ VERSION = 'main-funds-v1'
 STATE = 'v5:fund:state:'
 JOURNAL = 'v5:fund:session:'
 PREOPEN = 'v5:fund:preopen:'
+VALUED = 'v5:fund:valued:alternative'
 OLD = {'quant': 'simulation:family:v2:quant', 'alternative': 'simulation:family:v2:alternative'}
 SPY_HOLD = 'alternative-benchmark-v1'
 NAMES = {'quant': 'Balanced ETF', 'alternative': 'Alternative Data'}
@@ -459,6 +460,41 @@ def settle_alternative(store, state, previous, taken, lab, source, ideas, early,
     record = journal(state, session, stamp, prospective, fills, {'trial': trial, 'exits': {s: r for s, (r, _) in going.items()}, 'decisions': decisions, 'early': bool(early),
                                                                  'reassessed': {s: v['now']['probability'] for s, v in state['open'].items() if v.get('now')}})
     return save(store, 'alternative', state, previous, taken, record, events, now)
+
+
+# ---------- closes that passed while MiDAS was away ----------
+
+def run_valued(store, broker, calendar, now=None):
+    """What Alternative Data was worth at closes it missed, before its next close catches up for good.
+
+    The ETF funds catch up on the first tick after an outage. This one waits for the next evening's events.
+    Until then the page would stop at the last saved close. This is a copy for the page: the same step the
+    fund itself takes at its next close, on the same official prices. Orders already written fill at the next
+    open. It decides nothing, and the fund never reads it.
+    """
+    now = now or datetime.now(timezone.utc)
+    today = now.astimezone(etf.NY).date().isoformat()
+    known = sorted(r['date'] for r in calendar or [] if r['date'] < today)
+    last = last_session(store, STATE+'alternative')
+    if not last or last not in known or last == known[-1]:
+        return {'status': 'already_saved'}
+    saved = store.state_fields(VALUED, 'base', 'through') or {}
+    if (saved.get('base'), saved.get('through')) == (last, known[-1]):
+        return {'status': 'already_saved'}
+
+    def work():
+        state = store.get_state(STATE+'alternative')
+        early = store.get_state(PREOPEN+last)
+        names = set(state['ledger']['holdings']) | set((state['ledger']['pending'] or {}).get('targets', {})) | set((early or {}).get('orders', {}))
+        bars = bar_maps(alt.fetch_bars(broker, names, [start_day(last, 10)], now))
+        sessions = [d for d in sorted(bars['SPY']) if d <= known[-1]]
+        if [d for d in known if d > last] != [d for d in sessions if d > last]:
+            raise ValueError('SPY history does not hold every missed close')
+        merge_early(state, early)
+        grow(state, sessions, bars, now.isoformat())
+        store.set_state(VALUED, {'base': last, 'through': known[-1], 'recorded_at': now.isoformat(), 'version': VERSION, 'ledger': state['ledger'], 'spy': state['spy']})
+        return {'status': 'completed', 'base': last, 'through': known[-1]}
+    return guarded(store, lease(VALUED+':'+known[-1], now), work)
 
 
 # ---------- news that arrives overnight ----------

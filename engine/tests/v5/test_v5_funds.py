@@ -305,3 +305,53 @@ def test_late_morning_record_is_ignored_and_a_good_one_joins(store):
     assert state['ledger']['pending'] is None
     funds.merge_early(state, {**early, 'session': '2026-12-21'})
     assert state['ledger']['pending']['targets'] == {'LMT': .03} and state['open']['LMT']['id'] == 'a'
+
+
+# ---------- closes missed while MiDAS was away ----------
+
+def away(store, market, n=701):
+    """Alternative Data, last decided at close n, holding SPY and waiting to buy QQQ."""
+    days = [b['t'][:10] for b in market['SPY']]
+    last = days[n-1]
+    l = book.empty('main-alternative')
+    l = book.advance(l, days[n-3:n-2], {}, 'x')
+    book.plan(l, days[n-3], {'SPY': .3}, 'x', {})
+    l = book.advance(l, days[n-3:n], etf.bar_maps({s: r[:n] for s, r in market.items()}), 'x')
+    book.plan(l, last, {'QQQ': .2}, 'x', {'QQQ': {'title': 'Written before the outage'}})
+    spy = {**book.empty('spy'), 'last_session': last, 'history': [{'session': last, 'equity': 1e4, 'invested': 0.}]}
+    state = {**funds.initial('alternative'), 'created_at': 'x', 'updated_at': 'x', 'last_session': last, 'ledger': l, 'spy': spy, 'open': {}, 'strategy': 'thesis-v7', 'strategies': [], 'guard': None, 'handover': days[n-3], 'gaps': []}
+    store.set_state(funds.STATE+'alternative', state)
+    store.set_state(f'{funds.JOURNAL}alternative:{days[n-3]}', {'handover': {'primary': {'trades': [], 'history': []}, 'spy': {'history': []}}})
+    return state, days
+
+
+def test_missed_closes_are_valued_exactly_as_the_next_close_will_record_them(store, market):
+    state, days = away(store, market)
+    cal = [{'date': d, 'open': '09:30', 'close': '16:00'} for d in days[693:704]]
+    morning = datetime.fromisoformat(days[703]).replace(hour=23, tzinfo=UTC)+timedelta(hours=8)
+    broker = Broker(market)
+    assert funds.run_valued(store, broker, cal, morning)['through'] == days[703]
+    assert store.get_state(funds.STATE+'alternative') == state, 'the fund itself is not touched'
+    x = main_fund(store, 'alternative')
+    assert x['last_session'] == days[703] and x['valued'] == {'decided': days[700], 'sessions': days[701:704]}
+    assert set(x['positions']) == {'SPY', 'QQQ'} and x['pending'] == {} and [t['session'] for t in x['trades']][-1] == days[701]
+    # The fund's own catch-up at the next close gives the same value for every one of those days.
+    later = deepcopy(state)
+    funds.grow(later, days[690:705], etf.bar_maps({s: r[:705] for s, r in market.items()}), 'x')
+    assert [r['equity'] for r in later['ledger']['history'][:-1]] == pytest.approx([r['equity'] for r in store.get_state(funds.VALUED)['ledger']['history']])
+    # Asked again, it does nothing. Once the fund decides again, its own record is shown.
+    assert funds.run_valued(store, broker, cal, morning)['status'] == 'already_saved' and len(broker.calls) == 1
+    store.set_state(funds.STATE+'alternative', {**later, 'last_session': days[704]})
+    shown = main_fund(store, 'alternative')
+    assert shown['valued'] is None and shown['last_session'] == days[704]
+
+
+def test_nothing_is_valued_early_or_from_missing_prices(store, market):
+    state, days = away(store, market)
+    cal = [{'date': d, 'open': '09:30', 'close': '16:00'} for d in days[693:702]]
+    same_evening = datetime.fromisoformat(days[701]).replace(hour=23, tzinfo=UTC)
+    assert funds.run_valued(store, Broker(market), cal, same_evening)['status'] == 'already_saved', 'that evening belongs to the real close'
+    assert funds.run_valued(store, Broker(market), [], same_evening)['status'] == 'already_saved'
+    short = Broker({s: r[:701] for s, r in market.items()})
+    assert funds.run_valued(store, short, cal, same_evening+timedelta(hours=8))['status'] == 'failed'
+    assert store.get_state(funds.VALUED) is None and main_fund(store, 'alternative')['last_session'] == days[700]

@@ -1,6 +1,6 @@
 "use client";
 import {useMemo, useState} from "react";
-import {REFUSED, REGIME_KEYS, day, decisions, finite, num, owned, plural, share, soloRace, stance, usd} from "../../lib/v5.mjs";
+import {REFUSED, REGIME_KEYS, day, decisions, finite, missedNote, num, owned, plural, share, soloRace, stance, usd} from "../../lib/v5.mjs";
 import {path, useWidth} from "./charts";
 import Explorer from "./explorer";
 import {FundHero, Orders, SameDay} from "./fund";
@@ -48,7 +48,7 @@ function Board({q}) {
 function Rules({q}) {
   const l = q.limits, rows = [[q.scale === 1, q.scale === 1 ? "Loss limit not reached" : q.scale ? "Buying at half size" : "Not buying", `Half size after a ${share(-l.halve)} fall, no buying after ${share(-l.pause)}. Now ${share(Math.abs(q.fall), 1)} below its high.`], [true, "Small losses by design", `Each trade is sized so that hitting its stop costs between ${share(l.risk_low, 2)} and ${share(l.risk_high)} of the fund.`],
     [true, "Spread out", `At most ${share(l.position)} in one ETF, ${share(l.stocks)} in stock ETFs together, and ${l.count} positions.`], [true, "Never borrows, never bets on a fall", "When there is no good setup, it stays in cash."]];
-  return <Cell title="Its safety rules"><ul className="checks-list two-col">{rows.map(([ok, t, s]) => <li key={t}><Check passed={ok} /><span><b>{t}</b><small>{s}</small></span></li>)}</ul>{q.gaps.length > 0 && <p className="note warn">{plural(q.gaps.reduce((n, g) => n + g.sessions.length, 0), "close")} passed without a decision. Nothing was invented for those days.</p>}{q.missing.length > 0 && <p className="note warn">No price arrived for {q.missing.join(", ")} at the last close, so nothing was decided there.</p>}</Cell>;
+  return <Cell title="Its safety rules"><ul className="checks-list two-col">{rows.map(([ok, t, s]) => <li key={t}><Check passed={ok} /><span><b>{t}</b><small>{s}</small></span></li>)}</ul>{missedNote(q) && <Depth from="analyst"><p className="note">{missedNote(q)}</p></Depth>}{q.missing.length > 0 && <p className="note warn">No price arrived for {q.missing.join(", ")} at the last close, so nothing was decided there.</p>}</Cell>;
 }
 
 export default function Quant({id, v5, legacy}) {

@@ -122,6 +122,16 @@ def test_health_reports_memory_without_a_token(client):
     assert not {'equity', 'positions', 'funds'} & set(x)
 
 
+def test_health_names_the_research_step_that_failed_without_its_message():
+    from midas.api import public_reason
+    job = {'result': {'errors': ['Macro refresh: ReadTimeout', 'Market matching SPY: ValueError: see https://example.com/?key=secret',
+                                 'Shadow QQQ: account 12345 refused', 'https://example.com/?key=secret']}}
+    assert public_reason(job) == 'Macro refresh: ReadTimeout, Market matching: ValueError, Shadow'
+    assert public_reason({'result': {'errors': ['key=secret']}}) == 'see the system page'
+    assert public_reason({'result': {'error_type': 'KeyError'}}) == 'KeyError'
+    assert public_reason({'result': None}) == 'see the system page'
+
+
 def test_health_names_the_last_saved_close_and_the_failing_step(client, store):
     assert client.get('/health').json()['closes_saved'] == {'alternative_data': None, 'balanced_etf': None, 'adaptive_quant': None}
     for key, status, result in (('v5:fund:alternative:2026-12-23:2116', 'completed', {}), ('v5:fund:alternative:2026-12-24:2116', 'completed', {}), ('v5:fund:quant:2026-12-24:2116', 'failed', {'error_type': 'TimeoutError'}),
